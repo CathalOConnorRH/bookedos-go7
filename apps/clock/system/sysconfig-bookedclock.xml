@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BOOX.os: Android 17 scans a new system app with a launcher icon as "stopped"
+     (config_stopSystemPackagesByDefault), and a stopped app gets no boot broadcast until someone opens it.
+     An alarm clock that has never been opened since a flash must still put its alarms back after a restart. -->
+<config>
+    <initial-package-state package="com.bookedos.clock" stopped="false"/>
+</config>

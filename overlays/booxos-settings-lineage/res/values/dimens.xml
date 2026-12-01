@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings' own dialogs (Private DNS, sound pickers, Storage info, Private space) draw their card in code with no
+         edge and dim the page only partly, so on e-paper the half-dimmed page read as text cut by the dialog (menu walk
+         2026-11-15). The dim is full: the page behind is solid black and only the dialog shows. -->
+    <item name="m3_comp_scrim_container_opacity" format="float" type="dimen">1.0</item>
+</resources>

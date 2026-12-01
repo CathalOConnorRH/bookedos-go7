@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark theme: the same pages, black, with light status bar icons (see values/themes.xml) -->
+    <style name="Theme.Ink" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <!-- the text cursor and its handle, white at night (2026-11-23: the time zone search's handle was Material's default teal) -->
+        <item name="android:colorAccent">@android:color/white</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

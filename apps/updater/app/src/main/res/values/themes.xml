@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Monochrome, no motion: every animated frame is a panel update and leaves a trace. -->
+    <style name="Theme.Updates" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#0A0A09</item>
+        <item name="android:textColorPrimary">#0A0A09</item>
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:statusBarColor">@android:color/white</item>
+        <item name="android:navigationBarColor">@android:color/white</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

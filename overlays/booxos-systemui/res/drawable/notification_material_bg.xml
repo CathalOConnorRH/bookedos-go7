@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 17 QPR2 notification cards (2026-11-13: the notifications "need the treatment we gave to others"):
+     June drew a black edge round every card through the card's third, focus-only stroke layer, recoloured by
+     notification_focus_overlay_color; QPR2's SystemUI has no such layer or colour, so the edge is drawn by the card's own
+     shapes (QPR2's focus ring paints its fill over the base layer at all times, so both carry it): white with a 2dp black edge by day. Same two layers as QPR2's own drawable (its fill, then its
+     focus ring), so the code that rounds and tints them finds what it expects. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="?android:attr/colorControlHighlight">
+    <item>
+        <shape>
+            <solid android:color="#ffffffff" />
+            <stroke android:width="2dp" android:color="#ff000000" />
+        </shape>
+    </item>
+    <item>
+        <com.google.android.material.focus.FocusRingDrawable>
+            <shape>
+                <solid android:color="#ffffffff" />
+                <stroke android:width="2dp" android:color="#ff000000" />
+            </shape>
+        </com.google.android.material.focus.FocusRingDrawable>
+    </item>
+</layer-list>

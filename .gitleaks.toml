@@ -1,0 +1,12 @@
+# Secret scanning: the default rules, minus known non-secrets.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Update test fixtures: public key fingerprints, signatures and envelopes, not secrets"
+paths = ['''apps/updater/core/src/test/resources/release-fixture/''']
+
+[[allowlists]]
+description = "The SHA-1 of a public signing certificate"
+regexTarget = "line"
+regexes = ['''PROJECT_TETHER_KEY_SHA1''']

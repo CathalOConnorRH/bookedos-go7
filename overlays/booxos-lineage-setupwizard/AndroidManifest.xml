@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No-Google build (LineageOS 24 base): BookedOS words and look in LineageOS's setup app (2026-11-15: "it needs to
+     say Welcome to BookedOS and our color and style treatments"). Static, named in overlays/config/config.lineage.xml. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.bookedos.overlay.lineagesetupwizard"
+    android:versionCode="1" android:versionName="1">
+    <overlay android:targetPackage="org.lineageos.setupwizard" android:isStatic="true" android:priority="1" />
+    <application android:hasCode="false" />
+</manifest>

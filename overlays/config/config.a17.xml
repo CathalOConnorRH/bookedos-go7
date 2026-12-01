@@ -1,0 +1,14 @@
+<config>
+    <!-- Immutable overlays must precede mutable ones. The two gsi overlays are Google's own. -->
+    <overlay package="android.gsi.overlay" mutable="false" enabled="true" />
+    <overlay package="com.android.systemui.gsi.overlay" mutable="false" enabled="true" />
+    <!-- BOOX.os branding and e-paper tuning (overlays/ in the project) -->
+    <overlay package="com.bookedos.overlay.settings" mutable="false" enabled="true" />
+    <overlay package="com.bookedos.overlay.systemui" mutable="false" enabled="true" />
+    <overlay package="com.bookedos.overlay.launcher" mutable="false" enabled="true" />
+    <!-- Static: rotation and app-compat bools the window manager reads once, early (2026-09-22) -->
+    <overlay package="com.bookedos.overlay.rotation" mutable="false" enabled="true" />
+    <!-- Mutable: the framework overlay carries the black-and-white palette and is kept above the theme
+         engine's fabricated palette overlays with "cmd overlay set-priority ... highest" (2026-09-21) -->
+    <overlay package="com.bookedos.overlay.framework" mutable="true" enabled="true" />
+</config>

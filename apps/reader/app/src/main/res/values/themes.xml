@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- No action bar, white window, black text, nothing animated. The panel refresh is decided by the app. -->
+    <style name="Theme.Reader" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:textColorPrimary">@android:color/black</item>
+        <item name="android:textColorSecondary">#FF444444</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowActivityTransitions">false</item>
+        <item name="android:windowContentTransitions">false</item>
+        <item name="android:colorAccent">@android:color/black</item>
+        <item name="colorAccent">@android:color/black</item>
+        <item name="colorPrimary">@android:color/black</item>
+        <item name="android:textColorHighlight">#FFCCCCCC</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">@android:color/white</item>
+        <item name="android:navigationBarColor">@android:color/white</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <!-- A screen that runs unseen over the one below (LibbyDownloadActivity): nothing of its window is drawn. -->
+    <style name="Theme.Reader.Unseen" parent="Theme.Reader">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- Every dialog on dark pages (Design.dialog): black paper, white ink, white buttons, radios and checks. -->
+    <style name="Theme.Reader.DialogDark" parent="@android:style/Theme.DeviceDefault.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_dark</item>
+        <item name="android:colorBackground">@android:color/black</item>
+        <item name="android:textColorPrimary">@android:color/white</item>
+        <item name="android:textColorSecondary">#FFB0B0AC</item>
+        <item name="android:textColorTertiary">#FF8A8A86</item>
+        <item name="android:textColorHint">#FF8A8A86</item>
+        <item name="android:textColorAlertDialogListItem">@android:color/white</item>
+        <item name="android:colorAccent">@android:color/white</item>
+        <item name="android:colorControlNormal">@android:color/white</item>
+        <item name="android:colorControlActivated">@android:color/white</item>
+        <item name="android:textColorHighlight">#FF555555</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
+    <!-- Every dialog on light pages (Design.dialog): the platform's light alert with black ink and black buttons, radios and
+         checks. Left to the platform, the buttons took the system's accent, which in the system's Dark theme is a pale tone
+         and did not show on the white dialog (2026-10-17: the Libby loan's Return, Close and Read missing). -->
+    <style name="Theme.Reader.DialogLight" parent="@android:style/Theme.DeviceDefault.Light.Dialog.Alert">
+        <item name="android:colorAccent">#FF0A0A09</item>
+        <item name="android:colorControlNormal">#FF0A0A09</item>
+        <item name="android:colorControlActivated">#FF0A0A09</item>
+        <item name="android:textColorPrimary">#FF0A0A09</item>
+        <item name="android:textColorAlertDialogListItem">#FF0A0A09</item>
+        <item name="android:textColorHighlight">#FFCCCCCC</item>
+    </style>
+</resources>

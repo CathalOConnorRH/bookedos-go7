@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The per-app picker lists every launchable app on the reader. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <uses-permission android:name="android.permission.SET_WALLPAPER_COMPONENT" />
+    <uses-permission android:name="android.permission.SET_WALLPAPER_HINTS" />
+    <!-- quick panel state reads -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <application
+        android:label="E-Ink Settings"
+        android:icon="@mipmap/ic_launcher"
+        android:theme="@style/Theme.Ink"
+        android:allowBackup="false"
+        android:directBootAware="true">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="fullUser">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- long-press our icon in the launcher: these appear next to App info (the launcher's own menu) -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/xshortcuts" />
+        </activity>
+
+        <activity android:name=".QuickAdjustActivity" android:exported="true" android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="com.bookedos.epdsettings.overlay" android:launchMode="singleTask"
+            android:screenOrientation="fullUser" android:theme="@style/Theme.Ink" />
+        <!-- The volume panel the bridge opens in place of SystemUI's: no call or ring volume here. -->
+        <!-- holding the E-Ink, Bright light or Warm light tile keeps the light showing now for the app in front (2026-11-04) -->
+        <activity android:name=".TileHoldActivity" android:exported="true" android:excludeFromRecents="true" android:noHistory="true"
+            android:taskAffinity="com.bookedos.epdsettings.overlay" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" /></intent-filter>
+        </activity>
+        <activity android:name=".TimeZoneActivity" android:exported="false" android:excludeFromRecents="true"
+            android:screenOrientation="fullUser" android:windowSoftInputMode="adjustResize|stateHidden" android:theme="@style/Theme.Ink" />
+        <activity android:name=".VolumeActivity" android:exported="true" android:excludeFromRecents="true" android:noHistory="true"
+            android:taskAffinity="com.bookedos.epdsettings.overlay" android:launchMode="singleTask"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <receiver android:name=".CmdReceiver" android:exported="true">
+            <intent-filter><action android:name="com.bookedos.epdsettings.CMD" /></intent-filter>
+        </receiver>
+        <receiver android:name=".WallpaperReceiver" android:exported="true" android:permission="android.permission.SET_WALLPAPER">
+            <intent-filter><action android:name="com.bookedos.epdsettings.APPLY_WALLPAPER" /></intent-filter>
+        </receiver>
+
+        <!-- Quick Settings tiles: pull down the shade, tap the pencil, drag these in. -->
+        <service android:name=".ModeTile" android:label="E-Ink" android:icon="@drawable/ic_tile_eink"
+            android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+        </service>
+        <service android:name=".CleanTile" android:label="Clean screen" android:icon="@drawable/ic_tile_clean"
+            android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <service android:name=".WarmTile" android:label="Warm light" android:icon="@drawable/ic_tile_warm"
+            android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <service android:name=".BrightTile" android:label="Bright light" android:icon="@drawable/ic_tile_bright"
+            android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <activity android:name=".LockActivity" android:exported="true" android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="com.bookedos.epdsettings.overlay" android:launchMode="singleTask"
+            android:showWhenLocked="true" android:screenOrientation="fullUser" android:theme="@style/Theme.Ink" />
+        <activity android:name=".QuickPanelActivity" android:exported="true" android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="com.bookedos.epdsettings.overlay" android:launchMode="singleTask"
+            android:screenOrientation="fullUser" android:theme="@style/Theme.Ink" />
+        <!-- what the Quick Panel shows, and in what order (2026-10-07); opened from the panel's Edit -->
+        <activity android:name=".QuickPanelEditActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="com.bookedos.epdsettings.overlay"
+            android:screenOrientation="fullUser" android:theme="@style/Theme.Ink" />
+        <!-- a modal over whatever is on screen: translucent theme (takes effect after a reboot; the package manager keeps the old manifest until then) -->
+        <activity android:name=".PowerMenuActivity" android:exported="true" android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="com.bookedos.epdsettings.overlay"
+            android:showWhenLocked="true" android:screenOrientation="fullUser" android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen" />
+        <activity android:name=".SleepActivity" android:exported="true" android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="com.bookedos.epdsettings.overlay"
+            android:showWhenLocked="true" android:screenOrientation="fullUser" android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <!-- the home wallpaper: square artwork centred in either orientation (see BooxWallpaper) -->
+        <service android:name=".BooxWallpaper" android:label="BOOX.os wallpaper" android:exported="true"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter><action android:name="android.service.wallpaper.WallpaperService" /></intent-filter>
+            <meta-data android:name="android.service.wallpaper" android:resource="@xml/wallpaper" />
+        </service>
+        <!-- events for the bridge; also takes the Screenshot tile's screenshot (ActionTiles.kt) -->
+        <service android:name=".EinkEventService" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/eink_accessibility" />
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+        </service>
+        <service android:name=".SleepTile" android:label="Sleep" android:icon="@drawable/ic_tile_sleep"
+            android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <service android:name=".ScreenshotTile" android:label="Screenshot" android:icon="@drawable/ic_tile_screenshot"
+            android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <service android:name=".PowerTile" android:label="Power menu" android:icon="@drawable/ic_tile_power"
+            android:exported="true" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <!-- Toggled by the display service when Dark theme changes (epdbridge.c icon_refresh, 2026-10-12): the launcher keeps
+             each icon as it drew it, and a change to this package has it draw ours again in the theme's colours. Never
+             shown (no launcher entry), never started (not exported). -->
+        <activity-alias android:name=".IconRefresh" android:targetActivity=".MainActivity" android:exported="false" android:enabled="true" />
+    </application>
+</manifest>

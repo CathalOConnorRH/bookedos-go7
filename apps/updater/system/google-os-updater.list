@@ -1,0 +1,20 @@
+# Google Play services' own operating-system updater, one component per line (below com.google.android.gms).
+# BookedOS updates come from the BookedOS engine, so the engine keeps these switched off: again at every start and
+# once a day, because Play services turns some back on when it updates itself (2026-11-04, 26.11.36 to 26.43.30:
+# update.SystemUpdateActivity and update.OtaSuggestionSummaryProvider). tools/a17-ota-off.sh reads this file too.
+#
+# Names read from the manifest of Play services 26.11.36 (2026-09-14) and again of 26.43.30 (2026-11-05): the same
+# eleven in both. Deliberately NOT here: update.resumeonreboot.ResumeOnRebootEscrowService (unattended restarts of
+# Google Play system updates use it) and fonts.update.UpdateSchedulerService (font downloads). Google Play system
+# updates are the Play Store's and are not touched.
+update.SystemUpdateActivity
+update.phone.PopupDialog
+update.UpdateFromSdCardActivity
+update.OtaSuggestionActivity
+update.OtaSuggestionSummaryProvider
+update.SystemUpdateService
+update.SystemUpdateGcmTaskService
+update.UpdateFromSdCardService
+update.SystemUpdatePersistentListenerService
+update.UucNotificationReceiverService
+update.UpdateJobService

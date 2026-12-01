@@ -1,0 +1,3 @@
+{"id":"https://api.weather.gov/points/39.92,-83.81","type":"Feature","geometry":{"type":"Point","coordinates":[-83.81,39.92]},
+ "properties":{"@id":"https://api.weather.gov/points/39.92,-83.81","cwa":"ILN","gridId":"ILN","gridX":37,"gridY":72,
+  "forecast":"https://api.weather.gov/gridpoints/ILN/37,72/forecast","timeZone":"America/New_York"}}

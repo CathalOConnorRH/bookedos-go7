@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The coloured button's label (Widget.Material.Button.Colored: Settings' setup screens' Next and Confirm, and any app's
+  colored button). The platform takes it from ?textColorPrimaryInverse, which Theme.DeviceDefault.Light points at
+  system_on_surface_dark, and colors.xml turns that black by day for the dark themes' sake: black text on the black
+  accent, the label gone (2026-10-17, the screen lock's Next). The label is the window's background colour
+  instead, the opposite of the accent fill in either palette: white on black by day, black on white at night.
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false"
+          android:alpha="?android:attr/disabledAlpha"
+          android:color="?android:attr/textColorPrimary" />
+    <item android:color="?android:attr/colorBackground" />
+</selector>

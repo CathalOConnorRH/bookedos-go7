@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Theme.SystemUI's wallpaperTextColorAccent (#e2e2e2), the only thing that names this colour. LineageOS's lock screen
+         reads Theme.SystemUI, the dark-wallpaper set, even over our white lock wallpaper by day: the padlock was pale on
+         white, and the status bar (patched to read this accent by tools/patch-systemui-keyguardbar.py) drew a white
+         battery pill. Black by day, white at night (values-night), as the lock wallpaper (WallpaperReceiver.setLock). -->
+    <color name="material_dynamic_primary90">#ff000000</color>
+</resources>

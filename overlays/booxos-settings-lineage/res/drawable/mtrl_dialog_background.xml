@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings' AppCompat / Material dialog card (Private DNS and others): the stock card has no edge and the page under the
+     dim read as cut text on e-paper (menu walk 2026-11-15). Outlined in the text colour; only framework attributes, an
+     overlay cannot point at Settings' own attributes. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="16dp">
+    <shape android:shape="rectangle">
+        <corners android:radius="28dp" />
+        <solid android:color="?android:attr/colorBackground" />
+        <stroke android:width="2dp" android:color="?android:attr/textColorPrimary" />
+    </shape>
+</inset>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings picks "About phone" at build time (product=default); the reader is a tablet (2026-09-15) -->
+    <string name="about_settings">About tablet</string>
+    <string name="about_settings_summary">View info about your tablet</string>
+</resources>

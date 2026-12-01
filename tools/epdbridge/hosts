@@ -1,0 +1,7 @@
+127.0.0.1       localhost
+::1             ip6-localhost
+# Brave's experiment seed turns on the Java-less renderer, which this image cannot run (2026-09-16)
+127.0.0.1	variations.brave.com
+127.0.0.1	griffin.brave.com
+# Chrome's (and every Google-built Chromium's) variations seed does the same (2026-09-21)
+127.0.0.1	clientservices.googleapis.com

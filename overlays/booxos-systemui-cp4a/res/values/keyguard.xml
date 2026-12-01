@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 17 QPR2 lock screen (2026-11-13, the owner with a photo: "now you can't see the locked button and charged renders
+     poorly and date text needs our color treatment"). Linked over overlays/booxos-systemui/res with -R and against QPR2's
+     own SystemUITitan (-I) for the style's private attributes. -->
+<resources>
+    <!-- The lock icon and other accents on a light lock wallpaper: Theme.SystemUI.LightWallpaper's wallpaperTextColorAccent.
+         Our palette made it white, so the lock icon was white on white. Black by day; its dark-wallpaper twin
+         (material_dynamic_primary90, #e2e2e2) is not touched: the lock screen's date and lock icon read Theme.SystemUI below. Nothing else in SystemUI names either. -->
+    <color name="material_dynamic_secondary40">#ff000000</color>
+    <!-- Lock screen text shadows (#b2000000 under the clock area, the date and the status line): a soft grey halo on the
+         panel. None. -->
+    <color name="keyguard_shadow_color">#00000000</color>
+    <!-- The status line ("Charged", "Unlock for all features and data") is a DoubleShadowTextView: two blurred shadows at
+         80 % and 60 %, which the panel renders as uneven grey edges. The same style with both shadows at 0. -->
+    <style name="TextAppearance.Keyguard.BottomArea.DoubleShadow" parent="@*com.android.systemui:style/TextAppearance.Keyguard.BottomArea">
+        <item name="*com.android.systemui:ambientShadowAlpha">0</item>
+        <item name="*com.android.systemui:ambientShadowBlur">0dp</item>
+        <item name="*com.android.systemui:ambientShadowOffsetX">0dp</item>
+        <item name="*com.android.systemui:ambientShadowOffsetY">0dp</item>
+        <item name="*com.android.systemui:keyShadowAlpha">0</item>
+        <item name="*com.android.systemui:keyShadowBlur">0dp</item>
+        <item name="*com.android.systemui:keyShadowOffsetX">0dp</item>
+        <item name="*com.android.systemui:keyShadowOffsetY">0dp</item>
+    </style>
+    <!-- The padlock over the status line (2026-11-13: "padlock is too close"): the icon sits 74dp above the bottom
+         edge and the status line 32dp with a 48dp minimum height, so they overlapped by about 6dp. 96dp leaves 16dp
+         between them. Portrait only, as QPR2's own default (landscape keeps its values). -->
+    <dimen name="lock_icon_margin_bottom">96dp</dimen>
+    <!-- The padlock reads the dark-wallpaper accent (material_dynamic_primary90, #e2e2e2) even over our white lock wallpaper
+         by day: pale on white. Our lock wallpaper follows the theme (WallpaperReceiver.setLock), so this follows it too:
+         black by day, white at night (values-night). Only Theme.SystemUI names it. (Overriding Theme.SystemUI itself to fix
+         the date the same way crash-looped SystemUI at NotificationStackScrollLayout, 2026-11-13: not again.) -->
+    <color name="material_dynamic_primary90">#ff000000</color>
+    <!-- The PIN pad's page (BouncerOverlay, KeyguardSecurityContainer): bouncer_fallback_bg, system_accent2_200, white in both
+         themes, under a dimmed lock screen (the owner's photo 2026-11-13: grey). The theme's paper: white by day, black at
+         night (values-night), as the lock wallpaper. -->
+    <color name="bouncer_fallback_bg">#ffffffff</color>
+</resources>

@@ -1,0 +1,21 @@
+{"@context":["https://geojson.org/geojson-ld/geojson-context.jsonld",{"@version":"1.1"}],
+ "type":"FeatureCollection",
+ "features":[
+  {"id":"https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.aaa.001.1","type":"Feature","geometry":null,
+   "properties":{"@id":"https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.aaa.001.1","@type":"wx:Alert","id":"urn:oid:2.49.0.1.840.0.aaa.001.1",
+    "areaDesc":"Clark","sent":"2026-11-18T09:12:00-05:00","effective":"2026-11-18T09:12:00-05:00",
+    "onset":"2026-11-18T16:00:00-05:00","expires":"2026-11-18T22:00:00-05:00","ends":"2026-11-19T07:00:00-05:00",
+    "status":"Actual","messageType":"Alert","category":"Met","severity":"Severe","certainty":"Likely","urgency":"Expected",
+    "event":"Winter Storm Warning","sender":"w-nws.webmaster@noaa.gov","senderName":"NWS Wilmington OH",
+    "headline":"Winter Storm Warning issued November 18 at 9:12AM EST until November 19 at 7:00AM EST by NWS Wilmington OH",
+    "description":"* WHAT...Heavy snow expected. Total snow accumulations of 6 to 9 inches.\n\n* WHERE...Clark County.\n\n* WHEN...From 4 PM this afternoon to 7 AM EST Thursday.\n\n* IMPACTS...Travel could be very difficult. The hazardous conditions could impact the Thursday morning commute.",
+    "instruction":"If you must travel, keep an extra flashlight, food, and water in your vehicle in case of an emergency.\n\nThe latest road conditions for the state you are calling from can be obtained by calling 5 1 1.",
+    "response":"Prepare"}},
+  {"id":"https://api.weather.gov/alerts/urn:oid:test","type":"Feature","geometry":null,
+   "properties":{"id":"urn:oid:test","event":"Test Message","status":"Test","messageType":"Alert","severity":"Unknown"}},
+  {"id":"https://api.weather.gov/alerts/urn:oid:old","type":"Feature","geometry":null,
+   "properties":{"id":"urn:oid:old","event":"Wind Advisory","status":"Actual","messageType":"Update","severity":"Minor",
+    "effective":"2026-11-17T06:00:00-05:00","expires":"2026-11-17T18:00:00-05:00","headline":"Wind Advisory until 6 PM",
+    "description":"Gusts to 45 mph.","instruction":"","areaDesc":"Clark"}}
+ ],
+ "title":"Current watches, warnings, and advisories for 39.92 N, 83.81 W","updated":"2026-11-18T14:00:00+00:00"}

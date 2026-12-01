@@ -1,0 +1,62 @@
+<!-- title: The screen -->
+<section epub:type="chapter">
+<p class="kicker">Chapter 5</p>
+<h1>The screen</h1>
+<p class="lede">How e-ink works, the four refresh styles, keeping the screen clean, and Dark theme.</p>
+
+<h2 id="how-eink-works">A little about e-ink</h2>
+<p>An e-ink screen is made of tiny particles that move to show black, white or grey. Once they're in place they stay there with no power at all, which is why the battery lasts and why it looks like paper. The catch is that moving them takes time, and moving them quickly can leave a faint trace of what was on the screen before. That trace is called ghosting.</p>
+<p>BookedOS watches everything that changes on the screen and decides, moment by moment, how to draw it: fast while things are moving, carefully once they stop, and with a clean when ghosts have built up. You don't have to think about any of this, but it helps to know there are choices.</p>
+
+<h2 id="refresh-styles">The four refresh styles</h2>
+<p>Pick one in the Quick Panel's Refresh row, or in E-Ink Settings under Refresh.</p>
+<dl>
+<dt>Auto</dt>
+<dd>The everyday choice, and the one BookedOS starts with. Things move quickly in black and white while you scroll or swipe, then get redrawn properly with all the greys when they stop. It also learns what you're doing and adjusts.</dd>
+<dt>Fast</dt>
+<dd>Black and white only, for the quickest response. Good for scrolling long pages or typing a lot. Leftover marks are cleaned after you stop or when the screen changes.</dd>
+<dt>Quality</dt>
+<dd>Full greys all the time. Slower, but pictures and greys always look their best. A full clean happens every 10 screens.</dd>
+<dt>Page by page</dt>
+<dd>Nothing is drawn while things move; the screen is drawn once, beautifully, when they stop. The least ghosting of all. Great for reading apps that don't have their own settings.</dd>
+</dl>
+<p>Each app can have its own style. Open the app, pull down the Quick Panel, tap the E-Ink tile, then Refresh. Apps also get one more choice, <span class="ui">Web</span>, which is tuned for scrolling web pages.</p>
+
+<figure><img src="images/refresh.png" alt="The Refresh page in E-Ink Settings showing Auto, Fast, Quality and Page by page"/><figcaption>The Refresh page in E-Ink Settings.</figcaption></figure>
+
+<h2 id="clean">Cleaning the screen</h2>
+<p>BookedOS cleans up after itself. By default it does a clean redraw:</p>
+<ul>
+<li>3 seconds after you stop scrolling,</li>
+<li>when you switch to another app or screen and there are ghosts to clear,</li>
+<li>and when the keyboard closes, if it left marks behind.</li>
+</ul>
+<p>If you see ghosting anyway, clean it yourself any time:</p>
+<ul>
+<li>Tap <span class="ui">Clean</span> in the Quick Panel.</li>
+<li>Tap <span class="ui">Clean screen</span> in E-Ink Settings.</li>
+<li>Set a side button to <span class="ui">Full refresh</span>.</li>
+<li>In BookedReader: menu, More, <span class="ui">Clean the screen</span>.</li>
+<li>In BookedNotes: the ⋯ menu, <span class="ui">Clean the screen</span>.</li>
+</ul>
+<p>You can change all of the automatic cleaning in E-Ink Settings under Refresh, then Refresh cleanup. Chapter 6 goes through it.</p>
+
+<h2 id="dark-theme">Dark theme</h2>
+<p>Dark theme turns the whole Go 7 white on black: menus, settings, the Quick Panel, and the BookedOS apps. Many people find it easier on the eyes in bed. BookedOS starts in Dark theme. Switch it with the <span class="ui">Dark theme</span> tile in the Quick Panel.</p>
+<p>E-ink needs special care to look good in dark mode, so BookedOS handles dark screens differently. Instead of a bright white flash, a dark screen usually gets a soft grey blink when it's cleaned, and new screens show up almost at once.</p>
+
+<h3>Dark theme or Dark pages?</h3>
+<p>They're two different things.</p>
+<ul>
+<li><strong>Dark theme</strong> is for the whole device and every app that supports it.</li>
+<li><strong>Dark pages</strong> (in E-Ink Settings under Appearance, or the <span class="ui">Night</span> tile) flips the screen of one app to white on black, even an app that has no dark mode of its own.</li>
+</ul>
+
+<h2 id="darker-text">Text too light?</h2>
+<p>Some apps use grey text that looks faint on e-ink. Two settings fix that, both in E-Ink Settings under Appearance:</p>
+<ul>
+<li><strong>Darker ink:</strong> <span class="ui">Text</span> draws grey text as solid black but leaves pictures alone. <span class="ui">Everything</span> turns the whole screen pure black and white.</li>
+<li><strong>Text weight:</strong> makes all text bolder. BookedOS starts at <span class="ui">Max</span>, the boldest.</li>
+</ul>
+<p>Not sure what you like? Try <span class="ui">Find my style</span> on the same page. It asks four questions. For each one you can preview version A and version B on your actual screen for a few seconds, then choose. At the end it suggests a style you can apply.</p>
+</section>

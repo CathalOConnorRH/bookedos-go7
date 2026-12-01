@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BOOX.os: BookedClock's notifications (the ringing alarm's full-screen notice, missed alarms, the running timer)
+     are on from the first boot. Not fixed: the user can still turn them off. Applied by the platform on a first boot
+     or a new build fingerprint; tools/a17-clock-push.sh grants it on a device that is already set up. -->
+<exceptions>
+    <exception package="com.bookedos.clock">
+        <permission name="android.permission.POST_NOTIFICATIONS" fixed="false"/>
+    </exception>
+</exceptions>

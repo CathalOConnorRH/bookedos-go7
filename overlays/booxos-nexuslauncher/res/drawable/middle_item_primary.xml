@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Pixel launcher's long-press menu items (2026-11-13: "holding the clock on the home screen opens a settings
+     pill that needs our border"): QPR2 fills them with popupColorPrimary and no edge; here our fill with a 2dp edge, black
+     on white by day, white on black at night. Radius as QPR2's (middle_item_primary: 4dp). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#ffffffff" />
+    <stroke android:width="2dp" android:color="#ff000000" />
+    <corners android:radius="4dp" />
+</shape>

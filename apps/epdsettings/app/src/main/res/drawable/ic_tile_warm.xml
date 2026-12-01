@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- warm light: a thermometer (bulb at the bottom, half-filled tube) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M12,1a4,4 0 0,0 -4,4v9.2a6,6 0 1,0 8,0V5a4,4 0 0,0 -4,-4zM12,3a2,2 0 0,1 2,2v10.1l0.7,0.6a4,4 0 1,1 -5.4,0l0.7,-0.6V5a2,2 0 0,1 2,-2zM11,9h2v6.6a2.5,2.5 0 1,1 -2,0zM17,5h4v1.5h-4zM17,8.5h3V10h-3zM17,12h4v1.5h-4z" />
+</vector>

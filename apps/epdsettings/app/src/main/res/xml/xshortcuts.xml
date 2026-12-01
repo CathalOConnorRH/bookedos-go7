@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="foreground" android:enabled="true" android:icon="@drawable/ic_tile_eink"
+        android:shortcutShortLabel="@string/sc_foreground" android:shortcutLongLabel="@string/sc_foreground_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bookedos.epdsettings" android:targetClass="com.bookedos.epdsettings.MainActivity">
+            <extra android:name="pkg" android:value="fg" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="buttons" android:enabled="true" android:icon="@drawable/ic_tile_eink"
+        android:shortcutShortLabel="@string/sc_buttons" android:shortcutLongLabel="@string/sc_buttons_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.bookedos.epdsettings" android:targetClass="com.bookedos.epdsettings.MainActivity">
+            <extra android:name="section" android:value="buttons" />
+        </intent>
+    </shortcut>
+</shortcuts>

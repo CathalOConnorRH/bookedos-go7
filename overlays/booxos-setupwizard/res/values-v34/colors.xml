@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The setup app's colorized notifications ("App updates are ready", 2026-11-14): their card colour. Android picks the
+     text to contrast with it, so it must equal our card: white by day (black text), black at night (white text).
+     The setup app's own value is a grey system tone, which gave grey-on-white and grey-on-black text. -->
+<resources>
+    <color name="setup_notification_bg_color">#ffffffff</color>
+</resources>

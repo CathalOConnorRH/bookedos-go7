@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Monochrome on purpose. Nothing in this app may depend on colour to be understood, because
+         the panel has none: selection, pressed and disabled states all read as fill or outline. -->
+    <style name="Theme.InkNotes" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="colorPrimary">#000000</item>
+        <item name="colorPrimaryDark">#000000</item>
+        <item name="colorAccent">#000000</item>
+        <item name="android:textColorPrimary">#000000</item>
+        <item name="android:windowBackground">#FFFFFF</item>
+        <item name="android:statusBarColor">#FFFFFF</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <!-- UnlockActivity: nothing of its own on screen, it only carries the question and the answer -->
+    <style name="Theme.InkNotes.Invisible" parent="Theme.InkNotes">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+</resources>

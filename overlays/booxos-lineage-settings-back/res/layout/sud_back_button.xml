@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings' sud_back_button (the setup pages' round back button) with the same id, size, icon and style; its fill was
+     ?colorSurfaceContainerHigh (light grey). Now no fill, so the page shows through (white by day, black at night), and a
+     2dp ring in ?colorOnSurface, the arrow's own colour. -->
+<com.google.android.material.button.MaterialButton
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res/com.android.settings"
+    android:id="@com.android.settings:id/floating_back_button"
+    android:visibility="gone"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:minWidth="@com.android.settings:dimen/sud_glif_expressive_back_button_min_size"
+    android:minHeight="@com.android.settings:dimen/sud_glif_expressive_back_button_min_size"
+    android:contentDescription="@com.android.settings:string/sud_back_button_label"
+    android:filterTouchesWhenObscured="true"
+    app:backgroundTint="@android:color/transparent"
+    app:strokeColor="?com.android.settings:attr/colorOnSurface"
+    app:strokeWidth="2dp"
+    app:icon="@com.android.settings:drawable/sud_ic_arrow_back"
+    app:iconTint="?com.android.settings:attr/colorOnSurface"
+    app:rippleColor="@com.android.settings:color/sud_back_button_ripple_color"
+    style="?com.android.settings:attr/materialIconButtonFilledStyle" />

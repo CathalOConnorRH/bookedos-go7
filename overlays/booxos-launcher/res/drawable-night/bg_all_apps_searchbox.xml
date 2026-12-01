@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app drawer's search box in Dark theme (2026-10-08, asked: "in the app drawer there needs a white surrounding box
+     to show where the box is better when in dark mode"). The launcher's own (res/drawable/bg_all_apps_searchbox.xml) is
+     a pill filled with popupColorPrimary and a 0.5dp outline in allappsHeaderProtectionColor: at night both are black on
+     the black drawer, so the box could not be seen. Same pill, black inside, a white outline. Day keeps the launcher's. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#ff000000" />
+    <corners android:radius="200dp" />
+    <stroke android:width="2dp" android:color="#ffffffff" />
+</shape>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Overlay on Settings: the About page without Phone number, SIM status, EID and IMEI rows. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.bookedos.overlay.settings" android:versionCode="5" android:versionName="5">
+    <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="36" />
+    <overlay android:targetPackage="com.android.settings" android:priority="1" />
+    <application android:hasCode="false" />
+</manifest>

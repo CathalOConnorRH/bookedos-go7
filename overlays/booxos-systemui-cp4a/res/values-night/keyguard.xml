@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the padlock at night: white on the black lock wallpaper (see values/keyguard.xml) -->
+    <color name="material_dynamic_primary90">#ffffffff</color>
+    <!-- the PIN pad's page at night: black -->
+    <color name="bouncer_fallback_bg">#ff000000</color>
+</resources>

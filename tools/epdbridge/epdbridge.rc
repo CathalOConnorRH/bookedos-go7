@@ -1,0 +1,30 @@
+# Boox Go 7 on a generic Android: the two things Onyx's framework used to do.
+# 1. The touch controller boots with its interrupt off; the bridge writes stylus_enable at start
+#    (init itself is denied that sysfs write by SELinux; the su domain is not).
+# 2. The e-paper panel needs explicit redraw requests after each frame (epdbridge.c).
+# shutdown critical: init leaves it running through a restart / power off, so it can move the progress
+# pill and leave the powered-off frame on the panel.
+service epdbridge /system/bin/epdbridge
+    shutdown critical
+    class core
+    user root
+    group root graphics
+    seclabel u:r:su:s0
+    stdio_to_kmsg
+    disabled
+
+on boot
+    start epdbridge
+
+# 2026-09-25, the stale glass (docs/specs/stale-glass-finding-2026-09-25.md): every Android-side switch tried here and
+# reverted, none changed the 5-of-20 stale rate: debug.sf.latch_unsignaled=0, the composer's enable_posted_start_dyn=0 /
+# enable_optimize_refresh=0 / disable_skip_validate=1, debug.sf.disable_client_composition_cache=1 (and, at runtime, the
+# GPU clock forced on and its system-cache slices off). Nothing is set here for it.
+
+# 2026-10-19, standby wakes (the owner's go): the Wi-Fi firmware passes every IPv6 Router Advertisement to the host while
+# suspended (the HAL's wake-reason counters: 16 of 25 receive wakes were RAs; the router sends one about every 40 s), and
+# /vendor is a read-only mapping. The driver's own RA filter (gRAFilterEnable, with gRArateLimitInterval=600 already in the
+# vendor ini) is enabled by binding a copy of that ini with the one line changed over the original before the wlan module
+# loads. init's own "mount ... bind" at post-fs-data did nothing here, so the daemon places the bind mount itself as its
+# first act at start (key ra_ini, epdbridge.c), well before the module's load at 12.7 s. Rollback: ra_ini=0 in
+# /data/local/onyx/epd.override (or delete /data/local/onyx/WCNSS_qcom_cfg.ini) and reboot; the vendor file is untouched.

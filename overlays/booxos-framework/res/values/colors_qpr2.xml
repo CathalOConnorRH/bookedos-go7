@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 17 QPR2 surface-effect colours (2026-11-13: "app drawer still needs the plain color bg", the notification
+     shade "needs the treatment we gave to others"). QPR2 paints the shade panel, the app drawer and their parts in these
+     roles, made translucent for a blurred backdrop (effect 0 by day is #80e2e2e2: the grey shade, the wallpaper showing
+     through the drawer). E-paper has no blur: each is opaque, white by day and black at night, as every other surface
+     on this device. The _light/_dark names are separate roles, so both are set here; Names June does not have, so June ignores them. Here, not in the QPR2-only pixel overlay: only this overlay is raised above the theme engine's palette (android:dynamic_0, booxtheme.sh), and below it these stayed translucent. -->
+<resources>
+    <color name="system_surface_effect_0_light">#ffffffff</color>
+    <color name="system_surface_effect_0_dark">#ff000000</color>
+    <color name="system_surface_effect_1_light">#ffffffff</color>
+    <color name="system_surface_effect_1_dark">#ff000000</color>
+    <color name="system_surface_effect_2_light">#ffffffff</color>
+    <color name="system_surface_effect_2_dark">#ff000000</color>
+    <color name="system_surface_effect_3_light">#ffffffff</color>
+    <color name="system_surface_effect_3_dark">#ff000000</color>
+    <color name="system_surface_effect_0_fallback_light">#ffffffff</color>
+    <color name="system_surface_effect_0_fallback_dark">#ff000000</color>
+</resources>

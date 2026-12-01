@@ -1,0 +1,5 @@
+Public domain
+
+The files annotated with this identifier in REUSE.toml are in the public domain: Alice's Adventures in Wonderland by
+Lewis Carroll (Project Gutenberg text, public domain in the United States), used only as test material for the
+Reader. Project Gutenberg's trademark notice inside the text applies to its own name, not to the work.

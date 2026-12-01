@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- At night the lock wallpaper is black: the padlock and the lock screen status bar in white (see values/keyguard.xml). -->
+    <color name="material_dynamic_primary90">#ffffffff</color>
+</resources>

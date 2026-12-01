@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press and shortcut popups: a grey slab with no edge. White, like every other surface; the
+     framework palette already makes the text black. -->
+<resources>
+    <color name="popup_color_primary_light">#ffffffff</color>
+    <color name="popup_color_secondary_light">#ffe6e6e6</color>
+    <color name="popup_color_tertiary_light">#ffd0d0d0</color>
+    <color name="popup_shade_first_light">#ffffffff</color>
+    <color name="popup_shade_second_light">#ffffffff</color>
+    <color name="popup_shade_third_light">#ffffffff</color>
+    <color name="popup_shade_first">#ffffffff</color>
+    <color name="popup_shade_second">#ffffffff</color>
+    <color name="popup_shade_third">#ffffffff</color>
+    <!-- Recents backdrop: a colour XML pinned to L* 80 (a mid grey) whatever the palette says. Plain white. -->
+    <color name="overview_scrim">#ffffffff</color>
+    <color name="overview_scrim_dark">#ffffffff</color>
+    <color name="workspace_text_color_light">#ff000000</color>
+    <!-- the app switcher's Screenshot button: its text and icon black, as the Close all pill beside it (2026-10-08) -->
+    <color name="overview_button">#ff000000</color>
+    <color name="folder_background_light">#ffffffff</color>
+    <color name="folder_text_color_light">#ff000000</color>
+    <color name="folder_hint_text_color_light">#ff555555</color>
+    <!-- Themed icons by day (2026-10-11: "yea make that white"): the disc behind every themed icon on the home
+         screen, system_accent1_100 (#e0e0e0, booxtheme.sh) by default, white like the screen, so a themed icon is its
+         glyph alone, as at night (where the launcher's own night value, accent2_800, is black). Night untouched. -->
+    <color name="themed_icon_background_color">#ffffffff</color>
+    <!-- The Pixel launcher's drawer scrim (2026-11-13, Android 17 QPR2): 32 % black over the home screen, left as a grey band
+         above the drawer sheet under the status bar. White like the sheet. AOSP Launcher3 has the same name for its widget
+         picker's scrim. -->
+    <color name="launcher_scrim_color">#ffffffff</color>
+    <!-- The page card while an icon is dragged (2026-11-25, "make it plain"): white like the screen, no grey fill to repaint;
+         the card keeps its outline. -->
+    <color name="cell_layout_bg_color">#ffffffff</color>
+</resources>

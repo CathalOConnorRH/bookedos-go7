@@ -1,0 +1,26 @@
+name: Bug report
+description: Something on the device does not work as it should
+labels: [bug]
+body:
+  - type: input
+    id: build
+    attributes:
+      label: BookedOS build
+      description: Settings > About BookedOS Device > BookedOS version
+    validations: { required: true }
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device
+      options: [Boox Go 7]
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what happened instead. A photo of the screen helps for display problems.
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again

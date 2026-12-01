@@ -1,0 +1,159 @@
+version = 1
+SPDX-PackageName = "BookedOS for the Boox Go 7"
+SPDX-PackageSupplier = "BookedOS Development"
+SPDX-PackageDownloadLocation = "https://github.com/bookedos/bookedos-go7"
+
+# Copyright and licence of every file in the public tree. Source files carry their own
+# SPDX-License-Identifier line (tools/public/spdx_headers.py); the copyright holder is named here once.
+# "BookedOS Development" is a placeholder until the business's legal name is set.
+
+# Our own work: code, resources, layouts, data, pictures and configuration
+[[annotations]]
+path = ["**"]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 BookedOS Development"
+SPDX-License-Identifier = "AGPL-3.0-only"
+
+# Our own documentation
+[[annotations]]
+path = ["**/*.md", "docs/**", "tools/guide/chapters/**", "tools/guide/images/**", "tools/guide/cover.*"]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 BookedOS Development"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+# ---------------------------------------------------------------- third-party files
+
+[[annotations]]
+path = ["**/gradlew", "**/gradlew.bat", "**/gradle/wrapper/gradle-wrapper.jar", "**/gradle/wrapper/gradle-wrapper.properties"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright 2015 the original authors (Gradle)"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["**/Montserrat-*.ttf", "**/Montserrat-OFL.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "2024 The Montserrat Project Authors (https://github.com/JulietaUla/Montserrat)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["apps/reader/app/src/main/assets/fonts/reading/Literata-*.ttf", "apps/reader/app/src/main/assets/fonts/reading/OFL-literata.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "2017 The Literata Project Authors (https://github.com/googlefonts/literata)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["apps/reader/app/src/main/assets/fonts/reading/SourceSerif4-*.ttf", "apps/reader/app/src/main/assets/fonts/reading/OFL-sourceserif4.txt",
+        "tools/guide/SourceSerif4-*.woff2", "tools/guide/OFL-SourceSerif4.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "2014-2023 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["apps/reader/app/src/main/assets/fonts/reading/Merriweather-*.ttf", "apps/reader/app/src/main/assets/fonts/reading/OFL-merriweather.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "2016 The Merriweather Project Authors (https://github.com/EbenSorkin/Merriweather), with Reserved Font Name 'Merriweather'"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["apps/reader/app/src/main/assets/fonts/reading/AtkinsonHyperlegible-*.ttf", "apps/reader/app/src/main/assets/fonts/reading/OFL-atkinsonhyperlegible.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "2020 Braille Institute of America, Inc."
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["tools/guide/Inter.ttf", "tools/guide/OFL-Inter.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "2020 The Inter Project Authors (https://github.com/rsms/inter)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["apps/inknotes/app/src/main/assets/hwr/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "PaddlePaddle Authors (PaddleOCR, PP-OCRv6)"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["apps/keyboard/app/src/main/assets/dict/en.wl"]
+precedence = "override"
+SPDX-FileCopyrightText = "The Android Open Source Project (LatinIME word list)"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["apps/keyboard/app/src/main/assets/dict/en.ng"]
+precedence = "override"
+SPDX-FileCopyrightText = "Tatoeba contributors (https://tatoeba.org), sentences counted into word pairs"
+SPDX-License-Identifier = "LicenseRef-CC-BY-2.0-FR"
+
+[[annotations]]
+path = ["apps/keyboard/app/src/main/assets/dict/NOTICE"]
+precedence = "override"
+SPDX-FileCopyrightText = "The Android Open Source Project; Tatoeba contributors"
+SPDX-License-Identifier = "Apache-2.0 AND LicenseRef-CC-BY-2.0-FR"
+
+[[annotations]]
+path = ["apps/clock/app/src/main/assets/cities.tsv", "apps/weather/app/src/main/assets/us_towns.tsv"]
+precedence = "override"
+SPDX-FileCopyrightText = "GeoNames (https://www.geonames.org)"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+[[annotations]]
+path = ["apps/weather/core/src/test/resources/real-*.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "Open-Meteo (https://open-meteo.com), weather data"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# the charging line's lettering: our generated data, rendered from Inter Bold 4.1 (OFL-1.1) by make_charge_glyphs.py
+[[annotations]]
+path = ["tools/epdbridge/cleanbuild/charge_glyphs.h"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 BookedOS Development", "glyph shapes: 2020 The Inter Project Authors (https://github.com/rsms/inter)"]
+SPDX-License-Identifier = "AGPL-3.0-only AND OFL-1.1"
+
+# the reader's large EPUB test book: text and pictures made by tools/reader/make_test_epub.py
+[[annotations]]
+path = ["apps/reader/testdocs/harbour.epub"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 BookedOS Development"
+SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+path = ["apps/reader/testdocs/alice.*"]
+precedence = "override"
+SPDX-FileCopyrightText = "Lewis Carroll, Alice's Adventures in Wonderland (Project Gutenberg text, public domain in the US)"
+SPDX-License-Identifier = "LicenseRef-PublicDomain"
+
+[[annotations]]
+path = ["apps/appsetup/core/src/test/resources/entry.jar", "apps/appsetup/core/src/test/resources/index-v2.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "microG Project (repository index data, https://microg.org/fdroid/repo)"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["apps/reader/app/src/main/assets/licenses/LICENSE-Apache-2.0.txt", "apps/reader/app/src/main/assets/licenses/NOTICE-apache-commons.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "The Apache Software Foundation"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["overlays/config/config.xml", "overlays/config/config.a17.xml", "overlays/config/config.cp4a.xml", "overlays/config/config.lineage.xml"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2022 The Android Open Source Project", "2026 BookedOS Development"]
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["apps/updater/core/src/main/java/io/airlift/**", "apps/updater/third_party/**", "apps/updater/core/src/main/resources/META-INF/LICENSE-aircompressor.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "aircompressor authors (https://github.com/airlift/aircompressor)"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["branding/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 BookedOS Development"
+SPDX-License-Identifier = "LicenseRef-BookedOS-Trademarks"
+
+[[annotations]]
+path = ["LICENSE", "LICENSES/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "Free Software Foundation, Inc. and the other licence stewards"
+SPDX-License-Identifier = "LicenseRef-Licence-Texts"

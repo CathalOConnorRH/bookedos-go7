@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 17 QPR2 (Pixel Settings) words for this device (2026-11-13). Linked over the shared
+     overlays/booxos-settings/res with -R, so these win. -->
+<resources>
+    <!-- "About tablet should be titled About BookedOS Device" -->
+    <string name="about_settings">About BookedOS Device</string>
+    <string name="about_settings_summary">View info about your BookedOS device</string>
+    <!-- Settings > System > Software updates said "your Pixel"; it is where BookedOS updates are found ("System update"
+         opens our updater, com.bookedos.updater) -->
+    <string name="software_update_up_to_date_header">Your BookedOS device is up to date</string>
+    <string name="software_update_entry_up_to_date_summary">Keep your BookedOS device up to date</string>
+    <string name="software_update_can_be_updated_header">Make your BookedOS device even better</string>
+    <string name="system_update_entry_title">BookedOS update</string>
+</resources>

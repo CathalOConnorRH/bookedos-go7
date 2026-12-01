@@ -1,0 +1,10 @@
+Creative Commons Attribution 2.0 France (CC BY 2.0 FR)
+
+Used for: sentences from Tatoeba (https://tatoeba.org), counted into the word pairs of the Keyboard's next-word
+list (apps/keyboard/app/src/main/assets/dict/en.ng). Attribution: Tatoeba contributors.
+
+The licence's legal code (in French) is published by Creative Commons at:
+https://creativecommons.org/licenses/by/2.0/fr/legalcode
+
+Summary: you may copy and redistribute the material and adapt it for any purpose, provided you give appropriate
+credit to the authors, name the licence, and indicate if changes were made.

@@ -1,0 +1,5 @@
+Handwriting recognition in BookedNotes uses the PP-OCRv6_medium_rec text recognition model by PaddlePaddle
+(https://github.com/PaddlePaddle/PaddleOCR, ONNX export from https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx),
+licensed under the Apache License, Version 2.0 (LICENSE-Apache-2.0.txt). Files: pp-ocrv6-medium-rec.onnx (unchanged,
+sha256 9c09abf0957f7968...) and ppocrv6-dict.txt (the model's character list, taken from its inference.yml).
+The model runs with ONNX Runtime (https://github.com/microsoft/onnxruntime), MIT License, Copyright (c) Microsoft Corporation.

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backups before Android 12. A plugin's settings file holds its account pass (Libby's identity): never backed up. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="plugin_libby.xml" />
+    <!-- Libby's reading window: its reader session (cookies, storage) stays on this device too -->
+    <exclude domain="root" path="app_webview/" />
+</full-backup-content>

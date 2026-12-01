@@ -1,0 +1,13 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='1680' height='1680' viewBox='0 0 1680 1680' role='img' aria-labelledby='title desc'>
+  <title id='title'>Between pages</title>
+  <desc id='desc'>A black line drawing of an open book on white paper. A single leaf lifts beside a ribbon bookmark.</desc>
+  <rect width='1680' height='1680' fill='#fff'/>
+  <g transform='translate(845 630) rotate(-12)' stroke='#000' stroke-linecap='round' stroke-linejoin='round' fill='#fff'>
+    <path stroke-width='5.5' d='M-181-67 Q-83-98 4-47 Q96-90 194-67 L176 81 Q78 62-7 106 Q-15 111-24 103 Q-100 64-201 78 Z'/>
+    <path stroke-width='4' d='M-178-73 Q-84-99 4-50 Q90-91 188-75 L169 68 Q76 51-14 95 Q-90 55-195 67 Z'/>
+    <path stroke-width='5' d='M-172-81 C-107-101-37-99 5-52 C52-95 118-100 183-85 L165 57 C99 43 33 49-13 87 C-60 47-123 42-189 56 Z'/>
+    <path stroke-width='4' fill='none' d='M5-52 C2-15-9 51-13 87 M-146-55 Q-104-65-69-55 M-149-38 Q-92-50-51-30 M-151-21 Q-119-29-88-23'/>
+    <path stroke-width='4.5' d='M108-93 Q121-94 134-92 L115 90 L102 79 L85 96 Z'/>
+    <path stroke-width='4.5' d='M5-52 C19-82 53-104 88-115 C70-75 74-22 46 25 C22 39 3 62-13 87 C-8 41 1-18 5-52 Z'/>
+  </g>
+</svg>

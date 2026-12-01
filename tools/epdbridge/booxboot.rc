@@ -1,0 +1,30 @@
+# BOOX.os: Play identity and boot state, applied before zygote. exec blocks init until the
+# script returns (about 100 ms); timeout caps that at 10 s so a wedged script can never stall the boot. Runs in the su domain, which the baked policy makes permissive.
+on post-fs-data
+    exec u:r:su:s0 root root -- /system/bin/timeout -s KILL 10 /system/bin/booxboot.sh
+
+# Off-mode charging: no Android, so nothing else would ever paint the panel; put the powered-off picture on it.
+# From init, before the AOSP charger starts (see booxcharger.sh for why the order matters); "on charger" is a fallback.
+on init && property:ro.bootmode=charger
+    exec_background u:r:su:s0 root root -- /system/bin/sh /system/bin/booxcharger.sh init
+
+on charger
+    exec_background u:r:su:s0 root root -- /system/bin/sh /system/bin/booxcharger.sh charger
+
+# The palette, once the user's storage is open (2026-09-23). The theme engine rebuilds its own colour
+# overlays around the first unlock and they land above ours, where the last one wins; the bridge is
+# supposed to notice and put ours back, and on 2026-09-23 it was measured not to for three minutes
+# straight, which left every session after a reboot with the engine's colours (black keys on the app
+# lock's keypad, among other things). This is the belt to the bridge's braces: two passes of the same
+# script, which costs one overlay lookup when there is nothing to fix.
+on property:sys.user.0.ce_available=true
+    exec_background u:r:su:s0 root root -- /system/bin/sh -c "sleep 15; /system/bin/sh /system/bin/booxtheme.sh >/data/local/onyx/theme-unlock.log 2>&1; sleep 30; /system/bin/sh /system/bin/booxtheme.sh >>/data/local/onyx/theme-unlock.log 2>&1"
+
+# The Wi-Fi firmware logger (vendor.cnss_diag, "-q -f -t HELIUM" in /vendor/etc/init/hw/init.target.rc) is a debugging
+# tool. Measured 2026-10-09: it wrote Wi-Fi firmware and driver logs to /data/vendor/wifi/wlan_logs at about 100 MB an
+# hour while awake (37 MB in the 25 minutes after a boot, rotating two 30 MB files), and its diag traffic kept the
+# kernel's diag workers (CDSP_DCI, DIAG_CTRL, LPASS_DCI) busy: about 0.9 s of CPU a minute with it. Wi-Fi is
+# cnss-daemon and the driver; nothing on the device reads these logs. Stopped whenever it starts (it is oneshot, so
+# init does not bring it back). To keep it running for a Wi-Fi diagnosis, delete these two lines and restart.
+on property:init.svc.vendor.cnss_diag=running
+    stop vendor.cnss_diag

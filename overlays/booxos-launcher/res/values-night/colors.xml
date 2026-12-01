@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Dark theme (2026-10-07): the popups and the Recents backdrop, white by day, are black at night. The light
+  roles (popups and folders on a light wallpaper) stay as values/colors.xml has them.
+-->
+<resources>
+    <color name="popup_shade_first">#ff000000</color>
+    <color name="popup_shade_second">#ff000000</color>
+    <color name="popup_shade_third">#ff000000</color>
+    <color name="overview_scrim">#ff000000</color>
+    <color name="overview_scrim_dark">#ff000000</color>
+    <!-- the app drawer and folders in Dark theme (2026-10-07): the launcher's own dark greys, black like the rest -->
+    <color name="popup_shade_first_dark">#ff000000</color>
+    <color name="popup_shade_second_dark">#ff000000</color>
+    <color name="popup_shade_third_dark">#ff000000</color>
+    <color name="folder_background_dark">#ff000000</color>
+    <color name="folder_preview_dark">#ff000000</color>
+    <!-- the app switcher's Screenshot button: white text and icon on its black pill (2026-10-08) -->
+    <color name="overview_button">#ffffffff</color>
+    <!-- the Pixel launcher's drawer scrim at night (2026-11-13): black like the drawer -->
+    <color name="launcher_scrim_color">#ff000000</color>
+    <!-- the page card while an icon is dragged at night (2026-11-25): black like the screen -->
+    <color name="cell_layout_bg_color">#ff000000</color>
+</resources>

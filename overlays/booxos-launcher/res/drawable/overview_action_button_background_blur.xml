@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app switcher's Screenshot button (2026-10-08, asked: "give screenshot button same black and white styling"):
+     the Close all pill's look beside it, a 2dp black edge on white. No ripple: nothing animates on e-paper. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#ffffffff" />
+    <stroke android:width="2dp" android:color="#ff000000" />
+    <corners android:radius="28dp" />
+</shape>

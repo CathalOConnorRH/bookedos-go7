@@ -1,0 +1,9 @@
+{
+ "schema": 2,
+ "url": "https://ota.bookedos.dev/v2",
+ "feeds": [
+  "go7-lineage-stable",
+  "go7-lineage-beta"
+ ],
+ "default": "go7-lineage-stable"
+}

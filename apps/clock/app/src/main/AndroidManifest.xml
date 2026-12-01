@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Exact wake-ups for alarms and the timer. USE_EXACT_ALARM, not SCHEDULE_EXACT_ALARM: it is granted at install
+         and cannot be revoked (revoking the other one cancels every alarm and kills the app). -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- The ringing is a foreground service of the "system exempted" kind, which an exact-alarm holder may run from an
+         alarm or after a restart, with no time limit. Media playback is the fallback type if that is ever refused. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The running timer's chip in the status bar ("Live updates"). Install-time, and the person can still turn it off
+         for the clock in its notification settings. Named as a string: it is newer than the SDK this builds against. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Privileged (the app lives in /system/priv-app): the ring screen comes up over whatever is in front, where a
+         full-screen notification would only show a banner. -->
+    <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- Privileged: the alarm list can still be saved when the storage is full of books (writes into the reserve). -->
+    <uses-permission android:name="android.permission.USE_RESERVED_DISK" />
+
+    <!-- Nothing here reaches the network: no INTERNET permission at all. -->
+
+    <application
+        android:name=".App"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@style/Theme.Clock"
+        android:directBootAware="true"
+        android:allowBackup="true"
+        android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="false">
+
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|orientation|density|fontScale">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Its own task, out of recents, so answering an alarm returns to whatever was on screen before, never to the
+             clock's list. Shown over the lock screen and turning the panel on are set in code. -->
+        <activity
+            android:name=".ui.RingActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity="com.bookedos.clock.ring"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.Clock.Ring"
+            android:configChanges="keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|orientation|density|fontScale" />
+
+        <!-- android.provider.AlarmClock: showing needs nothing, changing needs SET_ALARM (as every clock requires). -->
+        <activity
+            android:name=".ui.ApiActivity"
+            android:exported="true"
+            android:taskAffinity="com.bookedos.clock.api"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.Clock.Invisible">
+            <intent-filter>
+                <action android:name="android.intent.action.SHOW_ALARMS" />
+                <action android:name="android.intent.action.SHOW_TIMERS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name=".HandleSetAlarm"
+            android:targetActivity=".ui.ApiActivity"
+            android:exported="true"
+            android:permission="com.android.alarm.permission.SET_ALARM">
+            <intent-filter>
+                <action android:name="android.intent.action.SET_ALARM" />
+                <action android:name="android.intent.action.SET_TIMER" />
+                <action android:name="android.intent.action.DISMISS_ALARM" />
+                <action android:name="android.intent.action.SNOOZE_ALARM" />
+                <action android:name="android.intent.action.DISMISS_TIMER" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.VOICE" />
+            </intent-filter>
+        </activity-alias>
+
+        <service
+            android:name=".engine.RingService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted|mediaPlayback" />
+
+        <receiver android:name=".engine.AlarmReceiver" android:exported="false" />
+        <receiver android:name=".engine.ActionReceiver" android:exported="false" />
+        <receiver android:name=".engine.BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <action android:name="android.intent.action.ACTION_SHUTDOWN" />
+            </intent-filter>
+        </receiver>
+        <!-- Toggled by the display service when Dark theme changes (epdbridge.c icon_refresh, 2026-10-12): the launcher keeps
+             each icon as it drew it, and a change to this package has it draw ours again in the theme's colours. Never
+             shown (no launcher entry), never started (not exported). -->
+        <activity-alias android:name=".IconRefresh" android:targetActivity=".ui.MainActivity" android:exported="false" android:enabled="true" />
+    </application>
+</manifest>

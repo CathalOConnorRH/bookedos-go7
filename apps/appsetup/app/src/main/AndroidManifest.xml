@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The network: microG's signed app list and APKs (repo.microg.org), F-Droid's package API and APKs (f-droid.org).
+         No account, no device id, nothing of the person's is sent. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- A priv-app (system/privapp-permissions-bookedappsetup.xml): installs and removes, after the person's tap on a
+         page that lists exactly which apps, without Android's own install prompt for each. -->
+    <uses-permission android:name="android.permission.INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.DELETE_PACKAGES" />
+    <!-- While a setup runs: a foreground service, so leaving the page does not freeze the download (SetupService). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Held only while a setup runs (SetupService): the CPU awake with the screen off, Wi-Fi out of power saving. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- Only the four apps this page knows; no QUERY_ALL_PACKAGES. -->
+    <queries>
+        <package android:name="com.google.android.gms" />
+        <package android:name="com.android.vending" />
+        <package android:name="com.aurora.store" />
+        <package android:name="org.fdroid.fdroid" />
+    </queries>
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@drawable/ic_store"
+        android:theme="@style/Theme.AppSetup"
+        android:allowBackup="false"
+        android:supportsRtl="true"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:enableOnBackInvokedCallback="true">
+
+        <!-- No launcher icon: Settings > Apps shows it as a row (a system app's tile, the EXTRA_SETTINGS category). -->
+        <activity
+            android:name=".MainActivity"
+            android:label="@string/app_name"
+            android:icon="@drawable/ic_store"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|orientation">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.bookedos.appsetup.OPEN" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category" android:value="com.android.settings.category.ia.apps" />
+            <meta-data android:name="com.android.settings.summary" android:resource="@string/summary" />
+            <meta-data android:name="com.android.settings.icon" android:resource="@drawable/ic_store" />
+            <meta-data android:name="com.android.settings.order" android:value="-200" />
+        </activity>
+        <!-- First-time setup's device-specific step (LineageOS setup app, after Wi-Fi): install or skip. -->
+        <activity
+            android:name=".SetupStepActivity"
+            android:label="@string/app_name"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:configChanges="keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|orientation">
+            <intent-filter>
+                <action android:name="org.lineageos.settings.device.SUW_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".SetupService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+    </application>
+</manifest>

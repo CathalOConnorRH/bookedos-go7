@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The PIN pad's backspace and enter keys (2026-09-22: "two black circle that show
+         nothing"). The glyph on them is tinted materialColorOnSurface, black in this palette, and the
+         circle under it is a surface-effect tint that is dark at night: black on black. A light key,
+         like the digits' own, puts the glyph back. Both configurations, because the target sets one
+         for each and an overlay only replaces the configuration it provides. -->
+    <color name="pin_bouncer_action_button_bg">#ffdddddd</color>
+    <!-- the password field's focus line, grey at #5e5e5e -->
+    <color name="bouncer_password_focus_color">#ff000000</color>
+</resources>

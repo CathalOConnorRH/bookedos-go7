@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One column of the Next hours, Today and Full widgets: a time or day, an icon, a temperature, and a second line. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+    android:orientation="vertical" android:gravity="center_horizontal">
+    <TextView android:id="@+id/top" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textSize="13sp" android:textStyle="bold" android:textColor="@color/w_ink" android:maxLines="1" />
+    <ImageView android:id="@+id/icon" android:layout_width="26dp" android:layout_height="26dp" android:layout_marginTop="2dp"
+        android:tint="@color/w_ink" android:importantForAccessibility="no" />
+    <TextView android:id="@+id/value" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textSize="17sp" android:textStyle="bold" android:textColor="@color/w_ink" android:fontFeatureSettings="tnum" android:maxLines="1" />
+    <TextView android:id="@+id/sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textSize="13sp" android:textColor="@color/w_ink" android:fontFeatureSettings="tnum" android:maxLines="1" android:visibility="gone" />
+</LinearLayout>

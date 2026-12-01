@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The palette style BookedOS sets (booxtheme.sh writes the same into theme_customization_overlay_packages): grey only -->
+    <string-array name="theming_defaults">
+        <item>*|MONOCHROMATIC|home_wallpaper</item>
+    </string-array>
+    <!-- Light theme from the first start (1 = no, 2026-11-19: "initial boot of rom would be in light mode");
+         a later choice of Dark theme in Settings is kept -->
+    <integer name="config_defaultNightMode">1</integer>
+    <!-- No battery percentage switch on Settings > Battery (2026-11-16: "show percentage in battery doesn't seem to
+         ... work"). That switch writes Android's setting; LineageOS's status bar reads its own (Settings > System >
+         Advanced > Status bar > Battery indicator), so the switch did nothing. -->
+    <bool name="config_battery_percentage_setting_available">false</bool>
+</resources>

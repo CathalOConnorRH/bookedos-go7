@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A dialog on dark pages (2026-10-16: "when app is in dark mode, don't have the modal pop ups be in white"): true
+     black paper with a white edge, so it stands off the black page around it; the light dialog's corner radius and inset. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="16dp">
+    <shape android:shape="rectangle">
+        <solid android:color="#FF000000" />
+        <stroke android:width="2dp" android:color="#FFFFFFFF" />
+        <corners android:radius="28dp" />
+    </shape>
+</inset>

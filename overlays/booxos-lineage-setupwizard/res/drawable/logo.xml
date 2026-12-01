@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The finish screen ("Swipe up to go home"): our wordmark in place of LineageOS's logo (2026-11-15); black by day,
+     white at night (drawable-nodpi, drawable-night-nodpi, made by tools/gen-lineage-welcome-logo.py). -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/booxos_wordmark" />

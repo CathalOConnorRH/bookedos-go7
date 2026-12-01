@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SystemUI overlay: status bar and navigation bar icons are always black. Every surface on
+     this e-paper build is white or light gray, and white icons vanish on the panel. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.bookedos.overlay.systemui" android:versionCode="1" android:versionName="1">
+    <overlay android:targetPackage="com.android.systemui" android:priority="1" />
+    <application android:hasCode="false" />
+</manifest>

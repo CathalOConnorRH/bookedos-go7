@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LineageOS's teal accent as our ink: black on the light theme, white on Dark theme (values-night). -->
+<resources>
+    <color name="lineage_accent">#ff000000</color>
+    <!-- The setup pages' paper and text come from the ends of the grey palette: neutral 50 is the light page and the dark
+         theme's text, neutral 900 the light theme's text and the dark page. Android's monochrome palette makes them
+         #f1f1f1 and #1f1f1f; ours are pure white and pure black, like every other BookedOS page. -->
+    <color name="sud_system_neutral1_10">#ffffffff</color>
+    <color name="sud_system_neutral1_50">#ffffffff</color>
+    <color name="sud_system_neutral1_900">#ff000000</color>
+    <color name="sud_system_neutral1_1000">#ff000000</color>
+    <!-- The setup pages' Material roles (Theme.Material3.DynamicColors): the setup app reads them as Android's own
+         monochrome palette (#1f1f1f page, grey Start button in light), not as the black-and-white values the framework
+         overlay gives the system, so its roles are set here: paper white and ink black by day (light), paper black and
+         ink white by night (dark). Both sets live in values: the theme picks the light or the dark names itself. -->
+    <color name="m3_sys_color_dynamic_light_background">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_light_surface">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_light_surface_bright">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_light_surface_dim">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_light_surface_variant">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_light_surface_container">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_light_surface_container_low">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_light_surface_container_lowest">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_light_surface_container_high">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_light_surface_container_highest">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_light_primary_container">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_light_secondary_container">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_light_tertiary_container">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_light_on_primary">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_light_on_secondary">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_light_on_tertiary">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_light_on_background">#ff000000</color>
+    <color name="m3_sys_color_dynamic_light_on_surface">#ff000000</color>
+    <color name="m3_sys_color_dynamic_light_on_surface_variant">#ff000000</color>
+    <color name="m3_sys_color_dynamic_light_primary">#ff000000</color>
+    <color name="m3_sys_color_dynamic_light_secondary">#ff000000</color>
+    <color name="m3_sys_color_dynamic_light_tertiary">#ff000000</color>
+    <color name="m3_sys_color_dynamic_light_on_primary_container">#ff000000</color>
+    <color name="m3_sys_color_dynamic_light_on_secondary_container">#ff000000</color>
+    <color name="m3_sys_color_dynamic_light_on_tertiary_container">#ff000000</color>
+    <color name="m3_sys_color_dynamic_light_outline">#ff000000</color>
+    <color name="m3_sys_color_dynamic_dark_background">#ff000000</color>
+    <color name="m3_sys_color_dynamic_dark_surface">#ff000000</color>
+    <color name="m3_sys_color_dynamic_dark_surface_bright">#ff000000</color>
+    <color name="m3_sys_color_dynamic_dark_surface_dim">#ff000000</color>
+    <color name="m3_sys_color_dynamic_dark_surface_variant">#ff000000</color>
+    <color name="m3_sys_color_dynamic_dark_surface_container">#ff000000</color>
+    <color name="m3_sys_color_dynamic_dark_surface_container_low">#ff000000</color>
+    <color name="m3_sys_color_dynamic_dark_surface_container_lowest">#ff000000</color>
+    <color name="m3_sys_color_dynamic_dark_surface_container_high">#ff000000</color>
+    <color name="m3_sys_color_dynamic_dark_surface_container_highest">#ff000000</color>
+    <color name="m3_sys_color_dynamic_dark_primary_container">#ff000000</color>
+    <color name="m3_sys_color_dynamic_dark_secondary_container">#ff000000</color>
+    <color name="m3_sys_color_dynamic_dark_tertiary_container">#ff000000</color>
+    <color name="m3_sys_color_dynamic_dark_on_primary">#ff000000</color>
+    <color name="m3_sys_color_dynamic_dark_on_secondary">#ff000000</color>
+    <color name="m3_sys_color_dynamic_dark_on_tertiary">#ff000000</color>
+    <color name="m3_sys_color_dynamic_dark_on_background">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_dark_on_surface">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_dark_on_surface_variant">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_dark_primary">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_dark_secondary">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_dark_tertiary">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_dark_on_primary_container">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_dark_on_secondary_container">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_dark_on_tertiary_container">#ffffffff</color>
+    <color name="m3_sys_color_dynamic_dark_outline">#ffffffff</color>
+    <!-- the finish screen's "Swipe up" arrow (LineageOS teal #82d5c7) -->
+    <color name="finish_swipe_arrow">#ff000000</color>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="lineage_accent">#ffffffff</color>
+    <!-- the finish screen's "Swipe up" arrow (LineageOS teal #82d5c7) -->
+    <color name="finish_swipe_arrow">#ffffffff</color>
+</resources>

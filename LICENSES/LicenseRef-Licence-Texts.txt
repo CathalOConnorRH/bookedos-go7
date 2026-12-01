@@ -1,0 +1,5 @@
+Licence texts
+
+LICENSE and the files in LICENSES/ are the texts of the licences used in this repository. Each is copyright its
+steward (the Free Software Foundation, the Apache Software Foundation, Creative Commons, SIL International and
+others) and may be copied and distributed verbatim but not changed.

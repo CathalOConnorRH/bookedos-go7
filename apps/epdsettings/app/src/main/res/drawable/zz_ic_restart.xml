@@ -1,0 +1,6 @@
+<!-- named to sort last among drawables: a new resource id in the middle would shift ids of resources the system references (see xshortcuts.xml) -->
+<!-- Restart: one arrow round a circle, drawn for this app on 2026-09-26, filled like the other power-menu glyphs: a 280 degree band 2 wide about 12,12.5 (radii 6.5 and 8.5, four curves each way, a round end at the upper right, the gap at the top), then the head, pointing clockwise -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FF000000" android:pathData="M19.36,8.25C21.15,11.34 20.81,15.23 18.51,17.96C16.21,20.7 12.45,21.71 9.09,20.49C5.73,19.27 3.5,16.07 3.5,12.5C3.5,8.93 5.73,5.73 9.09,4.51L9.78,6.39C7.21,7.33 5.5,9.77 5.5,12.5C5.5,15.23 7.21,17.67 9.78,18.61C12.34,19.54 15.22,18.77 16.98,16.68C18.74,14.58 19,11.62 17.63,9.25C17.35,8.77 17.52,8.16 18,7.88C18.47,7.61 19.09,7.77 19.36,8.25Z" />
+    <path android:fillColor="#FF000000" android:pathData="M12.6,5.01L9.34,8.39L8.54,2.65Z" />
+</vector>

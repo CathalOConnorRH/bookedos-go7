@@ -1,0 +1,32 @@
+# Build outputs
+build/
+.gradle/
+.kotlin/
+.cxx/
+.idea/
+*.iml
+local.properties
+/apps/*/dist/
+/overlays/*/build/
+*.apk
+*.idsig
+
+# The daemon as built (tools/epdbridge/cleanbuild: built from epdbridge.c)
+/tools/epdbridge/cleanbuild/epdbridge.new
+/tools/epdbridge/epdbridge.new
+
+# Inputs each builder supplies from their own device or download (see docs/BUILD.md)
+/downloads/
+/backups/
+/bookedos-installer/payload/
+/bookedos-installer/.venv/
+/bookedos-installer/.state/
+/bookedos-installer/backups/
+/bookedos-installer/logs/
+/apps/inknotes/app/src/main/assets/hwr/pp-ocrv6-medium-rec.onnx
+
+# Everywhere
+.DS_Store
+__pycache__/
+*.pyc
+build.log

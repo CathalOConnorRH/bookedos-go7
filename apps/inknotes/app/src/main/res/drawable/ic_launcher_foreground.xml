@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A nib and a written line. Pure black on white so it reads on a panel with no colour.
+     The group scales the drawing up to fill the adaptive icon's safe circle: at its old size the
+     glyph took only the middle half of the canvas, which reads as a speck in a 48 dp circle like
+     the unlock prompt's (2026-09-22). Pivot is the drawing's own centre, 55,59. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="55" android:pivotY="59" android:scaleX="1.24" android:scaleY="1.24"
+        android:translateX="-1" android:translateY="-5">
+    <path android:fillColor="#000000"
+        android:pathData="M64,30 L78,44 L52,70 L38,70 L38,56 Z" />
+    <path android:strokeColor="#000000" android:strokeWidth="4" android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M30,84 C40,78 48,88 58,82 C66,77 72,84 80,80" />
+    </group>
+</vector>

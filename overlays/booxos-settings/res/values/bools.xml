@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Not a phone: Settings hides Phone number, IMEI, EID and SIM status when SIM hardware is not visible -->
+    <bool name="config_show_sim_info">false</bool>
+    <!-- Not a phone: no Call volume slider in Sound & vibration. This is the gate Settings
+         actually reads (CallVolumePreferenceController.getAvailabilityStatus), NOT
+         config_voice_capable, which we already set false in the framework overlay with no
+         effect on this row. Notification volume is a separate controller and a separate
+         stream, so this does not touch notification sound. -->
+    <bool name="config_show_call_volume">false</bool>
+    <!-- No emergency app on this ROM (com.android.emergency, which answers the emergency gesture setting, is not
+         installed): Safety & emergency crashed Settings as it opened ("Unknown authority com.android.emergency.gesture",
+         2026-11-04). The menu entry, its gesture row and Emergency information in About all go. -->
+    <bool name="config_show_emergency_settings">false</bool>
+    <bool name="config_show_emergency_gesture_settings">false</bool>
+    <bool name="config_show_emergency_info_in_device_info">false</bool>
+</resources>

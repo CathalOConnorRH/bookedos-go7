@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="eink_service_desc">Tells the e-paper bridge about screen off, screen on, unlock and window changes the moment they happen, so the panel is redrawn once per change instead of during Android\'s animations. Also powers the Sleep, Screenshot and Power menu tiles.</string>
+    <string name="app_name">BOOX.os wallpaper</string>
+    <string name="sc_foreground">E-Ink for current app</string>
+    <string name="sc_foreground_long">E-Ink profile for the app that was in front</string>
+    <string name="sc_buttons">Button test</string>
+    <string name="sc_buttons_long">Physical button test and mapping</string>
+</resources>

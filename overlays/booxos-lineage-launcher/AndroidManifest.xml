@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No-Google build (LineageOS 24 base): Trebuchet's own icon (Settings' app lists) as the Go 7 in the Booked look; apart from booxos-launcher, shared with the AOSP build (2026-11-15). Icon from tools/icons/make_system_icons.py.
+     Static, named in overlays/config/config.lineage.xml. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.bookedos.overlay.lineagelauncher"
+    android:versionCode="1" android:versionName="1">
+    <overlay android:targetPackage="com.android.launcher3" android:isStatic="true" android:priority="2" />
+    <application android:hasCode="false" />
+</manifest>

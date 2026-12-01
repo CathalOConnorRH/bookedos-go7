@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex" />
+  <title>BookedOS updater</title>
+  <link rel="icon" href="/app/favicon.png" />
+  <style>
+    :root { --paper:#f5f4ef; --ink:#121211; --ink2:#4b4a45; --hair:#cfcdc4; color-scheme: light; }
+    @media (prefers-color-scheme: dark) { :root { --paper:#0f0f0e; --ink:#ecebe5; --ink2:#b9b7af; --hair:#34332f; color-scheme: dark; } }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--paper); color:var(--ink); font:400 17px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { width:min(100% - 32px, 720px); margin: 48px auto 80px; }
+    h1 { font-size: clamp(30px, 6vw, 44px); letter-spacing:-0.03em; line-height:1.05; margin:0 0 12px; }
+    h2 { font-size: 20px; margin: 0 0 8px; }
+    p { margin: 0 0 12px; } .muted { color: var(--ink2); }
+    .card { border:2px solid var(--ink); border-radius:16px; padding:22px 24px; margin-top:22px; }
+    ol { padding-left: 1.2em; } li { margin-bottom: 6px; }
+    button { font:600 16px/1 system-ui, sans-serif; padding:14px 22px; border-radius:999px; border:2px solid var(--ink); background:var(--ink); color:var(--paper); cursor:pointer; }
+    button.ghost { background: transparent; color: var(--ink); }
+    button:disabled { opacity:.45; cursor: default; }
+    .bar { height:10px; border:2px solid var(--ink); border-radius:999px; overflow:hidden; margin: 14px 0 6px; }
+    .bar i { display:block; height:100%; width:0; background: var(--ink); }
+    pre { white-space: pre-wrap; font: 14px/1.5 ui-monospace, Menlo, monospace; background: transparent; border-top:1px solid var(--hair); padding-top:12px; margin:12px 0 0; }
+    [hidden] { display:none !important; }
+    .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Update BookedOS from this computer</h1>
+    <p class="muted">For devices already running BookedOS 1.0.1 or later. Before installation, your device checks the
+      signed update list and verifies the download's size and hash.</p>
+
+    <section class="card" id="first">
+      <h2>Still on Boox OS?</h2>
+      <p>This page only updates a device that already runs BookedOS. To move from Boox OS to BookedOS, use the
+        installer first: <a href="https://bookedos.dev/install/">bookedos.dev/install</a>. It backs up the whole
+        device before it changes anything, and the same backup puts Boox OS back if you want it.</p>
+    </section>
+
+    <section class="card" id="stock" hidden>
+      <h2>This device is not running BookedOS yet</h2>
+      <p id="stockBody">It still runs its original system, so there is nothing to update here. Install BookedOS first with the
+        installer: <a href="https://bookedos.dev/install/">bookedos.dev/install</a>.</p>
+    </section>
+
+    <section class="card" id="nousb" hidden>
+      <h2>This browser cannot reach USB devices</h2>
+      <p>Open this page in Chrome or Edge on a Mac, Windows or Linux computer.</p>
+    </section>
+
+    <section class="card" id="prep">
+      <h2>Before you connect</h2>
+      <ol>
+        <li>On the device: Settings, About BookedOS Device, tap <b>Build number</b> seven times.</li>
+        <li>Settings, System, Developer options: turn on <b>USB debugging</b>.</li>
+        <li>Plug the device into this computer with a USB cable.</li>
+      </ol>
+      <div class="row"><button id="connect">Connect</button></div>
+      <p class="muted" style="margin-top:12px">When the device asks whether to allow this computer, tap Allow.</p>
+    </section>
+
+    <section class="card" id="offer" hidden>
+      <h2 id="offerTitle"></h2>
+      <p id="offerBody" class="muted"></p>
+      <pre id="notes" hidden></pre>
+      <div class="row"><button id="install" hidden>Install</button><button class="ghost" id="recheck">Check again</button></div>
+      <div id="prog" hidden><div class="bar"><i id="fill"></i></div><p class="muted" id="progText"></p></div>
+    </section>
+
+    <section class="card" id="done" hidden>
+      <h2 id="doneTitle"></h2>
+      <p id="doneBody"></p>
+      <div class="row" id="restartRow" hidden><button id="restartNow">Restart the device now</button></div>
+      <p class="muted">When you finish, turn off USB debugging in Settings, System, Developer options.</p>
+    </section>
+
+    <p class="muted" id="err" role="alert" style="margin-top:18px"></p>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

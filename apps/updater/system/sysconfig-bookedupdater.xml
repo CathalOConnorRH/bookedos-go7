@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BookedOS: a new system app can be scanned as "stopped", and a stopped app gets no boot broadcast and runs no
+     job until someone opens it. The daily update check must run on a device whose owner never opened this page. -->
+<config>
+    <initial-package-state package="com.bookedos.updater" stopped="false"/>
+</config>

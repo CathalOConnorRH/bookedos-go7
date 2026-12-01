@@ -1,0 +1,56 @@
+# Shared blocklist conformance cases: firmware (tests/list) and Android (AwayTest) both run these.
+# kind	input	expected      (fields separated by one TAB; "-" = rejected / not an entry)
+# line: a list line -> the stored name
+line	0.0.0.0 ads.example.com	ads.example.com
+line	127.0.0.1	www.Ads.Example.com # note	ads.example.com
+line	||ads.example.com^	ads.example.com
+line	||ads.example.com^$third-party	-
+line	||*.example.com^	-
+line	||example.com/path^	-
+line	ads.example.com	ads.example.com
+line	   tracker.example.net   	tracker.example.net
+line	! comment	-
+line	# 0.0.0.0 x.com	-
+line	[Adblock Plus 2.0]	-
+line	127.0.0.1 localhost	-
+line	0.0.0.0 0.0.0.0	-
+line	127.0.0.1 local	-
+line	255.255.255.255 broadcasthost	-
+line	<!DOCTYPE html>	-
+line	ads.example.com.	ads.example.com
+line	bad host.com	-
+line	com	-
+line	www.com	www.com
+line	a..b.com	-
+# norm: a query name -> the name matched
+norm	DoubleClick.NET.	doubleclick.net
+norm	www.ads.example.com	ads.example.com
+norm	x_y-1.example.org	x_y-1.example.org
+# match: list entries, then custom lines in time order (#name = exception), then queries
+list	ads.example.com
+list	doubleclick.net
+list	segment.com
+list	tracker.co.uk
+custom	extra-ad.example.org
+custom	#good.doubleclick.net
+custom	#segment.com
+custom	segment.com
+custom	#cdn.ads.example.com
+q	ads.example.com	block
+q	x.y.ads.example.com	block
+q	example.com	allow
+q	ads.example.com.evil.net	allow
+q	doubleclick.net	block
+q	good.doubleclick.net	allow
+q	a.good.doubleclick.net	allow
+q	bad.doubleclick.net	block
+q	segment.com	block
+q	api.segment.com	block
+q	extra-ad.example.org	block
+q	sub.extra-ad.example.org	block
+q	cdn.ads.example.com	allow
+q	img.cdn.ads.example.com	allow
+q	co.uk	allow
+q	uk	allow
+q	tracker.co.uk	block
+q	WWW.DoubleClick.Net	block

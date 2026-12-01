@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app switcher's Screenshot button in Dark theme: a 2dp white edge on black, as the Close all pill. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#ff000000" />
+    <stroke android:width="2dp" android:color="#ffffffff" />
+    <corners android:radius="28dp" />
+</shape>

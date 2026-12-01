@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BookedOS: the Updates app's notices (an update is available, was installed, was undone) are on from the first
+     boot. Not fixed: the person can still turn them off. Applied by the platform on a first boot or a new build
+     fingerprint; tools/a17-updater-push.sh grants it on a device that is already set up. -->
+<exceptions>
+    <exception package="com.bookedos.updater">
+        <permission name="android.permission.POST_NOTIFICATIONS" fixed="false"/>
+    </exception>
+</exceptions>

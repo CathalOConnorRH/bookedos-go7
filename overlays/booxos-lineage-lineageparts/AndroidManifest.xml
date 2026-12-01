@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No-Google build (LineageOS 24 base): LineageParts in the Booked look (2026-11-16: the "Say hello to Trust"
+     screen "needs our color and styling"). Its onboarding theme hard-codes LineageOS teal (#167c80) as colorAccent,
+     which tints the shield and fills the GOT IT button. Static, named in overlays/config/config.lineage.xml. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.bookedos.overlay.lineageparts"
+    android:versionCode="1" android:versionName="1">
+    <overlay android:targetPackage="org.lineageos.lineageparts" android:isStatic="true" android:priority="1" />
+    <application android:hasCode="false" />
+</manifest>

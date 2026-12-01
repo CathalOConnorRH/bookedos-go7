@@ -1,0 +1,6 @@
+{
+ "envelope": 1,
+ "key": "511d6bc4b3c768bb34e82289dea43a1eab4cfe7f4359e1ef81c108152f26b6a4",
+ "signed": "ewogInNjaGVtYSI6IDIsCiAiZmVlZCI6ICJnbzctbGluZWFnZS1zdGFibGUiLAogImRldmljZV9pZCI6ICJnbzciLAogInZhcmlhbnQiOiAibGluZWFnZSIsCiAic2VyaWFsIjogMSwKICJyZWxlYXNlcyI6IFtdLAogImlzc3VlZCI6ICIyMDI2LTExLTIwVDEyOjAwOjAwWiIsCiAiZXhwaXJlcyI6ICIyMDI3LTAxLTA0VDEyOjAwOjAwWiIKfQo=",
+ "sig": "MEUCIQDW4gFRulopTGGYpbYxIssaCRBEomMXwSKKltG22r3JxQIgfvNbcTEufi5NfpYQ/y9phpvQE4+BU84WrLmNa0K1DYU="
+}

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- recents, gesture navigation and the QuickStep binding: the Pixel launcher (CP4A has no Launcher3) -->
+    <string name="config_recentsComponentName" translatable="false">com.google.android.apps.nexuslauncher/com.android.quickstep.RecentsActivity</string>
+    <!-- home on a secondary display -->
+    <string name="config_secondaryHomePackage" translatable="false">com.google.android.apps.nexuslauncher</string>
+    <!-- ModuleMetadataGoogle is the only metadata provider in the image; Play system update reads it -->
+    <string name="config_defaultModuleMetadataProvider" translatable="false">com.google.android.modulemetadata</string>
+    <!-- CP4A has no WallpaperCropper; the Pixel wallpaper app crops -->
+    <string name="config_wallpaperCropperPackage" translatable="false">com.google.android.apps.wallpaper</string>
+    <!-- Android System Intelligence, for the Pixel Launcher's search only (2026-11-12): app search (the
+         launcher crashes in createSearchSession without the search_ui service) and Smartspace. App prediction stays unset
+         (2026-11-13: "Turn suggestions off"): no guessed app in an empty dock slot, no suggested-apps row.
+         Content capture, notification assistant, autofill and ASI's other hooks stay unset. -->
+    <string name="config_defaultSearchUiService" translatable="false">com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiSearchUiService</string>
+    <string name="config_defaultSmartspaceService" translatable="false">com.google.android.as/com.google.android.apps.miphone.aiai.app.AiAiSmartspaceService</string>
+    <!-- Gestures the Go 7 cannot use (2026-11-13: "Gestures mentions a camera, the Go 7 has none", "remove every
+         wallet reference", nothing for cell phone). Double press power opens only Camera or Wallet: the gesture is off and
+         its row is gone from Settings > System > Gestures. Prevent ringing (power + volume up) is a phone gesture. Emergency
+         SOS calls a number: no cell radio. -->
+    <integer name="config_doubleTapPowerGestureMode">0</integer>
+    <bool name="config_cameraDoubleTapPowerGestureEnabled">false</bool>
+    <bool name="config_volumeHushGestureEnabled">false</bool>
+    <bool name="config_emergencyGestureEnabled">false</bool>
+    <bool name="config_defaultEmergencyGestureEnabled">false</bool>
+</resources>

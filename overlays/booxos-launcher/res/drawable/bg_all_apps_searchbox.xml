@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app drawer's search box by day (2026-10-12: "light mode app drawer needs the surround box for search apps
+     how dark mode does"). The launcher's own is a pill filled with popupColorPrimary and a 0.5dp outline in
+     allappsHeaderProtectionColor, both too light to show on the white drawer. Same pill as Dark theme's
+     (drawable-night/bg_all_apps_searchbox.xml), white inside, a black outline. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#ffffffff" />
+    <corners android:radius="200dp" />
+    <stroke android:width="2dp" android:color="#ff000000" />
+</shape>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The lock screen's padlock: LineageOS centres it 74dp above the bottom, inside the two-line indication text
+         ("Unlock for all features and data", "Charged") on the Go 7, which drew the glyph over the words (2026-11-15).
+         Raised to clear the text. -->
+    <dimen name="lock_icon_margin_bottom">118dp</dimen>
+    <!-- The profile picture at the right of the lock screen status bar (removed 2026-11-20):
+         a one-person reading device has no one to switch to. KeyguardStatusBarView sizes it from this alone;
+         UserInfoController takes the larger of this and multi_user_avatar_expanded_size, so 0 is safe there. -->
+    <dimen name="multi_user_avatar_keyguard_size">0dp</dimen>
+</resources>

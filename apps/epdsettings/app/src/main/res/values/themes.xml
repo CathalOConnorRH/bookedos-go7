@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's own pages (2026-10-07): white with dark status bar icons by day; values-night has the black one, so
+         a page opened in Dark theme starts black rather than flashing white before it draws -->
+    <style name="Theme.Ink" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <!-- the text cursor and its handle, black by day (2026-11-23: the time zone search's handle was Material's default teal) -->
+        <item name="android:colorAccent">@android:color/black</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static resource overlay on LineageOS's platform resources: rebrands the About page label. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.bookedos.overlay.lineage"
+    android:versionCode="1" android:versionName="1">
+    <overlay android:targetPackage="lineageos.platform" android:isStatic="true" android:priority="1" />
+    <application android:hasCode="false" />
+</manifest>

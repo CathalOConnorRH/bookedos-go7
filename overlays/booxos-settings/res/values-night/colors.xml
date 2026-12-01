@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Dark theme (2026-10-07): the Settings home icons, white tiles with black glyphs by day, are black tiles with
+  white glyphs at night, and the accents black by day are white. Each colour is the inverse of values/colors.xml
+  (the light roles stay as they are). Regenerate from that file, do not edit by hand.
+-->
+<resources>
+    <color name="homepage_about_background">#ff000000</color>
+    <color name="homepage_about_foreground">#ffffffff</color>
+    <color name="homepage_accessibility_background">#ff000000</color>
+    <color name="homepage_accessibility_foreground">#ffffffff</color>
+    <color name="homepage_accounts_background">#ff000000</color>
+    <color name="homepage_accounts_foreground">#ffffffff</color>
+    <color name="homepage_apps_background">#ff000000</color>
+    <color name="homepage_apps_foreground">#ffffffff</color>
+    <color name="homepage_battery_background">#ff000000</color>
+    <color name="homepage_battery_foreground">#ffffffff</color>
+    <color name="homepage_connected_device_background">#ff000000</color>
+    <color name="homepage_connected_device_foreground">#ffffffff</color>
+    <color name="homepage_device_background">#ff000000</color>
+    <color name="homepage_device_foreground">#ffffffff</color>
+    <color name="homepage_display_background">#ff000000</color>
+    <color name="homepage_display_foreground">#ffffffff</color>
+    <color name="homepage_hub_mode_background">#ff000000</color>
+    <color name="homepage_hub_mode_foreground">#ffffffff</color>
+    <color name="homepage_location_background">#ff000000</color>
+    <color name="homepage_location_foreground">#ffffffff</color>
+    <color name="homepage_modes_background">#ff000000</color>
+    <color name="homepage_modes_foreground">#ffffffff</color>
+    <color name="homepage_network_background">#ff000000</color>
+    <color name="homepage_network_foreground">#ffffffff</color>
+    <color name="homepage_notification_background">#ff000000</color>
+    <color name="homepage_notification_foreground">#ffffffff</color>
+    <color name="homepage_safety_background">#ff000000</color>
+    <color name="homepage_safety_foreground">#ffffffff</color>
+    <color name="homepage_security_background">#ff000000</color>
+    <color name="homepage_security_foreground">#ffffffff</color>
+    <color name="homepage_sound_background">#ff000000</color>
+    <color name="homepage_sound_foreground">#ffffffff</color>
+    <color name="homepage_storage_background">#ff000000</color>
+    <color name="homepage_storage_foreground">#ffffffff</color>
+    <color name="homepage_supervision_background">#ff000000</color>
+    <color name="homepage_supervision_foreground">#ffffffff</color>
+    <color name="homepage_support_background">#ff000000</color>
+    <color name="homepage_support_foreground">#ffffffff</color>
+    <color name="homepage_system_background">#ff000000</color>
+    <color name="homepage_system_foreground">#ffffffff</color>
+    <color name="homepage_wallpaper_background">#ff000000</color>
+    <color name="homepage_wallpaper_foreground">#ffffffff</color>
+    <color name="homepage_grey_bg">#ff000000</color>
+    <color name="homepage_grey_fg">#ffffffff</color>
+    <color name="homepage_purple_bg">#ff000000</color>
+    <color name="homepage_purple_fg">#ffffffff</color>
+    <color name="homepage_cyan_bg">#ff000000</color>
+    <color name="homepage_cyan_fg">#ffffffff</color>
+    <color name="homepage_blue_bg">#ff000000</color>
+    <color name="homepage_blue_fg">#ffffffff</color>
+    <color name="homepage_green_bg">#ff000000</color>
+    <color name="homepage_green_fg">#ffffffff</color>
+    <color name="homepage_orange_bg">#ff000000</color>
+    <color name="homepage_orange_fg">#ffffffff</color>
+    <color name="homepage_pink_bg">#ff000000</color>
+    <color name="homepage_pink_fg">#ffffffff</color>
+    <color name="homepage_red_bg">#ff000000</color>
+    <color name="homepage_red_fg">#ffffffff</color>
+    <color name="homepage_generic_icon_background">#ffffffff</color>
+    <color name="settingslib_color_blue600">#ffffffff</color>
+    <color name="notification_icon_bg_color">#ffffffff</color>
+</resources>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The lock screen notifications illustration (Settings > Display > Lock screen > Notifications on lock screen), drawn as
+     this device: the Go 7 is 156 x 137 mm, nearly as wide as it is tall (0.88), a 3:4 screen with a thin bezel on three
+     sides and the wide grip on the right holding the two page buttons, as E-Ink Settings' rotation icons draw it, in plain
+     black on white for the panel (2026-10-18: "you keep making it the width of a phone"). Compact view: the time and one notification chip.
+     Same 412x301 viewport as the stock drawing; the card's foot cuts the device as it cuts the stock phone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="412dp" android:height="301dp" android:viewportWidth="412" android:viewportHeight="301">
+    <!-- the card -->
+    <path android:fillColor="#FFF4F4F4" android:pathData="M28,0L384,0A28,28 0,0 1,412 28L412,272A28,28 0,0 1,384 300L28,300A28,28 0,0 1,0 272L0,28A28,28 0,0 1,28 0z"/>
+    <!-- the body, 260 wide for a 283 tall device (0.92: the icon's proportion), outline 3 wide, the grip on the right -->
+    <path android:fillColor="#FF000000" android:pathData="M76,42C76,35.4 81.4,30 88,30H324C330.6,30 336,35.4 336,42V300H76V42Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M79,42C79,37 83,33 88,33H324C329,33 333,37 333,42V300H79V42Z"/>
+    <!-- the screen, 3:4 (200 x 267), a thin bezel at the left and the top, the grip to its right -->
+    <path android:fillColor="#FF000000" android:pathData="M85,39H287V300H85V39Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M88,42H284V300H88V42Z"/>
+    <!-- the two page buttons on the grip, outlined -->
+    <path android:fillColor="#FF000000" android:pathData="M304,138C304,136.3 305.3,135 307,135H313C314.7,135 316,136.3 316,138V162C316,163.7 314.7,165 313,165H307C305.3,165 304,163.7 304,162V138Z M304,174C304,172.3 305.3,171 307,171H313C314.7,171 316,172.3 316,174V198C316,199.7 314.7,201 313,201H307C305.3,201 304,199.7 304,198V174Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M307,138H313V162H307V138Z M307,174H313V198H307V174Z"/>
+    <!-- the status line: a clock at the left, battery at the right of the screen -->
+    <path android:fillColor="#FF000000" android:pathData="M96,48H120V52H96Z M260,48H274V52H260Z M274,49H276V51H274Z"/>
+    <!-- the lock, centred on the screen -->
+    <path android:fillColor="#FF000000" android:pathData="M186,62C180.5,62 176,66.5 176,72V76H174C172.9,76 172,76.9 172,78V92C172,93.1 172.9,94 174,94H198C199.1,94 200,93.1 200,92V78C200,76.9 199.1,76 198,76H196V72C196,66.5 191.5,62 186,62ZM186,65C189.9,65 193,68.1 193,72V76H179V72C179,68.1 182.1,65 186,65Z"/>
+    <!-- the time and the date line -->
+    <path android:fillColor="#FF000000" android:pathData="M140,106H232A3,3 0,0 1,235 109V122A3,3 0,0 1,232 125H140A3,3 0,0 1,137 122V109A3,3 0,0 1,140 106Z M158,134H214V139H158Z"/>
+    <!-- compact: one notification chip and the count pill under it -->
+    <path android:fillColor="#FF000000" android:pathData="M110,160H262A9,9 0,0 1,271 169V183A9,9 0,0 1,262 192H110A9,9 0,0 1,101 183V169A9,9 0,0 1,110 160Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M110,163H262A6,6 0,0 1,268 169V183A6,6 0,0 1,262 189H110A6,6 0,0 1,104 183V169A6,6 0,0 1,110 163Z"/>
+    <path android:fillColor="#FF000000" android:pathData="M114,170A6,6 0,1 1,114 182A6,6 0,1 1,114 170Z M133,173H233V179H133Z"/>
+    <path android:fillColor="#FF000000" android:pathData="M172,204H200A5,5 0,0 1,205 209V209A5,5 0,0 1,200 214H172A5,5 0,0 1,167 209V209A5,5 0,0 1,172 204Z"/>
+</vector>

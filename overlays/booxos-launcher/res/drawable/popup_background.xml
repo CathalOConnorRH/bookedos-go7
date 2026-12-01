@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The long-press menu's box (2026-11-24: "the long press options need to be stylized in our design"): the launcher's was
+     a white slab lifted by a grey shadow, which e-paper draws as a smudge. Same edge as the drawer's search pill: white
+     inside, a 2dp black outline (drawable-night: black inside, white outline). The launcher recolours the fill in code
+     (ArrowPopup.setChildColor changes the colour only), so the outline stays; deep_shortcuts_elevation 0 drops the
+     shadow (dimens.xml). Used by the app menu, the shortcuts list and the widgets row. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#ffffffff" />
+    <corners android:radius="?android:attr/dialogCornerRadius" />
+    <stroke android:width="2dp" android:color="#ff000000" />
+</shape>

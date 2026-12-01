@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- All files access. BookedOS grants it once per /data (booxtheme.sh, plan R1a); the app checks it every time it
+         shows storage and falls back to "Selected folders only" (SAF) when it is off. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+    <!-- Long copies and moves run in a foreground service of the dataSync type ("local file processing"). Started only
+         from a tap in the app, never at boot; Android 15+ limits it to 6 h a day, and onTimeout stops the job at its
+         next safe point. If the system refuses to start it, the job runs in the app's own process while it is open. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- No INTERNET permission: nothing here reaches the network. A provider-backed location (SAF) may use the network
+         in the provider's own process, and is labelled as the provider's. -->
+
+    <application
+        android:name=".App"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@style/Theme.Files"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="false">
+
+        <activity
+            android:name=".ui.FilesActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|orientation|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".engine.OperationService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Read-only content URIs for open and share, granted per intent. Never file://. -->
+        <provider
+            android:name=".share.FileShareProvider"
+            android:authorities="com.bookedos.files.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+
+    <queries>
+        <package android:name="com.bookedos.reader" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="*/*" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="*/*" />
+        </intent>
+    </queries>
+</manifest>

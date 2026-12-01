@@ -1,0 +1,7 @@
+# Build outputs and the machine's SDK path (the repository's root ignore list covers these only under /apps)
+build/
+.gradle/
+.kotlin/
+.idea/
+*.iml
+local.properties

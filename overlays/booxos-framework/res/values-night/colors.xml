@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Dark theme (2026-10-07: "ensure the entire system can in fact handle dark mode"). values/colors.xml turns
+  every dark role white (2026-09-23), so a dark-themed screen or dialog reads as the light one; with Dark
+  theme on, that made every screen white while the status bar drew its icons for a dark one. At night these roles
+  get their real, dark meaning instead, in the same two inks: each is the inverse of its daytime value here (white
+  surfaces black, black text and controls white), except that the dark greys the inverse would give (containers,
+  highlights) are black too: the panel's clean for dark pages drives black and white and leaves a grey that stays grey
+  untouched, so grey surfaces kept their ghosts (the owner, the same night: "still ghosting ... in dark mode"); the
+  palette's dark tones those screens use are listed at the end, black as well. The light
+  roles are not in this file, so an app that asks for a light theme stays light at night. Generated from
+  values/colors.xml; regenerate it, do not edit it by hand.
+-->
+<resources>
+    <color name="system_accent1_600_dark">#ffffffff</color>
+    <color name="system_accent2_600_dark">#ffffffff</color>
+    <color name="system_accent3_600_dark">#ffffffff</color>
+    <color name="system_control_normal_dark">#ffffffff</color>
+    <color name="system_on_surface_dark">#ffffffff</color>
+    <color name="system_on_surface_variant_dark">#ffffffff</color>
+    <color name="system_error_dark">#ffffffff</color>
+    <color name="system_surface_dark">#ff000000</color>
+    <color name="system_surface_dim_dark">#ff000000</color>
+    <color name="system_surface_bright_dark">#ff000000</color>
+    <color name="system_background_dark">#ff000000</color>
+    <color name="system_surface_container_dark">#ff000000</color>
+    <color name="system_surface_container_low_dark">#ff000000</color>
+    <color name="system_surface_container_lowest_dark">#ff000000</color>
+    <color name="system_surface_container_high_dark">#ff000000</color>
+    <color name="system_surface_container_highest_dark">#ff000000</color>
+    <color name="system_surface_variant_dark">#ff000000</color>
+    <color name="system_on_background_dark">#ffffffff</color>
+    <color name="system_theme_app_dark">#ff000000</color>
+    <color name="system_on_theme_app_dark">#ffffffff</color>
+    <color name="system_primary_dark">#ffffffff</color>
+    <color name="system_on_primary_dark">#ff000000</color>
+    <color name="system_primary_container_dark">#ff000000</color>
+    <color name="system_on_primary_container_dark">#ffffffff</color>
+    <color name="system_secondary_dark">#ffffffff</color>
+    <color name="system_on_secondary_dark">#ff000000</color>
+    <color name="system_secondary_container_dark">#ff000000</color>
+    <color name="system_on_secondary_container_dark">#ffffffff</color>
+    <color name="system_tertiary_container_dark">#ff000000</color>
+    <color name="system_on_tertiary_container_dark">#ffffffff</color>
+    <color name="system_outline_dark">#ffffffff</color>
+    <color name="system_outline_variant_dark">#ff7f7f7f</color>
+    <color name="system_inverse_surface_dark">#ffffffff</color>
+    <color name="system_inverse_on_surface_dark">#ff000000</color>
+    <color name="system_on_error_dark">#ff000000</color>
+    <color name="system_error_container_dark">#ff000000</color>
+    <color name="system_on_error_container_dark">#ffffffff</color>
+    <color name="system_on_secondary_fixed_variant_dark">#ffffffff</color>
+    <color name="system_control_activated_dark">#ffffffff</color>
+    <color name="system_control_highlight_dark">#ff000000</color>
+    <color name="accent_device_default_dark">#ffffffff</color>
+    <color name="lock_pattern_view_regular_color">#ffffffff</color>
+    <color name="lock_pattern_view_success_color">#ffffffff</color>
+    <!-- and the dark tones of the device's own palette that dark screens and panels are drawn with (Material's dark
+         background material_grey_850, #303030; dark dialogs and menus background_floating_device_default_dark, #1b1b1b):
+         black too, for the same reason. The app drawer is system_accent2_800 (#303030 from the wallpaper's palette): the
+         launcher reads it in code for its panel when windows have no blur, as it does here; the same tone is the
+         shade's no-blur fallback, themed icons' backing and the widget picker's, all dark greys. Above the drawer's panel
+         (under the status bar) is the launcher's scrim: it always applies its blur style, whose scrim is
+         shade_panel_scrim_color (#404040 at 40%, a grey band); SystemUI reads that colour only when windows have blur -->
+    <color name="system_accent2_800">#ff000000</color>
+    <color name="shade_panel_scrim_color">#ff000000</color>
+    <color name="system_neutral1_800">#ff000000</color>
+    <color name="system_neutral1_900">#ff000000</color>
+    <color name="system_neutral2_800">#ff000000</color>
+    <color name="system_neutral2_900">#ff000000</color>
+    <color name="system_neutral1_800_dark">#ff000000</color>
+    <color name="system_neutral1_900_dark">#ff000000</color>
+    <color name="system_neutral2_800_dark">#ff000000</color>
+    <color name="system_neutral2_900_dark">#ff000000</color>
+    <color name="background_material_dark">#ff000000</color>
+    <color name="background_floating_material_dark">#ff000000</color>
+    <color name="material_grey_800">#ff000000</color>
+    <color name="material_grey_850">#ff000000</color>
+    <color name="material_grey_900">#ff000000</color>
+    <color name="background_device_default_dark">#ff000000</color>
+    <color name="background_floating_device_default_dark">#ff000000</color>
+</resources>

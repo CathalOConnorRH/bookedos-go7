@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The dock sat 200 px above the bottom edge: the hotseat reserves 48 dp of bottom space plus a 63 dp
+     search-bar slot under the icons, and no search bar is shown there on this launcher.
+     hotseat_bar_bottom_space_default is a unitless FLOAT in Launcher3 (read by the device-profile parser);
+     giving it a dp type crashed the launcher on 2026-09-20. -->
+<resources>
+    <item name="hotseat_bar_bottom_space_default" type="dimen" format="float">34</item>
+    <dimen name="qsb_widget_height">18dp</dimen>
+    <!-- The app drawer's top edge (2026-10-12: "give the top of the app drawer that's drawn a black outline in light
+         mode, and a white outline in dark mode", then "there's no longer a curve to the app drawer"): the sheet is painted
+         in code, and its layout cannot be overlaid (an overlaid layout took the launcher down on 2026-10-12), so its drag
+         handle draws the outline: as wide as the sheet (-1px is MATCH_PARENT to the layout inflater), 30dp tall, at the
+         sheet's very top, a 2dp stroke with the sheet's own 28dp top corners (measured on the panel: 59.5 px), black by
+         day and white at night (drawable/bg_rounded_corner_bottom_sheet_handle). Was 32 x 4dp, 16dp down. These three
+         dimens are read only by the drawer's layout, never by the launcher's code. -->
+    <dimen name="bottom_sheet_handle_width">-1px</dimen>
+    <dimen name="bottom_sheet_handle_height">30dp</dimen>
+    <dimen name="bottom_sheet_handle_margin">0dp</dimen>
+    <!-- Room between the drawer's search box and its first row of apps (2026-10-12: "the apps needs a bit more
+         space below the search bar for apps as it looks crammed at the top"): with no tabs and no suggestions row it is
+         FloatingHeaderView.getMaxTranslation, the list's top padding, and nothing else reads it. Was 30dp. -->
+    <dimen name="all_apps_search_bar_bottom_padding">54dp</dimen>
+    <!-- The long-press menu (2026-11-24): no shadow (a grey smudge on e-paper; the box has a black outline instead,
+         drawable/popup_background) and its pointer kept 3dp off the box, so the white pointer never cuts the outline. Was
+         2dp and -1dp (tucked 1dp into the box). -->
+    <dimen name="deep_shortcuts_elevation">0dp</dimen>
+    <dimen name="popup_arrow_vertical_offset">3dp</dimen>
+</resources>

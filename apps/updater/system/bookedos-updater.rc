@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# BookedOS software updates (docs/specs/UPDATES.md). Everything here runs as root in the su domain, like booxboot.rc.
+
+# The boot guard's check (counts a start on an unconfirmed update, puts the old state back at the limit) runs from
+# init.rc itself, right before apexd-bootstrap, as the static binary /system/bin/bookedos-earlyguard
+# (tools/gsi/guard_first.py, put there by the recipe): an `on early-init` here would run after apexd-bootstrap, too
+# late when that fails (2026-11-11, the first QPR2 start), and a shell script cannot run before it (2026-11-12).
+
+# Once /data is up and before zygote (so before the package manager): a different system than at the last start
+# clears the package manager's parse cache (see "data" in the script). Runs after init.rc's own post-fs-data block.
+on post-fs-data
+    exec u:r:su:s0 root root -- /system/bin/timeout -s KILL 20 /system/bin/sh /system/bin/bookedos-bootguard.sh data
+
+# The early guard's check, run synchronously by init.rc's early-init right before apexd-bootstrap (exec_start,
+# guard_first.py): a named service, the way init starts apexd-bootstrap itself. Static binary: it runs before /apex.
+service bookedos-earlycheck /system/bin/bookedos-earlyguard check
+    user root
+    group root
+    seclabel u:r:su:s0
+    oneshot
+    disabled
+
+# The early guard's bootstrap watchdog: init.rc starts it in early-init right after the early guard's check
+# (guard_first.py). A pending update whose apexd-bootstrap never finishes (a hang blocks every later action) is
+# restarted after 120 s, so it is counted. Static binary: it runs before /apex exists.
+service bookedos-earlywatch /system/bin/bookedos-earlyguard watch-bootstrap
+    user root
+    group root
+    seclabel u:r:su:s0
+    oneshot
+    disabled
+
+# The guard's watchdog: with an update unconfirmed, a start that never reports "ok" (a hang, a crash loop) is
+# restarted after 8 minutes, so it is counted. With nothing pending it exits at once.
+service bookedos-bootwatch /system/bin/sh /system/bin/bookedos-bootguard.sh watch
+    user root
+    group root
+    seclabel u:r:su:s0
+    oneshot
+    disabled
+
+on init
+    start bookedos-bootwatch
+
+# Once the system is up: confirm or undo a waiting update and publish the status for the Updates app.
+service bookedos-booted /system/bin/sh /system/bin/bookedos-engine.sh boot
+    user root
+    group root
+    seclabel u:r:su:s0
+    oneshot
+    disabled
+
+# Waits (asleep in the kernel, no polling) for the Updates app to leave a request, and runs the engine for it.
+service bookedos-requests /system/bin/sh /system/bin/bookedos-engine.sh watch
+    user root
+    group root
+    seclabel u:r:su:s0
+    disabled
+
+on property:sys.boot_completed=1
+    start bookedos-requests
+    start bookedos-booted

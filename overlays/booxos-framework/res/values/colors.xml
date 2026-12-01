@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Black-and-white palette for the framework's Material roles (2026-09-21). These were sixty shell-fabricated
+         overlays written by booxtheme.sh on every boot: fabricated overlays owned by the shell are dropped at each
+         reboot, so each boot cost 120 asset configuration changes while the system was still coming up. Baked here
+         instead. This overlay is mutable and the bridge keeps it above the theme engine's palette overlays with
+         "cmd overlay set-priority ... highest" (one change) whenever a lookup shows the engine's colour on top. -->
+    <color name="system_shade_inactive_light">#ffd6d6d6</color>
+    <color name="system_on_shade_inactive_light">#ff000000</color>
+    <color name="system_on_shade_inactive_variant_light">#ff000000</color>
+    <color name="system_shade_active_light">#ff000000</color>
+    <color name="system_on_shade_active_light">#ffffffff</color>
+    <color name="system_on_shade_active_variant_light">#ffffffff</color>
+    <color name="system_shade_disabled_light">#ffeeeeee</color>
+    <color name="system_surface_light">#ffffffff</color>
+    <color name="system_surface_bright_light">#ffffffff</color>
+    <color name="system_surface_dim_light">#ffffffff</color>
+    <color name="system_surface_container_light">#ffffffff</color>
+    <color name="system_surface_container_low_light">#ffffffff</color>
+    <color name="system_surface_container_lowest_light">#ffffffff</color>
+    <color name="system_surface_container_high_light">#ffe6e6e6</color>
+    <color name="system_surface_container_highest_light">#ffffffff</color>
+    <color name="system_primary_light">#ff000000</color>
+    <color name="system_on_primary_light">#ffffffff</color>
+    <color name="system_primary_container_light">#ffdddddd</color>
+    <color name="system_on_primary_container_light">#ff000000</color>
+    <color name="system_accent1_100_light">#ffe0e0e0</color>
+    <color name="system_accent1_600_light">#ff000000</color>
+    <color name="system_accent1_700_light">#ff000000</color>
+    <color name="system_accent1_600">#ff000000</color>
+    <color name="system_accent1_600_dark">#ff000000</color>
+    <color name="system_accent2_600">#ff000000</color>
+    <color name="system_accent2_600_light">#ff000000</color>
+    <color name="system_accent2_600_dark">#ff000000</color>
+    <color name="system_accent3_600">#ff000000</color>
+    <color name="system_accent3_600_light">#ff000000</color>
+    <color name="system_accent3_600_dark">#ff000000</color>
+    <color name="system_control_normal_light">#ff000000</color>
+    <color name="system_control_normal_dark">#ff000000</color>
+    <color name="system_on_surface_dark">#ff000000</color>
+    <color name="system_on_surface_variant_dark">#ff000000</color>
+    <color name="system_accent2_200">#ffffffff</color>
+    <color name="system_accent2_100">#ffffffff</color>
+    <color name="system_accent2_50">#ffffffff</color>
+    <color name="system_outline_light">#ff000000</color>
+    <color name="system_outline_variant_light">#ff808080</color>
+    <color name="system_on_surface_light">#ff000000</color>
+    <color name="system_on_surface_variant_light">#ff000000</color>
+    <color name="system_error_light">#ff000000</color>
+    <color name="system_error_dark">#ff000000</color>
+    <color name="system_error_dim_light">#ff000000</color>
+    <color name="system_background_light">#ffffffff</color>
+    <color name="system_on_background_light">#ff000000</color>
+    <color name="system_error_container_light">#ffe6e6e6</color>
+    <color name="system_on_error_container_light">#ff000000</color>
+    <color name="system_on_error_light">#ffffffff</color>
+    <color name="system_overview_background_light">#ffffffff</color>
+    <color name="system_tertiary_container_light">#ffe6e6e6</color>
+    <color name="system_on_tertiary_container_light">#ff000000</color>
+    <color name="system_on_secondary_fixed_variant_light">#ff000000</color>
+    <color name="system_on_theme_app_light">#ff000000</color>
+    <color name="system_inverse_surface_light">#ff000000</color>
+    <color name="system_surface_dark">#ffffffff</color>
+    <color name="system_surface_dim_dark">#ffffffff</color>
+    <color name="system_surface_bright_dark">#ffffffff</color>
+    <color name="system_background_dark">#ffffffff</color>
+    <color name="system_surface_container_dark">#ffffffff</color>
+    <color name="system_surface_container_low_dark">#ffffffff</color>
+    <color name="system_surface_container_lowest_dark">#ffffffff</color>
+    <color name="system_surface_container_high_dark">#ffe6e6e6</color>
+    <color name="system_surface_container_highest_dark">#ffffffff</color>
+    <color name="system_surface_variant_dark">#ffe6e6e6</color>
+    <color name="system_on_background_dark">#ff000000</color>
+    <color name="system_theme_app_dark">#ffffffff</color>
+    <color name="system_on_theme_app_dark">#ff000000</color>
+    <color name="system_primary_dark">#ff000000</color>
+    <color name="system_on_primary_dark">#ffffffff</color>
+    <color name="system_primary_container_dark">#ffdddddd</color>
+    <color name="system_on_primary_container_dark">#ff000000</color>
+    <color name="system_secondary_dark">#ff000000</color>
+    <color name="system_on_secondary_dark">#ffffffff</color>
+    <color name="system_secondary_container_dark">#ffd4d4d4</color>
+    <color name="system_on_secondary_container_dark">#ff000000</color>
+    <color name="system_tertiary_container_dark">#ffe6e6e6</color>
+    <color name="system_on_tertiary_container_dark">#ff000000</color>
+    <color name="system_outline_dark">#ff000000</color>
+    <color name="system_outline_variant_dark">#ff808080</color>
+    <color name="system_inverse_surface_dark">#ff000000</color>
+    <color name="system_inverse_on_surface_dark">#ffffffff</color>
+    <color name="system_on_error_dark">#ffffffff</color>
+    <color name="system_error_container_dark">#ffe6e6e6</color>
+    <color name="system_on_error_container_dark">#ff000000</color>
+    <color name="system_on_secondary_fixed_variant_dark">#ff000000</color>
+    <color name="system_control_activated_dark">#ff000000</color>
+    <color name="system_control_highlight_dark">#ffdddddd</color>
+    <!-- primary_container is the app lock's two action keys (2026-09-22). That keypad is
+         Compose, not the keyguard's views: CredentialPinPad draws the backspace and enter keys with
+         MaterialTheme.colorScheme.primaryContainer, which dynamicLightColorScheme reads straight from
+         system_primary_container_light, and puts a materialColorOnSurface glyph on top, which this
+         palette makes black. Black on black. A light container is also what Material means by the
+         role (a tonal, not a filled, surface), and its "on" colour goes black to match, so nothing
+         that pairs the two is left white on light.
+         Knock-on, knowingly: pressed keys no longer flash black, and tonal Material 3 surfaces that
+         used to be black are light with black content. primary/onPrimary, which fill the app's real
+         buttons, are untouched. -->
+    <!-- The accent a dark-themed window draws with. The keyguard is one, and this palette makes its
+         background white, so an #e0e0e0 accent drew the pattern's path and lit dots invisibly
+         (2026-09-22: "no pattern gets drawn"). The light theme's accent was already black. -->
+    <color name="accent_device_default_dark">#ff000000</color>
+    <!-- The lock screen's pattern (2026-09-22: "no pattern gets drawn"). The framework draws
+         the grid and the line in these two, which are white for a dark bouncer; this palette makes the
+         bouncer white, so the pattern was white on white. Looked up on the device: both were #ffffffff. -->
+    <color name="lock_pattern_view_regular_color">#ff000000</color>
+    <color name="lock_pattern_view_success_color">#ff000000</color>
+    <!-- The band over the app drawer, under the status bar, by day (2026-10-12: "get rid of the grey in the
+         notifications bar and have it be white background with black in light, and inverse in dark"): the launcher's
+         all-apps scrim is shade_panel_scrim_color, #404040 at 40%, a grey band over white; white like the drawer. Night
+         has it black (values-night). SystemUI reads it only on its blur path. -->
+    <color name="shade_panel_scrim_color">#ffffffff</color>
+</resources>

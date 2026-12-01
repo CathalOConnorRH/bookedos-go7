@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A keyboard: an outlined case, two rows of outlined keys and a space bar. Pure black on white, inside the adaptive
+     icon's safe circle (the middle 66 of 108), at the clock icon's stroke weight. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#000000" android:strokeWidth="4" android:fillColor="#00000000" android:strokeLineJoin="round"
+        android:pathData="M30,38 L78,38 Q82,38 82,42 L82,68 Q82,72 78,72 L30,72 Q26,72 26,68 L26,42 Q26,38 30,38 Z" />
+    <path android:fillColor="#000000"
+        android:pathData="M33,45 h6 v6 h-6 Z M43,45 h6 v6 h-6 Z M53,45 h6 v6 h-6 Z M63,45 h6 v6 h-6 Z M73,45 h6 v6 h-6 Z
+                          M36,54 h6 v6 h-6 Z M46,54 h6 v6 h-6 Z M56,54 h6 v6 h-6 Z M66,54 h6 v6 h-6 Z
+                          M40,63 h28 v4 h-28 Z" />
+</vector>

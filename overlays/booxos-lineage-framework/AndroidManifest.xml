@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No-Google build (LineageOS 24) only: framework defaults that must hold before setup is finished (2026-11-15). Static,
+     so they are in place for the first read; named in overlays/config/config.lineage.xml.
+     Until setup is done Android ignores the saved choices: the theme engine defers every theme setting ("Theme application
+     deferred when setting changed") and builds the palette from theming_defaults, and the UI mode service uses
+     config_defaultNightMode instead of the saved Dark theme. LineageOS's defaults (TONAL_SPOT from its wallpaper, light)
+     gave the setup screens a lavender page and a blue Start button in light. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.bookedos.overlay.lineageframework" android:versionCode="1" android:versionName="1">
+    <overlay android:targetPackage="android" android:isStatic="true" android:priority="3" />
+    <application android:hasCode="false" />
+</manifest>

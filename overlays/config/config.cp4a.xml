@@ -1,0 +1,17 @@
+<config>
+    <!-- CP4A (Android 17 QPR2, Pixel UI layer). Same as config.a17.xml except: no GSI overlays (CP4A ships none),
+         the launcher overlay aimed at the Pixel launcher, and the Pixel framework values (booxos-pixel).
+         Immutable overlays must precede mutable ones. -->
+    <overlay package="com.bookedos.overlay.settings" mutable="false" enabled="true" />
+    <overlay package="com.bookedos.overlay.systemui" mutable="false" enabled="true" />
+    <overlay package="com.bookedos.overlay.nexuslauncher" mutable="false" enabled="true" />
+    <!-- Static: rotation and app-compat bools the window manager reads once, early (2026-09-22) -->
+    <overlay package="com.bookedos.overlay.rotation" mutable="false" enabled="true" />
+    <!-- Static: recents, secondary home, module metadata and wallpaper cropper for the kept Pixel apps -->
+    <overlay package="com.bookedos.overlay.pixel" mutable="false" enabled="true" />
+    <!-- Static: Pixel setup's words ("Setting up your BookedOS device") and its reminder's colour (2026-11-14) -->
+    <overlay package="com.bookedos.overlay.setupwizard" mutable="false" enabled="true" />
+    <!-- Mutable: the framework overlay carries the black-and-white palette and is kept above the theme
+         engine's fabricated palette overlays with "cmd overlay set-priority ... highest" (2026-09-21) -->
+    <overlay package="com.bookedos.overlay.framework" mutable="true" enabled="true" />
+</config>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No-Google build (LineageOS 24 base): LineageOS's platform values (lineageos.platform, org.lineageos.platform-res.apk)
+     for an e-paper reader (2026-11-15). Static, named in overlays/config/config.lineage.xml. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.bookedos.overlay.lineageplatform"
+    android:versionCode="1" android:versionName="1">
+    <overlay android:targetPackage="lineageos.platform" android:isStatic="true" android:priority="1" />
+    <application android:hasCode="false" />
+</manifest>

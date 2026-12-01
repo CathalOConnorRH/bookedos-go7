@@ -1,0 +1,23 @@
+Licences
+
+Reader is part of BookedOS. The parts below come from other projects and keep their own licences. Each licence text
+named here is inside this app, in the folder given.
+
+Apache Commons Compress 1.28.0, Commons IO 2.20.0, Commons Lang 3.18.0, Commons Codec 1.19.0
+  The Apache Software Foundation. Apache License 2.0: licenses/LICENSE-Apache-2.0.txt
+  Notices: licenses/NOTICE-apache-commons.txt
+
+AndroidX libraries, Kotlin standard library, kotlinx-coroutines, Guava ListenableFuture, JSpecify annotations
+  The Android Open Source Project, JetBrains, Google. Apache License 2.0: licenses/LICENSE-Apache-2.0.txt
+
+Montserrat (the wordmark)
+  The Montserrat Project Authors. SIL Open Font License 1.1: fonts/Montserrat-OFL.txt
+
+Literata, Source Serif 4, Merriweather, Atkinson Hyperlegible (reading fonts)
+  The Literata Project Authors; Adobe; The Merriweather Project Authors; Braille Institute of America.
+  SIL Open Font License 1.1: fonts/reading/OFL-literata.txt, fonts/reading/OFL-sourceserif4.txt,
+  fonts/reading/OFL-merriweather.txt, fonts/reading/OFL-atkinsonhyperlegible.txt
+  Merriweather (2.100) and Source Serif 4 (4.005) are the upstream releases, unmodified. Literata and Atkinson
+  Hyperlegible are the upstream fonts instanced to Regular, Bold, Italic and Bold Italic and subset to the Latin ranges.
+
+Dictionaries are downloaded on request and keep their own licences; none is bundled in the app.

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- not a phone: no Call row in the volume panel, no voice features -->
+    <bool name="config_voice_capable">false</bool>
+    <!-- the tilt sensor may also turn the screen upside down (Android allows only 0/90/270 by default) -->
+    <bool name="config_allowAllRotations">true</bool>
+    <!-- let per-app compat overrides (am compat enable OVERRIDE_ANY_ORIENTATION_TO_USER <pkg>) turn a
+         portrait-only app (Kindle's library) into a rotatable one; off, the window manager ignores them -->
+    <bool name="config_letterboxIsPolicyForIgnoringRequestedOrientationEnabled">true</bool>
+    <bool name="config_appCompatUserAppAspectRatioFullscreenIsEnabled">true</bool>
+</resources>

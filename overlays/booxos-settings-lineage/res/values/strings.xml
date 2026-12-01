@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The setup screen lock picks its "tablet" strings (2026-11-15): "BookedOS device" there, as About BookedOS Device (2026-11-13) -->
+    <string name="setup_lock_settings_picker_title">Protect your BookedOS device</string>
+    <string name="setup_lock_settings_picker_message">Prevent others from using this BookedOS device without your permission by activating device protection features. Choose the screen lock you want to use.</string>
+    <string name="lock_screen_intro_skip_dialog_text">Device protection features won’t be turned on. You won’t be able to prevent others from using this device if it’s lost or stolen.</string>
+    <string name="lock_screen_intro_skip_dialog_text_frp">Device protection features won’t be turned on. You won’t be able to prevent others from using this device if it’s lost, stolen or reset.</string>
+    <!-- The owner 2026-11-13 (Google build): "About tablet should be titled About BookedOS Device" -->
+    <string name="about_settings">About BookedOS Device</string>
+    <string name="about_settings_summary">View info about your BookedOS device</string>
+    <!-- Strings that said "phone" (menu walk 2026-11-15) -->
+    <string name="media_transfer_this_device_name">This device</string>
+    <string name="media_transfer_this_phone">This device</string>
+    <string name="storage_os_detail_dialog_system">This includes your operating system and the files that are needed to keep your device running smoothly. To protect their integrity, these files can’t be accessed.</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark theme: white ink on black paper. -->
+<resources>
+    <color name="w_ink">#FFFFFFFF</color>
+    <color name="w_paper">#FF000000</color>
+</resources>

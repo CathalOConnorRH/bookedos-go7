@@ -1,0 +1,35 @@
+<config>
+    <!-- LineageOS 24 base (the no-Google build). Same as config.a17.xml without Google's two GSI overlays, which
+         this base does not carry: an immutable overlay the config names but the image lacks kills zygote in preload
+         (OverlayConfigParser: "overlay android.gsi.overlay not present", first boot 2026-11-15). LineageOS ships no
+         overlay config of its own. Immutable overlays must precede mutable ones. -->
+    <!-- BOOX.os branding and e-paper tuning (overlays/ in the project) -->
+    <overlay package="com.bookedos.overlay.settings" mutable="false" enabled="true" />
+    <!-- setup's round back button in Settings' pages: white with a black ring (2026-11-23) -->
+    <overlay package="com.bookedos.overlay.settings.backbutton" mutable="false" enabled="true" />
+    <overlay package="com.bookedos.overlay.systemui" mutable="false" enabled="true" />
+    <overlay package="com.bookedos.overlay.launcher" mutable="false" enabled="true" />
+    <!-- Static: rotation and app-compat bools the window manager reads once, early (2026-09-22) -->
+    <overlay package="com.bookedos.overlay.rotation" mutable="false" enabled="true" />
+    <!-- LineageOS's setup app: "Welcome to BookedOS", our wordmark, black and white (2026-11-15) -->
+    <overlay package="com.bookedos.overlay.lineagesetupwizard" mutable="false" enabled="true" />
+    <!-- setup's welcome page: the rolling wordmark (2026-11-22; the Palma's image puts its own frames in) -->
+    <overlay package="com.bookedos.overlay.lineagesetupwizard.welcome" mutable="false" enabled="true" />
+    <!-- Framework defaults that hold before setup is finished: monochrome palette, Dark theme (2026-11-15) -->
+    <overlay package="com.bookedos.overlay.lineageframework" mutable="false" enabled="true" />
+    <!-- SystemUI values of its own: the lock screen's padlock clear of the text below it (2026-11-15) -->
+    <overlay package="com.bookedos.overlay.lineagesystemui" mutable="false" enabled="true" />
+    <!-- LineageOS platform values: LiveDisplay off, an LCD colour feature with nothing to tune on e-paper (2026-11-15) -->
+    <overlay package="com.bookedos.overlay.lineageplatform" mutable="false" enabled="true" />
+    <!-- System apps' icons in the Booked look: Browser, the system file picker, Wireless alerts, Trebuchet, Accessibility Menu (2026-11-15) -->
+    <overlay package="com.bookedos.overlay.lineagejelly" mutable="false" enabled="true" />
+    <overlay package="com.bookedos.overlay.lineagedocumentsui" mutable="false" enabled="true" />
+    <overlay package="com.bookedos.overlay.lineagecellbroadcast" mutable="false" enabled="true" />
+    <overlay package="com.bookedos.overlay.lineagelauncher" mutable="false" enabled="true" />
+    <overlay package="com.bookedos.overlay.lineagea11ymenu" mutable="false" enabled="true" />
+    <!-- LineageParts: the Trust onboarding shield and button in ink, not LineageOS teal (2026-11-16) -->
+    <overlay package="com.bookedos.overlay.lineageparts" mutable="false" enabled="true" />
+    <!-- Mutable: the framework overlay carries the black-and-white palette and is kept above the theme
+         engine's fabricated palette overlays with "cmd overlay set-priority ... highest" (2026-09-21) -->
+    <overlay package="com.bookedos.overlay.framework" mutable="true" enabled="true" />
+</config>

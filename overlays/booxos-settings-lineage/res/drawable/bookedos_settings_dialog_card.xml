@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings' AppCompat dialog card (Private DNS and others), outlined in the text colour. Named apart from
+     abc_dialog_material_background on purpose: AppCompat paints that id whole in ?colorBackground (SRC_IN), outline
+     included, so under that name the edge vanished (traced 2026-11-15 in the device's Settings.apk,
+     AppCompatDrawableManager tintDrawableUsingColorFilter). values/dialog_background_alias.xml points the old name here. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="16dp">
+    <shape android:shape="rectangle">
+        <corners android:radius="28dp" />
+        <solid android:color="?android:attr/colorBackground" />
+        <stroke android:width="2dp" android:color="?android:attr/textColorPrimary" />
+    </shape>
+</inset>

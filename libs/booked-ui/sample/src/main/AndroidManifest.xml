@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:label="Booked UI sample"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:allowBackup="false"
+        android:enableOnBackInvokedCallback="false">
+        <!-- uiMode is left out of configChanges: a change of Dark theme recreates the screen in the other palette -->
+        <activity
+            android:name=".SampleActivity"
+            android:exported="true"
+            android:configChanges="keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|orientation">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

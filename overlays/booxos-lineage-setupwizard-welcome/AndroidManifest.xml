@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Setup's welcome page (2026-11-21 on the Palma, the Go 7 since 2026-11-22; the owner chose the rolling wordmark): LineageOS
+     setup's narrow welcome layout with a full-page animation behind the real title and buttons. Compiled against the
+     pinned setup app so its ids, styles and attributes resolve (tools/a17-overlay-build.sh booxos-lineage-setupwizard-welcome).
+     The layout is the same on both devices; the frames are each screen's own (tools/setup-welcome/gen_setup_welcome.py with
+     the folder's geometry.json). This folder holds the Go 7's; the Palma's are in the boox-palma project (device/palma/welcome),
+     whose image layer puts its build in place of this one. Static in the image. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.bookedos.overlay.lineagesetupwizard.welcome"
+    android:versionCode="1" android:versionName="1">
+    <overlay android:targetPackage="org.lineageos.setupwizard" android:isStatic="true" android:priority="2" />
+    <application android:hasCode="false" />
+</manifest>

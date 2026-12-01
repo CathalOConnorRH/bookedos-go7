@@ -1,0 +1,6 @@
+BookedOS name and logo
+
+The files under branding/ show the BookedOS name and logo. They are not licensed under the AGPL or any other open
+source licence. You may use them unchanged to refer to BookedOS and to this project. Any other use, including in the
+name or branding of a modified build, needs written permission. The full policy is in TRADEMARKS.md at the root of
+this repository.

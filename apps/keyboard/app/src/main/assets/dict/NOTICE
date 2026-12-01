@@ -1,0 +1,31 @@
+en.wl: English word list of BookedKeyboard
+
+The word list is derived from the English main dictionary (res/raw/main_en.dict) of LatinIME, the Android keyboard
+of the Android Open Source Project.
+
+    Copyright (C) The Android Open Source Project
+
+    Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance
+    with the License. You may obtain a copy of the License at
+
+        https://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing, software distributed under the License is
+    distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See
+    the License for the specific language governing permissions and limitations under the License.
+
+It was converted into this format by tools/keyboard/extract_dict.py: the words, their frequencies and their
+"possibly offensive" marks were kept; the entries marked "not a word", the shortcuts and the bigrams were left out.
+
+en.ng: English next-word table of BookedKeyboard
+
+The table of words likely to come next is derived from the English sentences of Tatoeba (https://tatoeba.org), export
+eng_sentences.tsv.bz2 of 2026-10-03, by tools/keyboard/build_ngrams.py: only counts of which word follows which were
+kept (the commonest few after each word, after a sentence's start and after a comma), no sentence or part of one.
+
+    Tatoeba sentences are licensed under the Creative Commons Attribution 2.0 France license (CC BY 2.0 FR),
+    https://creativecommons.org/licenses/by/2.0/fr/ (some are CC0). Attribution: the Tatoeba project and its
+    contributors.
+
+The table was changed from the source: the counts were cut to the commonest next words, words not in en.wl and
+possibly offensive words were left out, and four names the corpus uses as stock characters were left out.

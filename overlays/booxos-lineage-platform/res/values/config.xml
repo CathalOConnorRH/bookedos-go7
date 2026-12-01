@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- LiveDisplay tunes an LCD's colour temperature; an e-paper panel has none. Its Display entry showed a colour
+         beach photo and settings that do nothing (2026-11-15) -->
+    <bool name="config_enableLiveDisplay">false</bool>
+</resources>

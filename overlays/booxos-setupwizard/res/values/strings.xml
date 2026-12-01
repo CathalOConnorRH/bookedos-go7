@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The setup wizard fills "^1" in its lines ("Let's continue setting up your ^1", "Finish setting up your ^1", "Getting your
+     ^1 ready") with the device word picked by its own detection, which calls this unit a phone. Every pick reads
+     BookedOS device. -->
+<resources>
+    <string name="default_device_name_phone">BookedOS device</string>
+    <string name="default_device_name_tablet">BookedOS device</string>
+    <string name="default_device_name_device">BookedOS device</string>
+    <string name="default_device_name_desktop">BookedOS device</string>
+    <!-- Plain "phone" lines the reader can reach (SIM and carrier lines never show here; common_open_on_phone means
+         another phone). The ICU picks are in strings_device_type.xml. -->
+    <string name="gesture_intro_title_V2">Learn how to navigate your BookedOS device</string>
+    <string name="minors_setup_description">You can set this BookedOS device up for yourself, or for a child in your family</string>
+    <string name="minors_setup_title">Who are you setting this BookedOS device up for?</string>
+</resources>

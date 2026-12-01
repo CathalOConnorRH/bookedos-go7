@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the approved welcome page's title (2026-11-19, on the Go 7) -->
+    <string name="setup_welcome_message">Let’s set you up</string>
+</resources>

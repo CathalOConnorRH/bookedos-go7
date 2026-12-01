@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BOOX.os: live wallpapers are needed for our own centred-square home wallpaper (BooxWallpaper) -->
+<permissions>
+    <feature name="android.software.live_wallpaper" />
+</permissions>

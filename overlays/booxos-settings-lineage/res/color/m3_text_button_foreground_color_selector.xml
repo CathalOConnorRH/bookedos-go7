@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Material3's text-button label colour, as LineageOS 24's Settings ships it, takes ?attr/colorOnContainer, which only a
+  real MaterialButton sets (through its theme overlay). The setup screen lock's "Skip screen lock?" dialog is a framework
+  AlertDialog whose plain Buttons get this colour through the setup theme: the attribute is unresolved there and
+  Android's fallback for an unresolved colour is pure magenta (2026-11-15). Black-and-white instead: the window's
+  primary text colour, white at night and black by day, the same as colorPrimary in our palette.
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false" android:alpha="0.38" android:color="?android:attr/textColorPrimary" />
+    <item android:color="?android:attr/textColorPrimary" />
+</selector>

@@ -1,0 +1,10 @@
+{
+ "schema": 2,
+ "name": "1.0.1",
+ "build": 2026111901,
+ "base": "lineage-1.0.1",
+ "device": "Go7",
+ "device_id": "go7",
+ "variant": "lineage",
+ "channel_family": "go7-lineage"
+}

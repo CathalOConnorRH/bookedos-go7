@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CP4A (Android 17 QPR2, Pixel UI layer) only: the framework values Google's PixelConfigOverlayCommon and the
+     tangorpro framework RRO set for the kept Pixel apps. Those two overlays are dropped (about 80 Pixel service
+     bindings with them); these four are what the kept apps need. See reports/a17-qpr2/inventory/ALLOWLIST.md section 3. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.bookedos.overlay.pixel" android:versionCode="1" android:versionName="1">
+    <overlay android:targetPackage="android" android:priority="1" />
+    <application android:hasCode="false" />
+</manifest>

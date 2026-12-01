@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The shade's footer buttons (notification history, clear all, notification settings), Android 17 QPR2 (2026-11-13,
+     The owner: "the notification history button is a grey pill; it needs our outline, with a white or black fill by
+     theme"). QPR2 fills them with materialColorSurfaceContainerHigh, a grey; here black with a 2dp white edge at night, the cards' treatment
+     (notification_material_bg). Same shape as QPR2's: a 20dp-round pill inset 4dp top and bottom, 20dp side padding. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="?android:attr/colorControlHighlight">
+    <item>
+        <inset android:insetTop="4dp" android:insetBottom="4dp">
+            <shape android:shape="rectangle">
+                <corners android:radius="20dp" />
+                <padding android:left="20dp" android:right="20dp" />
+                <solid android:color="#ff000000" />
+                <stroke android:width="2dp" android:color="#ffffffff" />
+            </shape>
+        </inset>
+    </item>
+</ripple>

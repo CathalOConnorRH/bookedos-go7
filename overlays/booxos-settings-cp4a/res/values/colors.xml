@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings' tonal buttons ("Send feedback", the Remove screen lock dialog's buttons; 2026-11-13: "needs
+         our style"): a black pill with white text by day, inverted at night, instead of a grey pill. Only the button's
+         two colours are overlaid. An overlay style for the button (to add a 2dp outline) crashed Settings: an overlay
+         cannot point at Settings' own styles or attributes (its references come back unresolved at run time), so the
+         button lost its text appearance and the Remove screen lock dialog threw (2026-11-13). -->
+    <color name="settingslib_expressive_color_button_tonal_container">#ff000000</color>
+    <color name="settingslib_expressive_color_button_tonal_text_icon">#ffffffff</color>
+    <!-- Security & privacy (Safety Center, 2026-11-13: "needs our colors and style"): its yellow, red and green
+         status colours black on white by day (the _light set), white on black at night (the _dark set) -->
+    <color name="sc_icon_info_light">#ff000000</color>
+    <color name="sc_icon_recommend_light">#ff000000</color>
+    <color name="sc_icon_warn_light">#ff000000</color>
+    <color name="sc_icon_null_light">#ff000000</color>
+    <color name="sc_icon_info_dark">#ffffffff</color>
+    <color name="sc_icon_recommend_dark">#ffffffff</color>
+    <color name="sc_icon_warn_dark">#ffffffff</color>
+    <color name="sc_icon_null_dark">#ffffffff</color>
+    <color name="sc_status_icon_background_info_light">#ffffffff</color>
+    <color name="sc_status_icon_background_recommend_light">#ffffffff</color>
+    <color name="sc_status_icon_background_warn_light">#ffffffff</color>
+    <color name="sc_status_icon_background_info_dark">#ff000000</color>
+    <color name="sc_status_icon_background_recommend_dark">#ff000000</color>
+    <color name="sc_status_icon_background_warn_dark">#ff000000</color>
+    <!-- Security & privacy (Settings' own status banner, alert banner and the Pay/Play buttons on it; 2026-11-13:
+         "still doesn't have our color and style"): the yellow, red and green levels drawn in code become black by day
+         and white at night; the banner's pale circle and card become the page colour. booxos_line draws the outlined
+         dismiss X and the alert count (drawable/). -->
+    <color name="banner_background_attention_high">#ffffffff</color>
+    <color name="banner_background_attention_low">#ffffffff</color>
+    <color name="banner_background_attention_medium">#ffffffff</color>
+    <color name="banner_accent_attention_high">#ff000000</color>
+    <color name="banner_accent_attention_low">#ff000000</color>
+    <color name="banner_accent_attention_medium">#ff000000</color>
+    <color name="settingslib_colorBackgroundLevel_high">#ff000000</color>
+    <color name="settingslib_colorBackgroundLevel_low">#ff000000</color>
+    <color name="settingslib_colorBackgroundLevel_medium">#ff000000</color>
+    <color name="settingslib_colorContentLevel_high">#ffffffff</color>
+    <color name="settingslib_colorContentLevel_low">#ffffffff</color>
+    <color name="settingslib_colorContentLevel_medium">#ffffffff</color>
+    <color name="settingslib_expressive_color_status_level_high">#ff000000</color>
+    <color name="settingslib_expressive_color_status_level_low">#ff000000</color>
+    <color name="settingslib_expressive_color_status_level_medium">#ff000000</color>
+    <color name="settingslib_expressive_color_status_level_off">#ff000000</color>
+    <color name="booxos_line">#ff000000</color>
+    <!-- the status circle behind the Security & privacy shield reads Material's pale tones directly (yellow95 by day,
+         yellow20 at night): pale tones are the page white, dark tones the page black, inside Settings only -->
+    <color name="m3_ref_palette_yellow90">#ffffffff</color>
+    <color name="m3_ref_palette_yellow95">#ffffffff</color>
+    <color name="m3_ref_palette_yellow20">#ff000000</color>
+    <color name="m3_ref_palette_yellow30">#ff000000</color>
+    <color name="m3_ref_palette_red90">#ffffffff</color>
+    <color name="m3_ref_palette_red95">#ffffffff</color>
+    <color name="m3_ref_palette_red20">#ff000000</color>
+    <color name="m3_ref_palette_red30">#ff000000</color>
+    <color name="m3_ref_palette_green90">#ffffffff</color>
+    <color name="m3_ref_palette_green95">#ffffffff</color>
+    <color name="m3_ref_palette_green20">#ff000000</color>
+    <color name="m3_ref_palette_green30">#ff000000</color>
+</resources>

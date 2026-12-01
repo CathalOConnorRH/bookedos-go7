@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Framework overlay: no fling on e-paper (lists stop when the finger lifts), rotation and app-compat gates, and
+     since 2026-09-21 the black-and-white Material palette (res/values/colors.xml). MUTABLE (isStatic=false, and
+     mutable="true" in system_ext/overlay/config/config.xml) so "cmd overlay set-priority ... highest" can keep it
+     above the theme engine's fabricated palette overlays; a static overlay always sorts below those. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.bookedos.overlay.framework" android:versionCode="6" android:versionName="6">
+    <overlay android:targetPackage="android" android:isStatic="false" android:priority="1" />
+    <application android:hasCode="false" />
+</manifest>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app drawer's search box tint (2026-11-13): opaque white by day, so the box's multiply tint (drawable/
+     bg_google_qsb_shape.xml) leaves it as drawn, white with a black edge. Its other users (the widget picker's search bar
+     and expand button) get white, as every surface by day. -->
+<resources>
+    <color name="customColorSurfaceEffect1">#ffffffff</color>
+    <!-- Themed icons (Play Store, Chrome...; 2026-11-13: "why are they grey?"): QPR2's launcher draws their glyph in
+         a system accent tone (#c6c6c6 at night). Glyph black by day, white at night, on the page colour. -->
+    <color name="themed_icon_color">#ff000000</color>
+    <color name="themed_icon_background_color">#ffffffff</color>
+    <color name="themed_icon_adaptive_background_color">#ffffffff</color>
+    <color name="themed_badge_icon_color">#ff000000</color>
+    <color name="themed_badge_icon_background_color">#ffffffff</color>
+</resources>

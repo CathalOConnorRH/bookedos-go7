@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BookedOS: App stores & microG (com.bookedos.appsetup) installs and removes microG, F-Droid and Aurora Store after
+     the person's tap on a page that lists exactly which apps; each APK is checked against its publisher's key first. -->
+<permissions>
+    <privapp-permissions package="com.bookedos.appsetup">
+        <permission name="android.permission.INSTALL_PACKAGES"/>
+        <permission name="android.permission.DELETE_PACKAGES"/>
+    </privapp-permissions>
+</permissions>

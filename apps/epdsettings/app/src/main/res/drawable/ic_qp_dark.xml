@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- dark theme: a moon in a ring (night is the half-filled circle, sleep the bare moon) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M12,2a10,10 0 1,0 0,20a10,10 0 1,0 0,-20zM12,4a8,8 0 1,1 0,16a8,8 0 1,1 0,-16z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12,7.05a4.95,4.95 0 1,0 4.95,4.95c0,-0.275 0,-0.55 -0.055,-0.77A3.575,3.575 0 0,1 12.22,7.105C12.165,7.05 12.055,7.05 12,7.05z" />
+</vector>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="light_mode_icon_color_single_tone">#ff000000</color>
+    <color name="light_mode_icon_color_dual_tone_background">#33000000</color>
+    <color name="light_mode_icon_color_dual_tone_fill">#ff000000</color>
+    <color name="dark_mode_icon_color_single_tone">#ff000000</color>
+    <color name="dark_mode_icon_color_dual_tone_background">#33000000</color>
+    <color name="dark_mode_icon_color_dual_tone_fill">#ff000000</color>
+    <!-- shade panel: the Compose quick-settings tiles are a hard-coded translucent white over
+         this color, the owner chose a white panel (tiles show by icon only) -->
+    <color name="shade_panel_fallback">#ffffffff</color>
+    <!-- brightness slider: the unfilled part of the track was white on the white panel -->
+    <color name="brightness_slider_track">#ffcccccc</color>
+    <!-- lock screen and shade notification cards: the stroke layer of notification_material_bg
+         normally shows only when a card has keyboard focus (a state list, transparent otherwise);
+         a plain black colour here draws it around every card, a black border on the white card -->
+    <color name="notification_focus_overlay_color">#ff000000</color>
+</resources>

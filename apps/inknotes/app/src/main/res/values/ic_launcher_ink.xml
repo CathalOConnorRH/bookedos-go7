@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher icon's colours (tools/icons/make_icons.py): the logo and its box, and the background under them. Black on white by day. -->
+<resources>
+    <color name="ic_launcher_ink">#FF000000</color>
+    <color name="ic_launcher_bg">#FFFFFFFF</color>
+</resources>

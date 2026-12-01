@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Pixel launcher only, layered over overlays/booxos-launcher/res (tools/a17-overlay-build.sh links it with -R).
+     The dock's search bar (2026-11-13: "a cut off magnifying glass", then "Remove it, like June"): the Pixel
+     launcher puts a search pill under the dock icons, which June's launcher never had (June's 18dp only shrank an empty
+     slot, and squeezed this pill into a cut-off magnifier). Its height and shadow at 0: the pill measures 0 tall and
+     draws nothing; search stays at the top of the app drawer. -->
+<resources>
+    <dimen name="qsb_widget_height">0dp</dimen>
+    <dimen name="qsb_shadow_height">0dp</dimen>
+</resources>

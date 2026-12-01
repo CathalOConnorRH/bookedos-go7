@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Navigation page's phone picture: LineageOS caps it at 300dp only from 600dp wide, and the Go 7 is 595dp
+         (1264 px at density 340), so the picture took the whole page and pushed the Gesture / 3-button choices off the
+         bottom (2026-11-15). Capped here for every width. -->
+    <dimen name="preview_max_height">200dp</dimen>
+</resources>

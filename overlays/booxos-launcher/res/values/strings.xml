@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the launcher animates the icon of this component every second; point it at nothing -->
+    <string name="clock_component_name">none/none</string>
+</resources>

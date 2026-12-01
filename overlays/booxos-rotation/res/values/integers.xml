@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The alarm volume can go to zero (2026-09-23: the quick volume had no way to mute alarms, and its lowest
+         step still drew a filled bar). Stock Android keeps alarms at 1 or more so one is never silenced by accident;
+         here BookedClock says on its Alarms page when the alarm volume is off. AudioService reads this once, when it
+         is created, which is why it lives in this static overlay. -->
+    <integer name="config_audio_alarm_min_vol">0</integer>
+</resources>

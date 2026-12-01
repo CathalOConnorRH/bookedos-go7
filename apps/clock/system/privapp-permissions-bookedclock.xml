@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BOOX.os: BookedClock lives in priv-app so the ring screen can come up over whatever is in front
+     (a full-screen notification only shows a banner while the device is in use). -->
+<permissions>
+    <privapp-permissions package="com.bookedos.clock">
+        <permission name="android.permission.START_ACTIVITIES_FROM_BACKGROUND"/>
+        <permission name="android.permission.USE_RESERVED_DISK"/>
+    </privapp-permissions>
+</permissions>

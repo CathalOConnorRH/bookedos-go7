@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Pixel launcher's search box in the app drawer (2026-11-13: keep June's outline; design option 1). The launcher tints this background in code with
+     customColorSurfaceEffect1 (UniversalSearchInputView.onThemeChanged, setTint), which in the default mode repaints
+     the whole shape one colour. tintMode screen: at night the tint is black, and screen with black changes nothing (values-night/colors.xml), so the
+     shape shows as drawn. A pill (200dp corners; the launcher's own radius is the dock bar's height, 0 here), June's box
+     of 2026-10-12. While a search is open the launcher fades this background out entirely. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle"
+    android:tintMode="screen">
+    <solid android:color="#ff000000" />
+    <corners android:radius="200dp" />
+    <stroke android:width="2dp" android:color="#ffffffff" />
+</shape>

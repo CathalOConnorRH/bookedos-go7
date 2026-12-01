@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BOOX.os: the E-Ink Settings app lives in priv-app so it may set its own live wallpaper -->
+<permissions>
+    <privapp-permissions package="com.bookedos.epdsettings">
+        <permission name="android.permission.SET_WALLPAPER_COMPONENT"/>
+    </privapp-permissions>
+</permissions>

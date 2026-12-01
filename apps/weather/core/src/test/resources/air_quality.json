@@ -1,0 +1,5 @@
+{"latitude":39.9,"longitude":-83.8,"utc_offset_seconds":-18000,"timezone":"America/New_York","timezone_abbreviation":"EST",
+ "current_units":{"time":"unixtime","interval":"seconds","us_aqi":"USAQI"},
+ "current":{"time":1795028400,"interval":3600,"us_aqi":42},
+ "hourly_units":{"time":"unixtime","us_aqi":"USAQI"},
+ "hourly":{"time":[1795024800,1795028400,1795032000],"us_aqi":[39,42,null]}}

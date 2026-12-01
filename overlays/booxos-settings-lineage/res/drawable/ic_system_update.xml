@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Go 7 glyph (update), tools/illustrations/go7_glyphs.py -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
+    android:tint="?android:attr/colorControlNormal">
+    <path android:fillType="evenOdd" android:fillColor="#ffffffff"
+        android:pathData="M5.5,3.0 H18.5 A2.0,2.0 0 0 1 20.5,5.0 V19.0 A2.0,2.0 0 0 1 18.5,21.0 H5.5 A2.0,2.0 0 0 1 3.5,19.0 V5.0 A2.0,2.0 0 0 1 5.5,3.0 Z M5.6,4.5 H15.65 A0.6,0.6 0 0 1 16.25,5.1 V18.9 A0.6,0.6 0 0 1 15.65,19.5 H5.6 A0.6,0.6 0 0 1 5.0,18.9 V5.1 A0.6,0.6 0 0 1 5.6,4.5 Z M18.2,8.6 H18.7 A0.5,0.5 0 0 1 19.2,9.1 V10.9 A0.5,0.5 0 0 1 18.7,11.4 H18.2 A0.5,0.5 0 0 1 17.7,10.9 V9.1 A0.5,0.5 0 0 1 18.2,8.6 Z M18.2,12.6 H18.7 A0.5,0.5 0 0 1 19.2,13.1 V14.9 A0.5,0.5 0 0 1 18.7,15.4 H18.2 A0.5,0.5 0 0 1 17.7,14.9 V13.1 A0.5,0.5 0 0 1 18.2,12.6 Z" />
+    <path android:fillColor="#ffffffff" android:pathData="M10.0,7.0 H11.25 V12.6 L13.1,10.75 L14.0,11.65 L10.625,15.0 L7.25,11.65 L8.15,10.75 L10.0,12.6 Z M7.25,16.2 H14.0 V17.4 H7.25 Z" />
+</vector>

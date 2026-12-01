@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The setup app's system name: "Welcome to %1$s" says BookedOS. The page of LineageOS's own services keeps naming
+     LineageOS (2026-11-15): its diagnostic switch sends LineageOS's usage statistics to LineageOS under LineageOS's
+     privacy policy, and the app fills those lines from os_name too, so they are written out here with the true name.
+     The Lineage Recovery lines stay: they name that program. -->
+<resources>
+    <string name="os_name">BookedOS</string>
+    <string name="services_pp_explanation">These services work for you to extend the capabilities of your device. Data will be used in accordance with LineageOS\'s privacy policy.</string>
+    <string name="services_help_improve_cm">Help improve LineageOS</string>
+    <string name="services_metrics_label">%1$s by automatically sending diagnostic and usage data to LineageOS. This information can’t be used to identify you and lends a hand to teams working on things like battery life, app performance, and new LineageOS features.</string>
+</resources>

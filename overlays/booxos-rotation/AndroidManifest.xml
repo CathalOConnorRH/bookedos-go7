@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Framework values read once at boot, as a STATIC overlay: the rotation and app-compat bools (2026-09-22) and the
+     alarm volume's minimum (2026-09-23, res/values/integers.xml).
+     Rotation and app-compat bools as a STATIC framework overlay (2026-09-22). The window manager reads them once and keeps
+     them (DisplayRotation caches config_allowAllRotations; AppCompatConfiguration reads its bools in its constructor), and
+     since the palette overlay became mutable on 09-21 that read saw the stock values: tilting to upside down under Auto
+     never turned the screen (mAllowAllRotations=false). A static overlay is in place from the first read. The same bools
+     stay in the mutable framework overlay (same values), which is harmless. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.bookedos.overlay.rotation" android:versionCode="1" android:versionName="1">
+    <overlay android:targetPackage="android" android:isStatic="true" android:priority="2" />
+    <application android:hasCode="false" />
+</manifest>

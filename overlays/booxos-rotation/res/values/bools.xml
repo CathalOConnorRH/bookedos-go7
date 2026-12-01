@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the tilt sensor may also turn the screen upside down (Android allows only 0/90/270 by default) -->
+    <bool name="config_allowAllRotations">true</bool>
+    <bool name="config_letterboxIsPolicyForIgnoringRequestedOrientationEnabled">true</bool>
+    <bool name="config_appCompatUserAppAspectRatioFullscreenIsEnabled">true</bool>
+</resources>

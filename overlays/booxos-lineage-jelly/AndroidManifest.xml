@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No-Google build (LineageOS 24 base): the Browser's icon in the Booked look (2026-11-15). Icon from tools/icons/make_system_icons.py.
+     Static, named in overlays/config/config.lineage.xml. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.bookedos.overlay.lineagejelly"
+    android:versionCode="1" android:versionName="1">
+    <overlay android:targetPackage="org.lineageos.jelly" android:isStatic="true" android:priority="2" />
+    <application android:hasCode="false" />
+</manifest>

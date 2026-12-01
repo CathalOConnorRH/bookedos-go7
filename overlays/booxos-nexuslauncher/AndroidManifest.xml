@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CP4A only: the same launcher overlay (overlays/booxos-launcher/res, built from there) aimed at the Pixel launcher.
+     Its own package name, so a unit moving from the AOSP launcher keeps no stale overlay state. Names the Pixel
+     launcher no longer has are ignored by the overlay manager: config_allowRotation (the Pixel RotationHelper has no
+     such preference; tools/patch-launcher-rotation.py alone lets home follow the sensor), overview_scrim(_dark) and
+     hotseat_bar_bottom_space_default (look re-derived on the glass, milestone 8). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.bookedos.overlay.nexuslauncher" android:versionCode="1" android:versionName="1">
+    <overlay android:targetPackage="com.google.android.apps.nexuslauncher" android:priority="1" />
+    <application android:hasCode="false" />
+</manifest>

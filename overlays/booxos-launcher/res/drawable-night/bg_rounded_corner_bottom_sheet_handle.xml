@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app drawer's outline, drawn by its drag handle (see values/dimens.xml): white in Dark theme. A stroke only, so the sheet's own
+     colour shows through; its bottom edge sits 2dp below the handle, where the handle's bounds clip it, so what shows is
+     the top line and the two corner curves running down into the sides. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:bottom="-2dp">
+        <shape android:shape="rectangle">
+            <stroke android:width="2dp" android:color="#ffffffff" />
+            <corners android:topLeftRadius="28dp" android:topRightRadius="28dp"
+                android:bottomLeftRadius="0dp" android:bottomRightRadius="0dp" />
+        </shape>
+    </item>
+</layer-list>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Status bar chips (the running timer's, a call's, a screen recording's): no outline (2026-09-23,
+         "get rid of the silly border"). The chip draws its outline with Compose's Modifier.border at this width,
+         and that skips the border only for a NEGATIVE width (checked in the device's SystemUI: width times density
+         below 0 draws the content alone); 0 would still draw a one pixel hairline. The outline's colour is the
+         system-wide materialColorOutlineVariant, which other screens use for dividers, so it is left alone. -->
+    <dimen name="ongoing_activity_chip_outline_width">-1dp</dimen>
+    <!-- Room for "Paused 03:42" (74dp in SystemUI): a chip drops text wider than this and shows its icon alone. -->
+    <dimen name="ongoing_activity_chip_max_text_width">120dp</dimen>
+    <!-- The lock screen's dimming (Android 17 QPR2, 2026-11-13: "notifications before unlock need our layout and
+         color treatments (no gray)"): 20 % black (lockscreen_behind_scrim_color) over the lock wallpaper, so a white page
+         read #cccccc in both themes. June removed it with a SystemUI patch (ScrimController.mScrimBehindAlphaKeyguard,
+         tools/patch-systemui-battery.py); QPR2 reads it from this resource. A unitless float, as SystemUI declares it. -->
+    <item name="lockscreen_behind_scrim_alpha" type="dimen" format="float">0</item>
+</resources>

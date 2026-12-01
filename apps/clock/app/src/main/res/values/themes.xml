@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Monochrome, no motion, following Dark theme (values-night is the same page in white on black). Dark status-bar
+         icons on the white page (the Google Clock problem). Window animations off: every animated frame is a panel update
+         and leaves a trace. The views take their colours from Design's palette, set from the theme in App. -->
+    <style name="Theme.Clock" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#000000</item>
+        <item name="android:colorPrimaryDark">#FFFFFF</item>
+        <item name="android:colorAccent">#0A0A09</item>
+        <item name="android:colorControlActivated">#0A0A09</item>
+        <item name="android:colorControlNormal">#0A0A09</item>
+        <item name="android:textColorPrimary">#0A0A09</item>
+        <item name="android:textColorHighlight">#C6C4BE</item>
+        <item name="android:colorBackground">#FFFFFF</item>
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:statusBarColor">@android:color/white</item>
+        <item name="android:navigationBarColor">@android:color/white</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowDisablePreview">false</item>
+    </style>
+    <style name="Theme.Clock.Ring" parent="Theme.Clock" />
+    <style name="Theme.Clock.Invisible" parent="Theme.Clock">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+</resources>

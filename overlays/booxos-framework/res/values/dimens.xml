@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Flings (2026-10-08, asked: "scrolling through settings and such is a bit cumbersome and takes many swipes just to
+         make it through minimal amount of content"; then "the scrolling is still a bit cumbersome"). These were
+         100000dp/100001dp, a speed no finger reaches: no fling anywhere, so a swipe moved a list only as far as the finger
+         dragged it (a fling is 30 to 60 frames, which is why it was turned off). A fling is allowed, kept to about a
+         screen, so a swipe goes that far and the panel paints the end once. At this density (340, Android's fling
+         physics, friction 0.015):
+           min 600dp  (1275 px/s): slower than this is a list being placed, no glide (BookedReader's InkScroll calls a
+                                   flick from 800, so a fling between the two is no page jump there)
+           max 2200dp (4675 px/s): the fastest glide is 1620 px (about a screen) over 990 ms; with the drag, more
+         Compose lists and Chromium (Brave, Chrome, web views) read the same two values.
+         First tuning (800/1600: at most 934 px over 785 ms) was still a short swipe. -->
+    <dimen name="config_viewMinFlingVelocity">600dp</dimen>
+    <dimen name="config_viewMaxFlingVelocity">2200dp</dimen>
+</resources>

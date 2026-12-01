@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The only thing this app does on the network: GET the key list, the feed and the update itself, all static
+         files. No account, no device id. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- The daily check is a persisted job, and the result of an update is told after the restart. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- No privileged permission is asked for. Everything that needs root is done by the engine (engine/EngineMain),
+         which init runs from this same APK; this process can only leave it a request file and read its status. -->
+    <application
+        android:label="@string/app_name"
+        android:icon="@drawable/ic_update"
+        android:theme="@style/Theme.Updates"
+        android:allowBackup="false"
+        android:supportsRtl="true"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:enableOnBackInvokedCallback="true">
+
+        <!-- Settings > System > System updates opens this. Android 17's Settings asks the package manager for the
+             one best system activity for the action; Google Play services has its own (its Pixel updater, priority 1),
+             and on a tie Settings gets the chooser, which it then opens empty ("No apps can perform this action",
+             2026-11-05). A privileged app's priority is honoured, so this one is far above. No launcher icon. -->
+        <activity
+            android:name=".MainActivity"
+            android:label="@string/app_name"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|orientation">
+            <intent-filter android:priority="1000">
+                <action android:name="android.settings.SYSTEM_UPDATE_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- Settings' "Google Play system update" row: Google's modules come inside BookedOS system updates,
+                 so it opens this page too,
+                 ahead of the Play Store's own page (priority 10). -->
+            <intent-filter android:priority="1000">
+                <action android:name="android.settings.MODULE_UPDATE_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".CheckJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+
+        <receiver android:name=".BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- One line for the Quick Panel's update row ("BookedOS 17.0.5 is available"). Open to every app: it takes
+             no argument, changes nothing and says only what the System update page shows (NoticeProvider). -->
+        <provider
+            android:name=".NoticeProvider"
+            android:authorities="com.bookedos.updater.notice"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+
+        <!-- The USB update (the web updater page over adb): check, offer, staging, install, status. Exported so that
+             `adb shell content call` reaches it; it answers only the shell user (UsbProvider checks the caller's uid)
+             and every byte it leads to is checked again by the root engine. -->
+        <provider
+            android:name=".UsbProvider"
+            android:authorities="com.bookedos.updater.usb"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+
+        <!-- The engine (root) says an update was confirmed or undone. Not exported: only root and this app reach it. -->
+        <receiver android:name=".EngineReceiver" android:exported="false" />
+    </application>
+</manifest>

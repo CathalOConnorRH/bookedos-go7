@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- an alarm clock (2026-10-07, drawn for the Quick Panel) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FF000000" android:fillType="evenOdd" android:pathData="M12,4.5a8,8 0 1,0 0.01,0zM12,6.5a6,6 0 1,1 -0.01,0z" />
+    <path android:fillColor="#FF000000" android:pathData="M11,8.5h2v4.3l3,1.8l-1,1.7l-4,-2.4zM2.6,6.4l3.6,-3l1.3,1.5l-3.6,3zM21.4,6.4l-3.6,-3l-1.3,1.5l3.6,3z" />
+</vector>

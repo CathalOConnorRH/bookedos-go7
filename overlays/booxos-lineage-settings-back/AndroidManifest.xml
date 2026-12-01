@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Setup's round back button in Settings' pages (the Wi-Fi page and the other Settings screens setup shows; 2026-11-23,
+     the owner: white "but with the black border"): Settings' own sud_back_button layout with no grey fill and a ring in the
+     text colour, black by day and white at night. The layout names Settings' private ids and attributes, so it is linked
+     against a link-only public copy of the base's Settings (tools/a17-overlay-build.sh booxos-lineage-settings-back) under
+     package id 0x80, kept apart from the Settings overlay, whose own resources stay at 0x7f. Static in the image. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.bookedos.overlay.settings.backbutton"
+    android:versionCode="1" android:versionName="1">
+    <overlay android:targetPackage="com.android.settings" android:isStatic="true" android:priority="2" />
+    <application android:hasCode="false" />
+</manifest>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "2 More alerts" count: a 2dp outlined pill instead of a grey one (Security & privacy, 2026-11-13) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@android:color/transparent"/>
+    <stroke android:width="2dp" android:color="@color/booxos_line"/>
+    <corners android:radius="100dp"/>
+</shape>

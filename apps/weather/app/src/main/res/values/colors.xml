@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widgets' ink and paper, taken by the launcher when it draws them, so they follow Dark theme by themselves. -->
+<resources>
+    <color name="w_ink">#FF0A0A09</color>
+    <color name="w_paper">#FFFFFFFF</color>
+</resources>

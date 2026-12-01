@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launcher3 forces "Allow home screen rotation" off on phone layouts unless this is true;
+         the reader should rotate its home screen with the tilt sensor like any other app. -->
+    <bool name="config_allowRotation">true</bool>
+</resources>

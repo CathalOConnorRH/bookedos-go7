@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- An alias, not a drawable under the old name: the theme's windowBackground resolves through it to our own id,
+         which AppCompat does not recolour (see drawable/bookedos_settings_dialog_card.xml). -->
+    <item type="drawable" name="abc_dialog_material_background">@drawable/bookedos_settings_dialog_card</item>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2026-11-14 (the "A" of "the owner, make the most of your BookedOS device" is cut off at the top). The setup app's
+     floating back button (48dp) sits at the same height as the header's icon area (sud_glif_expressive_icon_margin_top,
+     8dp: the button moves with it), and the title followed the icon area by only 24dp
+     (sud_glif_header_title_margin_top_material_you), so on screens with no icon the title's first line ran under the
+     button's circle (seen on "All done!": button 68-169 px, title from 119). 44dp puts the title's capitals below the
+     button (title box from 110 px, capitals from about 131 px, button ends at 118 px). -->
+<resources>
+    <dimen name="sud_glif_header_title_margin_top_material_you">44dp</dimen>
+</resources>

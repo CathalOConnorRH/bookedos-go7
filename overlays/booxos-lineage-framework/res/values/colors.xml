@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The user's default picture (lock screen's user icon, Settings > Users): Android picks one of eight colours,
+         salmon for the first user. Grey, the platform's own default grey, which reads on black and on white (2026-11-15) -->
+    <color name="user_icon_1">#ff9e9e9e</color>
+    <color name="user_icon_2">#ff9e9e9e</color>
+    <color name="user_icon_3">#ff9e9e9e</color>
+    <color name="user_icon_4">#ff9e9e9e</color>
+    <color name="user_icon_5">#ff9e9e9e</color>
+    <color name="user_icon_6">#ff9e9e9e</color>
+    <color name="user_icon_7">#ff9e9e9e</color>
+    <color name="user_icon_8">#ff9e9e9e</color>
+    <!-- The accent of LIGHT surfaces (Theme.DeviceDefault.Light and its dialogs: buttons, radio and check marks). Stock it
+         is system_accent1_600, which the monochrome palette makes pure white in Dark theme, so a light dialog shown at
+         night drew its OK / CANCEL and the chosen account's mark white on white (Android's "Choose an account", opened
+         by Aurora Store's Google sign-in, 2026-11-16). Ink, always: a light surface takes dark controls. -->
+    <color name="accent_device_default_light">#ff0a0a09</color>
+</resources>

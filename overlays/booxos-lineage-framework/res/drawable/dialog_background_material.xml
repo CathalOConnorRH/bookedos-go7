@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dialogs (framework AlertDialog, Material): the stock card is filled with the window colour and has no edge, so on
+     the black page under the dim it vanished and the page behind read as cut text (menu walk 2026-11-15: Private DNS,
+     sound pickers, Storage info). Same card with a 2dp outline in the text colour: white at night, black by day. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="16dp">
+    <shape android:shape="rectangle">
+        <corners android:radius="?android:attr/dialogCornerRadius" />
+        <solid android:color="?android:attr/colorBackground" />
+        <stroke android:width="2dp" android:color="?android:attr/textColorPrimary" />
+    </shape>
+</inset>

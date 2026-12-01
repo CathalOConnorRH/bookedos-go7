@@ -1,0 +1,79 @@
+{
+  "_comment": "The Go 7's page, measured 2026-11-22 on the Palma's test system set to the Go 7's screen (wm size 1264x1680, wm density 340: the density the daemon sets at the first boot; same setup app version, its welcome resources equal to the Go 7 base's, and the info button and both buttons at the pixels of a real Go 7 setup screenshot, reports/lineage-base/m5-install/setup-welcome-bookedos.png). box: the animation view's box as E-Ink Settings reported it (x, y, w, h: under the status bar to the navigation area); views from uiautomator; screenshot: the brightest of 8 captures of the page in Light theme (the moving frames drop out, the title's glyphs stay).",
+  "box": [
+    0,
+    60,
+    1264,
+    1552
+  ],
+  "roll": {
+    "w": 1264,
+    "h": 240,
+    "ink": 990,
+    "depth": 44,
+    "f": 2200,
+    "hs": 1
+  },
+  "_roll": "the approved roll at its own size (its renderer, 1264 px wide)",
+  "density": 2.125,
+  "roll_center_y": 492,
+  "_roll_center_y": "the roll's lowest line 43 px above the tagline's view, as on the Palma (both panels 300 ppi): 621 - 43 - 86",
+  "tagline": [
+    245,
+    621,
+    1019,
+    697
+  ],
+  "views": [
+    {
+      "name": "welcome_title",
+      "bounds": [
+        51,
+        1179,
+        1213,
+        1357
+      ],
+      "halo": 3
+    },
+    {
+      "name": "launch_accessibility",
+      "bounds": [
+        51,
+        1391,
+        255,
+        1595
+      ],
+      "halo": 22,
+      "shape": "pill"
+    },
+    {
+      "name": "start",
+      "bounds": [
+        289,
+        1391,
+        1213,
+        1595
+      ],
+      "halo": 22,
+      "shape": "pill"
+    },
+    {
+      "name": "device_info",
+      "bounds": [
+        1119,
+        77,
+        1221,
+        179
+      ],
+      "halo": 22,
+      "shape": "disc",
+      "disc": [
+        1169.5,
+        127.5,
+        18
+      ]
+    }
+  ],
+  "screenshot": "measure-light.png",
+  "_check": "check-go7-size.png: this folder's built APK running on the Palma's test system 22 at the Go 7's size (bind-mounted overlay folder, wm size 1264x1680, density 340; all undone after), 2026-11-22: frames 1:1, the pill round the real tagline, streaks clear of the title, buttons and info button"
+}

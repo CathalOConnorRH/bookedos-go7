@@ -1,0 +1,25 @@
+# Synthetic test fixture for tools/gsi/test_guard_first.py: the three apexd services as Android declares them,
+# reduced to what the guard edit reads (written for the test, not copied from a device).
+service apexd /system/bin/apexd
+    class core
+    user root
+    group system
+    oneshot
+    disabled
+    reboot_on_failure reboot,apexd-failed
+    capabilities CHOWN DAC_OVERRIDE DAC_READ_SEARCH FOWNER SYS_ADMIN MKNOD
+
+service apexd-bootstrap /system/bin/apexd --bootstrap
+    user root
+    group system
+    oneshot
+    disabled
+    reboot_on_failure reboot,bootloader,bootstrap-apexd-failed
+    capabilities SYS_ADMIN MKNOD
+
+service apexd-snapshotde /system/bin/apexd --snapshotde
+    user root
+    group system
+    oneshot
+    disabled
+    capabilities CHOWN DAC_OVERRIDE DAC_READ_SEARCH FOWNER

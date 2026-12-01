@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- At night (2026-11-13): black, so the box's screen tint (drawable-night/bg_google_qsb_shape.xml) leaves it as drawn,
+     black with a white edge, and the widget picker's search bar and expand button stay black like every surface. -->
+<resources>
+    <color name="customColorSurfaceEffect1">#ff000000</color>
+    <!-- Home screen text at night (2026-11-13: "in Dark theme the home screen clock can't be seen"): the At a glance
+         date and clock and the icon labels use these two, both black from June's overlay and the palette, over the black
+         night wallpaper. White at night; by day they stay black on the white wallpaper. -->
+    <color name="workspace_text_color_light">#ffffffff</color>
+    <color name="workspace_text_color_dark">#ffffffff</color>
+    <!-- Themed icons (Play Store, Chrome...; 2026-11-13: "why are they grey?"): QPR2's launcher draws their glyph in
+         a system accent tone (#c6c6c6 at night). Glyph black by day, white at night, on the page colour. -->
+    <color name="themed_icon_color">#ffffffff</color>
+    <color name="themed_icon_background_color">#ff000000</color>
+    <color name="themed_icon_adaptive_background_color">#ff000000</color>
+    <color name="themed_badge_icon_color">#ffffffff</color>
+    <color name="themed_badge_icon_background_color">#ff000000</color>
+</resources>

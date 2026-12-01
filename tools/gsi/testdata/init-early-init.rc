@@ -1,0 +1,21 @@
+# Synthetic test fixture for tools/gsi/test_guard_first.py: the shape of Android's `on early-init` block
+# (commands before and after apexd-bootstrap), written for the test, not copied from a device.
+on early-init
+    mkdir /dev/bootchart 0755 root root
+    write /proc/sys/kernel/sysrq 0
+    restorecon /adb_keys
+    mkdir /dev/memcg/apps/ 0755 system system
+    setrlimit nofile 32768 524288
+    mkdir /linkerconfig/bootstrap 0755
+    mount none /linkerconfig/bootstrap /linkerconfig bind rec
+    start ueventd
+    exec_start init_dev_config
+    restorecon /metadata
+
+    # the bootstrap APEXes must be mounted before the next processes start
+    exec_start apexd-bootstrap
+    perform_apex_config
+
+    mkdir /dev/sys 0755 system system
+    mount tmpfs tmpfs /tmp
+    chmod 0771 /tmp

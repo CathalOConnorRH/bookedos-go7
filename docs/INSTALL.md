@@ -1,0 +1,76 @@
+# Installing BookedOS on a Boox Go 7
+
+Read this page to the end before you start. Installing replaces the device's software and erases what is on it.
+The installer backs up the whole device first, so you can always go back.
+
+## What you need
+
+- A Boox Go 7 (the 7-inch Go 7, second generation). Its bootloader must be unlocked; most come that way, and the
+  installer checks before it writes anything. If yours is locked, it says so and changes nothing.
+- A USB-C cable. An EDL cable (a USB-C cable with a small button or switch) is only needed if the device does
+  not start or USB debugging cannot be turned on.
+- A computer with macOS, Windows or Linux, plugged in, with about 60 GB free (backup plus working space). Keep the
+  installer folder on the computer's own drive, not on a USB stick (sticks formatted FAT cannot hold files over
+  4 GB).
+- An internet connection the first time. The installer fetches two tools it may not ship itself, and asks first:
+  the Go 7's Firehose loader (it belongs to the chip maker; it comes from a public loader collection on GitHub and is
+  used only if its checksum matches) and Google's adb tool.
+- The BookedOS installer for your release, from the release page on GitHub or bookedos.dev/install/.
+
+## 1. Start the installer
+
+- **macOS:** double-click `Start on Mac.command`. The first time, macOS may say it cannot check the file: open System
+  Settings > Privacy & Security, click "Open Anyway", then double-click it again.
+- **Windows:** double-click `Start on Windows.bat`. It brings its own Python. The first time the device is in EDL mode,
+  Windows needs a USB driver for it, once: the installer opens Zadig with the right driver chosen. Allow it when
+  Windows asks, then click Install Driver.
+- **Linux:** open a terminal in the installer folder and run `sh start-on-linux.sh`. It asks once to add a USB rule.
+
+At every start it checks that every file is complete and that USB works, then shows the menu.
+
+## 2. Connect the device
+
+1. Plug the device straight into the computer (no hub).
+2. On the device: Settings > About > tap "Build number" 7 times, then Settings > System > Developer options > USB
+   debugging: on.
+3. When the device asks to allow USB debugging from this computer, allow it.
+
+The installer then restarts the device into EDL mode, the mode it uses to read and write the storage, and says
+"EDL connection detected". The screen goes blank: that is expected. The first time, the installer fetches Google's
+adb tool (about 15 MB) to talk to the device; it asks first.
+
+### If the device does not start, or USB debugging cannot be turned on
+
+Use the EDL cable:
+
+1. Plug the EDL cable straight into the computer (no hub).
+2. Press and hold the cable's button (or switch it on).
+3. Hold the device's power button about 20 seconds, until its light blinks twice. The screen does not change.
+4. Let go of power, keep holding the cable button. If the device has not come back on within 5 seconds, tap power
+   once.
+5. Count 3 seconds, then release the cable button.
+
+## 3. Install
+
+Choose **Install BookedOS** and type `INSTALL`. That is the last question. It then, on its own:
+
+1. backs up the whole device to the computer, byte for byte, every part read twice (about an hour, 7 GB to 40 GB);
+2. checks the backup again, then checks the BookedOS image, the unlocked bootloader and the device's firmware
+   version;
+3. builds the install from your own device's backup and the BookedOS system, writes it, checks every write and
+   watches BookedOS start.
+
+Your personal data is erased from the device; the backup keeps it. Keep the backup somewhere safe: it is your way
+back, stock firmware and factory calibration included. (The menu also has each step on its own: Back up the device,
+then Upgrade to BookedOS, step by step.)
+
+## 4. First start
+
+The setup screens ask for language, Wi-Fi and a screen lock. Updates then arrive by themselves; see UPDATES.md.
+
+## If something goes wrong
+
+If the cable is bumped or the computer sleeps, connect the device again (the cable steps, if it no longer
+starts): the installer carries on where it stopped
+after checking it is the same device. Ctrl+C stops a job, and the installer says what state the device is in. To go
+back to the stock software at any time, see RECOVERY.md.

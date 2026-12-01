@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LineageOS setup's welcome_activity.xml (narrow) with the same ids, views and actions, inside a FrameLayout whose
+     first child plays the full-page welcome animation (raw/lottie_welcome, frames from tools/gen-setup-welcome) at 1:1
+     pixels (scaleType matrix). The tagline is a real TextView; its border is in the frames. The views go in the
+     template's full-screen frame (sucContainer), over its empty header, so the animation starts right under the status bar;
+     the header's own buttons (device info) stay usable underneath, the frames being transparent where they have no ink. -->
+<com.google.android.setupdesign.GlifLayout android:id="@org.lineageos.setupwizard:id/setup_wizard_layout" android:layout_width="match_parent" android:layout_height="match_parent" app:sucContainer="@org.lineageos.setupwizard:id/suc_layout_status"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res/org.lineageos.setupwizard">
+  <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="yes">
+    <com.airbnb.lottie.LottieAnimationView android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="matrix" android:importantForAccessibility="no" app:lottie_autoPlay="true" app:lottie_loop="true" app:lottie_ignoreDisabledSystemAnimations="true" app:lottie_rawRes="@org.lineageos.setupwizard:raw/lottie_welcome" />
+    <LinearLayout android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent">
+        <Space android:layout_width="match_parent" android:layout_height="264dp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal"
+            android:paddingStart="20dp" android:paddingEnd="20dp" android:paddingTop="6dp" android:paddingBottom="8dp" android:textSize="15sp"
+            android:letterSpacing="0.04" android:textColor="?android:attr/textColorPrimary" android:text="Community Driven Android E-Ink Experience" />
+        <Space android:layout_width="match_parent" android:layout_height="0.0dp" android:layout_weight="1.0" />
+        <LinearLayout android:orientation="vertical" android:paddingBottom="0.0dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="@org.lineageos.setupwizard:dimen/welcome_content_container_padding_start" android:paddingEnd="@org.lineageos.setupwizard:dimen/welcome_content_container_padding_end" style="@org.lineageos.setupwizard:style/SudContentFrame">
+            <TextView android:id="@org.lineageos.setupwizard:id/welcome_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:hyphenationFrequency="none" style="@org.lineageos.setupwizard:style/WelcomeTitle" />
+        </LinearLayout>
+        <LinearLayout android:orientation="horizontal" android:paddingTop="?org.lineageos.setupwizard:attr/sucFooterBarPaddingTop" android:paddingBottom="?org.lineageos.setupwizard:attr/sucFooterBarPaddingBottom" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="?org.lineageos.setupwizard:attr/sudMarginStart" android:paddingEnd="?org.lineageos.setupwizard:attr/sudMarginEnd">
+            <com.google.android.material.button.MaterialButton android:layout_gravity="center_vertical" android:id="@org.lineageos.setupwizard:id/launch_accessibility" android:layout_width="@org.lineageos.setupwizard:dimen/welcome_footer_button_size" android:layout_height="@org.lineageos.setupwizard:dimen/welcome_footer_button_size" android:contentDescription="@org.lineageos.setupwizard:string/accessibility_settings" android:layout_marginEnd="@org.lineageos.setupwizard:dimen/welcome_footer_button_spacing" app:icon="@org.lineageos.setupwizard:drawable/ic_accessibility" app:iconSize="@org.lineageos.setupwizard:dimen/welcome_accessibility_icon_size" app:iconTint="?org.lineageos.setupwizard:attr/colorOnSurface" style="@org.lineageos.setupwizard:style/WelcomeIconButton" />
+            <Space android:layout_width="0.0dp" android:layout_height="0.0dp" android:layout_weight="@org.lineageos.setupwizard:dimen/welcome_start_button_inset_weight" />
+            <com.google.android.material.button.MaterialButton android:textAppearance="?org.lineageos.setupwizard:attr/textAppearanceTitleLarge" android:id="@org.lineageos.setupwizard:id/start" android:layout_width="0.0dp" android:layout_height="wrap_content" android:minHeight="@org.lineageos.setupwizard:dimen/welcome_footer_button_size" android:text="@org.lineageos.setupwizard:string/start" android:layout_weight="1.0" android:insetTop="0.0dp" android:insetBottom="0.0dp" app:icon="@org.lineageos.setupwizard:drawable/ic_arrow_forward" app:iconGravity="textStart" app:iconPadding="@org.lineageos.setupwizard:dimen/welcome_start_button_icon_padding" app:iconSize="@org.lineageos.setupwizard:dimen/welcome_start_button_icon_size" style="?org.lineageos.setupwizard:attr/materialButtonStyle" />
+        </LinearLayout>
+    </LinearLayout>
+  </FrameLayout>
+</com.google.android.setupdesign.GlifLayout>

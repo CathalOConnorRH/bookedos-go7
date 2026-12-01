@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher icon's colours (tools/icons/make_icons.py): the logo and its box, and the background under them. White on black in Dark theme. -->
+<resources>
+    <color name="bookedos_icon_ink">#FFFFFFFF</color>
+    <color name="bookedos_icon_bg">#FF000000</color>
+</resources>

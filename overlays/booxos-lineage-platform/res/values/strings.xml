@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings > About BookedOS Device: the row LineageOS adds under Android version (2026-11-16: "why does it
+         still say LineageOS version"). Its value is ro.lineage.version, set by the recipe to this image's OS version. -->
+    <string name="lineage_version">BookedOS version</string>
+</resources>

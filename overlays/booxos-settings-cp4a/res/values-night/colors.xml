@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- tonal buttons at night: white pill, black text (see values/colors.xml) -->
+    <color name="settingslib_expressive_color_button_tonal_container">#ffffffff</color>
+    <color name="settingslib_expressive_color_button_tonal_text_icon">#ff000000</color>
+    <!-- Security & privacy (Settings' own status banner, alert banner and the Pay/Play buttons on it; 2026-11-13:
+         "still doesn't have our color and style"): the yellow, red and green levels drawn in code become black by day
+         and white at night; the banner's pale circle and card become the page colour. booxos_line draws the outlined
+         dismiss X and the alert count (drawable/). -->
+    <color name="banner_background_attention_high">#ff000000</color>
+    <color name="banner_background_attention_low">#ff000000</color>
+    <color name="banner_background_attention_medium">#ff000000</color>
+    <color name="banner_accent_attention_high">#ffffffff</color>
+    <color name="banner_accent_attention_low">#ffffffff</color>
+    <color name="banner_accent_attention_medium">#ffffffff</color>
+    <color name="settingslib_colorBackgroundLevel_high">#ffffffff</color>
+    <color name="settingslib_colorBackgroundLevel_low">#ffffffff</color>
+    <color name="settingslib_colorBackgroundLevel_medium">#ffffffff</color>
+    <color name="settingslib_colorContentLevel_high">#ff000000</color>
+    <color name="settingslib_colorContentLevel_low">#ff000000</color>
+    <color name="settingslib_colorContentLevel_medium">#ff000000</color>
+    <color name="settingslib_expressive_color_status_level_high">#ffffffff</color>
+    <color name="settingslib_expressive_color_status_level_low">#ffffffff</color>
+    <color name="settingslib_expressive_color_status_level_medium">#ffffffff</color>
+    <color name="settingslib_expressive_color_status_level_off">#ffffffff</color>
+    <color name="booxos_line">#ffffffff</color>
+</resources>

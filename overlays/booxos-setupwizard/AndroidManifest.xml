@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Overlay on Android 17 QPR2's Pixel setup wizard: its word for this device (2026-11-13: setup says "Setting up
+     your phone"; it should say "Setting up your BookedOS device"). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.bookedos.overlay.setupwizard" android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="36" />
+    <overlay android:targetPackage="com.google.android.setupwizard" android:priority="1" />
+    <application android:hasCode="false" />
+</manifest>
