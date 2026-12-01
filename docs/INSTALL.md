@@ -15,7 +15,7 @@ The installer backs up the whole device first, so you can always go back.
 - An internet connection the first time. The installer fetches two tools it may not ship itself, and asks first:
   the Go 7's Firehose loader (it belongs to the chip maker; it comes from a public loader collection on GitHub and is
   used only if its checksum matches) and Google's adb tool.
-- The BookedOS installer for your release, from the release page on GitHub or bookedos.dev/install/.
+- The BookedOS installer for your release, from bookedos.dev/install/ (choose Boox Go 7).
 
 ## 1. Start the installer
 

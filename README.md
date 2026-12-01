@@ -57,8 +57,7 @@ nothing that moves unless it has to. These are the apps' own screen renders at t
 ## Install
 
 Read [docs/INSTALL.md](docs/INSTALL.md) all the way through first. In short: download the Go 7 installer from
-[bookedos.dev/install](https://bookedos.dev/install/) (choose Boox Go 7) or from this repository's Releases page,
-back up the whole device with it, then choose Upgrade. Going back to stock is [docs/RECOVERY.md](docs/RECOVERY.md).
+[bookedos.dev/install](https://bookedos.dev/install/) (choose Boox Go 7), back up the whole device with it, then choose Upgrade. Going back to stock is [docs/RECOVERY.md](docs/RECOVERY.md).
 
 ## Updates
 
