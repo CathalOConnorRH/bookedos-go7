@@ -76,7 +76,7 @@ Issues and pull requests are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md). S
 ## Support the work
 
 BookedOS is free and has no ads. If you use it and want to help pay for its development, the quickest way is
-[a donation on Ko-fi](https://ko-fi.com/bookedos): once or monthly, by card or PayPal, no account needed. With a
+[a donation on Ko-fi](https://ko-fi.com/bookedos): once or monthly, through PayPal. With a
 GitHub account you can also [sponsor on GitHub](https://github.com/sponsors/bookedos).
 
 ## Licence
