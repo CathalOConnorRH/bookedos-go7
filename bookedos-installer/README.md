@@ -46,8 +46,9 @@ Open the start file for your computer. Everything else the installer needs is in
 - **Windows:** double-click `Start on Windows.bat`. It brings its own Python (python.org's embeddable
   3.12, in installer-files/payload/python). The first time the device is in EDL mode,
   Windows also needs the WinUSB driver for it, once: the installer opens the bundled Zadig
-  (installer-files/payload/runtime/windows, GPL-3.0) with WinUSB chosen; allow it when Windows asks, check that
-  "QHSUSB_BULK" is picked, and click Install Driver. If the driver is already there but the
+  (installer-files/payload/runtime/windows, GPL-3.0) with WinUSB chosen; allow it when Windows asks, pick
+  "QHSUSB_BULK" or the "Qualcomm HS-USB QDLoader" entry in the list (the installer's screen shows its USB ID), and click Install Driver or
+  Replace Driver. If the driver is already there but the
   device cannot be opened, another program is using it: the installer says so and does not
   open Zadig.
 - **Linux:** open a terminal in this folder and run `sh start-on-linux.sh`. It uses your Python

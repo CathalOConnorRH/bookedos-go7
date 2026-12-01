@@ -56,7 +56,7 @@ if __name__ == "__main__":
     # wholedisk.py imports this module as "bookedos": one module, so its errors are this file's errors
     sys.modules.setdefault("bookedos", sys.modules[__name__])
 
-VERSION = "3.2"
+VERSION = "3.3"
 HERE = Path(__file__).resolve().parent
 # The kit a person downloads shows only the starters, README.md, backups and logs at its top; this file, the tests and
 # the payload sit in its installer-files folder. What the person keeps (backups, logs, the fetched loader, resume
@@ -1327,10 +1327,14 @@ class Edl:
                 ui.info("  QDLoader 9008. If that entry has no driver or not WinUSB, get Zadig from zadig.akeo.ie,")
                 ui.info("  Options > List All Devices, pick that entry (USB ID 05C6 9008), choose WinUSB, Install Driver.")
         elif sys.platform == "win32" and zadig.exists():
-            ui.warn("the device is in EDL mode; Windows needs a USB driver for it, once. Zadig opens now with the")
-            ui.info("  WinUSB driver already chosen. Allow it when Windows asks, check the list shows QHSUSB_BULK")
-            ui.info("  (pick it if not), then click Install Driver. Zadig closes itself when the driver is in, and")
-            ui.info("  this screen carries on by itself.")
+            ui.warn("the device is in EDL mode; Windows needs the WinUSB driver for it, once. Zadig opens now:")
+            ui.info("  1. Allow it when Windows asks.")
+            ui.info("  2. In the list at the top, pick QHSUSB_BULK or Qualcomm HS-USB QDLoader 9008. USB ID must")
+            ui.info("     show 05C6 9008. Never pick any other device (mouse, keyboard, phone).")
+            ui.info("  3. WinUSB is already chosen on the right: click Install Driver or Replace Driver.")
+            ui.info("  If the button says Install WCID Driver, nothing is picked yet: do not click it, pick the")
+            ui.info("  device first. If the list has no such entry, close Zadig, do the EDL cable steps again.")
+            ui.info("  Zadig closes itself when the driver is in, and this screen carries on by itself.")
             try:
                 os.startfile(str(zadig), cwd=str(zadig.parent))   # it reads zadig.ini there; asks for admin itself
             except OSError as e:

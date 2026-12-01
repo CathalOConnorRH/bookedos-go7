@@ -1058,6 +1058,16 @@ class WindowsKit(unittest.TestCase):
         self.assertEqual(len(opened), 1)
         self.assertTrue(opened[0][0].endswith("zadig.exe"))
         self.assertIn("Install Driver", ui.text)
+        self.assertIn("05C6 9008", ui.text)          # the user picks the entry by its USB ID
+        self.assertIn("Install WCID Driver", ui.text)  # an empty pick must not be mistaken for the driver step
+
+    def test_staged_zadig_lists_every_device(self):
+        """Zadig hides devices that already have a driver; Windows Update often gives 05C6:9008 its Qualcomm one,
+        so with list_all off the list is empty and only Install WCID Driver is offered (field report, 2026-12-01)."""
+        stage = (Path(__file__).resolve().parents[2] / "tools" / "installer-stage.py")
+        if not stage.exists():
+            self.skipTest("not in the source tree")
+        self.assertRegex(stage.read_text(), r"\[device\]\nlist_all = true\n")
 
 
 # ----------------------------------------------------------------------------- milestone 0 of the web installer plan

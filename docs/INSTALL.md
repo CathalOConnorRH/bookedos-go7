@@ -23,7 +23,8 @@ The installer backs up the whole device first, so you can always go back.
   Settings > Privacy & Security, click "Open Anyway", then double-click it again.
 - **Windows:** double-click `Start on Windows.bat`. It brings its own Python. The first time the device is in EDL mode,
   Windows needs a USB driver for it, once: the installer opens Zadig with the right driver chosen. Allow it when
-  Windows asks, then click Install Driver.
+  Windows asks, pick QHSUSB_BULK or the Qualcomm HS-USB QDLoader entry in the list (the installer's
+  screen shows its USB ID), then click Install Driver or Replace Driver.
 - **Linux:** open a terminal in the installer folder and run `sh start-on-linux.sh`. It asks once to add a USB rule.
 
 At every start it checks that every file is complete and that USB works, then shows the menu.

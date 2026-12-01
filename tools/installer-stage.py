@@ -58,14 +58,15 @@ WIN = BASE / "downloads/windows"
 WIN_PYTHONS = {"windows-amd64": ("python-3.12.10-embed-amd64.zip", "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3"),
                "windows-arm64": ("python-3.12.10-embed-arm64.zip", "3065efc3d382d1cda66757ac71ade11904fa6e350f5a97eb74811acd71ba5532")}
 ZADIG = ("zadig-2.9.exe", "4ecaa95df3da3621486a043aef8b3050b8bafe7c901402871e816229ef82039b")
-# Zadig reads zadig.ini beside it: WinUSB preselected, closes itself once the driver is in
+# Zadig reads zadig.ini beside it: WinUSB preselected, every device listed (Windows Update often binds its own
+# Qualcomm driver to 05C6:9008 first, and Zadig hides devices that have one), closes itself once the driver is in
 ZADIG_INI = """[general]
 advanced_mode = false
 exit_on_success = true
 log_level = 0
 
 [device]
-list_all = false
+list_all = true
 include_hubs = false
 trim_whitespaces = true
 
