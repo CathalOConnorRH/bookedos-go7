@@ -33,9 +33,25 @@ itself with signed releases.
 ## Screens
 
 Every screen is drawn for a black and white e-ink page: paging instead of scrolling, outlines instead of grey fills,
-nothing that moves unless it has to. These are the apps' own screen renders at the Go 7's size.
+nothing that moves unless it has to. Most are screenshots from a Go 7 running BookedOS 1.0.1; Weather, Calculator,
+Clock and Blocker are the apps' own screen renders at the Go 7's size.
 
 <table>
+  <tr>
+    <td align="center"><img src="docs/images/notes-page.png" width="260" alt="Notes: a handwritten checklist and a sketch"><br><sub>Notes</sub></td>
+    <td align="center"><img src="docs/images/reader-page.png" width="260" alt="Reader: a page of Alice’s Adventures in Wonderland"><br><sub>Reader</sub></td>
+    <td align="center"><img src="docs/images/reader-library.png" width="260" alt="Reader, Library: two books with covers and progress"><br><sub>Reader, Library</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/keyboard.png" width="260" alt="Keyboard: typing into a note, with word suggestions"><br><sub>Keyboard</sub></td>
+    <td align="center"><img src="docs/images/eink-settings.png" width="260" alt="E-Ink Settings: brightness, warmth, refresh, buttons and scrolling"><br><sub>E-Ink Settings</sub></td>
+    <td align="center"><img src="docs/images/files.png" width="260" alt="Files: storage, folders, Recent, Bookmarks and Trash"><br><sub>Files</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/browser.png" width="260" alt="Browser: an outlined address box and an ink rule under the bar"><br><sub>Browser</sub></td>
+    <td align="center"><img src="docs/images/app-stores.png" width="260" alt="App stores & microG: choose what to install"><br><sub>App stores & microG</sub></td>
+    <td align="center"><img src="docs/images/system-update.png" width="260" alt="System update: up to date, Stable and Beta channels"><br><sub>System update</sub></td>
+  </tr>
   <tr>
     <td align="center"><img src="docs/images/weather-now.png" width="260" alt="Weather, Now: temperature, conditions, the next hours and details"><br><sub>Weather, Now</sub></td>
     <td align="center"><img src="docs/images/weather-hours.png" width="260" alt="Weather, Hours: a 24-hour temperature chart with chance of rain or snow"><br><sub>Weather, Hours</sub></td>
