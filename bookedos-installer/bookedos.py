@@ -57,7 +57,7 @@ if __name__ == "__main__":
     # wholedisk.py imports this module as "bookedos": one module, so its errors are this file's errors
     sys.modules.setdefault("bookedos", sys.modules[__name__])
 
-VERSION = "3.5"
+VERSION = "3.6"
 HERE = Path(__file__).resolve().parent
 # The kit a person downloads shows only the starters, README.md, backups and logs at its top; this file, the tests and
 # the payload sit in its installer-files folder. What the person keeps (backups, logs, the fetched loader, resume
@@ -525,13 +525,13 @@ def model_ok(hwidstr, pkhash, model: str) -> bool:
 
 
 def windows_driver_advice(edl_count: int, driver) -> str:
-    """What to tell a Windows user whose device is in flashing mode but cannot be opened (round 3 finding 4):
+    """What to tell a Windows user whose device is in flashing mode but cannot be opened (round 3 item 4):
     'many' (more than one 05C6:9008 device), 'busy' (WinUSB is already bound: another program holds it), 'zadig'
     (no driver or another one on the exact 05C6:9008 entry), 'ask' (could not tell: rule out a busy device first,
     then the driver steps by hand). Zadig is opened only for 'zadig'."""
     if edl_count and edl_count > 1:
         return "many"
-    if driver is None:
+    if driver is None or driver == "absent":   # could not tell, or gone again since the USB library saw it
         return "ask"
     if driver.lower() == "winusb":
         return "busy"
@@ -738,9 +738,46 @@ def prepare_usb() -> None:
     the `--usb` and `--edl` helper processes: pyusb is pointed at this folder's libusb before any of them runs. Without
     it pyusb looked only for a libusb of the computer's own, which many Macs do not have (2026-12-02, a
     user's 1.1.3 log: "the flashing connection could not be opened (NoBackendError: No backend available)")."""
+    global USB_SETUP_ERROR
     if str(SITE) not in sys.path:
         sys.path.insert(0, str(SITE))
     _bundled_usb_backend()
+    from session import usb_guards
+    usb_guards()
+    # the helper that checks USB runs in another Python; this one must load the library too (USB review
+    # 2026-12-03, item 6), or the job would fail later with the vaguer "No backend available"
+    import usb.backend.libusb1 as l1
+    if l1.get_backend() is None:
+        USB_SETUP_ERROR = usb_library_detail()
+
+
+USB_SETUP_ERROR = ""      # why this process could not load the USB library ("" when it could)
+
+
+def usb_library_detail() -> dict:
+    """Why no USB library loaded in this Python, for the log and the screen: {'missing': the file is not in this folder,
+    'detail': the loader's own words, the file and this Python's architecture}. Before 3.6 every cause read
+    "nolibusb" and the advice was to download the folder again, which was wrong for a library that exists but did not
+    load (2026-12-02, a user's first run)."""
+    import ctypes
+    import ctypes.util
+    arch = f"{platform.machine() or '?'}, {struct.calcsize('P') * 8}-bit Python {platform.python_version()}"
+    if sys.platform == "darwin":
+        lib = LIBUSB_MACOS
+    elif sys.platform == "win32":
+        lib = SITE / "edlclient" / "Windows" / "libusb-1.0.dll"
+    else:
+        found = ctypes.util.find_library("usb-1.0")
+        if not found:
+            return {"missing": False, "detail": f"no libusb-1.0 is installed on this computer ({arch})"}
+        lib = Path(found)
+    if lib.is_absolute() and not lib.exists():
+        return {"missing": True, "detail": f"{lib.name} is not in this folder ({arch})"}
+    try:
+        ctypes.CDLL(str(lib))
+    except OSError as e:
+        return {"missing": False, "detail": f"{lib.name} did not load ({arch}): {e}"[:400]}
+    return {"missing": False, "detail": f"{lib.name} loads, but the USB library could not start ({arch})"}
 
 
 def _edl_guards(expect: str, model: str):
@@ -780,6 +817,8 @@ def run_bundled_edl(args) -> int:
     """`bookedos.py --edl ...`: the bundled EDL tool, with this folder's USB library."""
     sys.path.insert(0, str(SITE))
     _bundled_usb_backend()
+    from session import usb_guards
+    usb_guards()
     expect = next((a[len(EXPECT_OPT):] for a in args if a.startswith(EXPECT_OPT)), "")
     model = next((a[len(MODEL_OPT):] for a in args if a.startswith(MODEL_OPT)), "")
     args = [a for a in args if not a.startswith("--bookedos-")]
@@ -816,7 +855,7 @@ def run_usb_tool(args) -> int:
         import usb.backend.libusb1 as l1
         backend = l1.get_backend()
         if backend is None:
-            print(json.dumps({"error": "nolibusb"}))
+            print(json.dumps({"error": "nolibusb", **usb_library_detail()}))
             return 0
         if args[:1] == ["reset"]:
             # a USB-level reset of the one flashing-mode device; with two on the bus it could reach the other one
@@ -976,7 +1015,10 @@ class Env:
         return True
 
     def usb_probe(self) -> dict:
-        r = subprocess.run(self.tool("--usb", "probe"), capture_output=True, text=True, timeout=60, cwd=str(HERE))
+        try:
+            r = subprocess.run(self.tool("--usb", "probe"), capture_output=True, text=True, timeout=60, cwd=str(HERE))
+        except subprocess.TimeoutExpired:   # a USB device that does not answer stalls the list (USB review 2026-12-03, item 7)
+            return {"error": "timeout"}
         try:
             return json.loads(r.stdout.strip().splitlines()[-1])
         except (ValueError, IndexError):
@@ -985,52 +1027,76 @@ class Env:
     def usb_ready(self) -> bool:
         ui = self.ui
         r = self.usb_probe()
-        if "error" not in r:
-            if self.os == "linux" and not self.linux_rule_ok():
-                return False
+        if r.get("error") == "timeout":
+            ui.bad("the USB check got no answer within a minute")
+            ui.info("unplug USB devices you do not need (hubs, phones, drives), then start the installer again")
+            return False
+        if "error" not in r and not USB_SETUP_ERROR:
+            if self.os == "linux" and not (r.get("edl") and r.get("edl_access")):
+                self.linux_rule_ok()   # offered when missing; the device steps say what to do if access fails
             ui.ok("USB ready")
             return True
         ui.bad("this computer's USB library could not be loaded by the installer")
+        detail = USB_SETUP_ERROR or r
+        ui.info(f"details: {detail.get('detail') or detail.get('error')}")
+        ui.log(f"[installer] usb probe: {json.dumps(r)}; in this process: {json.dumps(USB_SETUP_ERROR or 'ok')}")
         if self.os == "linux":
             ui.info("install libusb with your package manager, for example:")
             ui.info("  sudo apt install libusb-1.0-0     (Debian, Ubuntu, Mint)")
             ui.info("  sudo dnf install libusbx          (Fedora)")
             ui.info("  sudo pacman -S libusb             (Arch)")
             ui.info("then start the installer again")
+        elif detail.get("missing"):
+            ui.info("this installer folder is incomplete; download it again")
         else:
-            ui.info(f"details: {r['error']}")
-            ui.info("this installer folder may be incomplete; download it again")
+            if self.os == "win32":
+                ui.info("start it with Start on Windows.bat in this folder (it brings the Python this library needs)")
+            else:
+                ui.info("start it with Start on Mac.command in this folder (it brings the Python this library needs)")
+            ui.info("if it says this again, send the newest file in this folder's logs folder")
         return False
 
-    def linux_rule_ok(self) -> bool:
-        """On Linux a user reaches a USB device only with a udev rule (or as root). Offer to add it once."""
-        ui = self.ui
-        if os.geteuid() == 0:
-            return True
-        rules = Path("/etc/udev/rules.d")
+    @staticmethod
+    def linux_rule_present(rules=Path("/etc/udev/rules.d")) -> bool:
+        """A rule that is not commented out names the flashing-mode device."""
         try:
             for f in rules.glob("*.rules"):
                 try:
                     t = f.read_text(errors="replace")
                 except OSError:
                     continue
-                if re.search(r'idVendor\}?=="05c6".*idProduct\}?=="9008"', t):
-                    return True
+                for line in t.splitlines():
+                    line = line.strip()
+                    if line and not line.startswith("#") and '"05c6"' in line.lower() and '"9008"' in line:
+                        return True
         except OSError:
             pass
+        return False
+
+    LINUX_RULE_STEPS = (["install", "-m", "644", "{rule}", "/etc/udev/rules.d/51-edl.rules"],
+                        ["udevadm", "control", "--reload-rules"], ["udevadm", "trigger"])
+
+    def linux_rule_ok(self, denied=False) -> bool:
+        """On Linux a user reaches a USB device only with a udev rule, a distribution's own access rule, or as root.
+        Offered when no rule names the device, and again when the device was seen and refused (an ineffective rule).
+        Declining no longer stops the installer: a computer that already gives access works without it (USB review
+        2026-12-03, item 3). The rule's path is passed as an argument, never through a shell (USB review item 9)."""
+        ui = self.ui
+        if os.geteuid() == 0 or (not denied and self.linux_rule_present()):
+            return True
+        steps = [[a.replace("{rule}", str(UDEV_RULE)) for a in step] for step in self.LINUX_RULE_STEPS]
         ui.head("One-time setup for Linux")
         ui.say("  Linux lets a user reach the device over USB only with a small rule file.")
         ui.say("  The installer adds it now to /etc/udev/rules.d (your password is asked by sudo).")
         if not ui.yes("Add it now?"):
-            ui.info("not added; run this later yourself:")
-            ui.info(f"  sudo cp '{UDEV_RULE}' /etc/udev/rules.d/51-edl.rules && sudo udevadm control --reload-rules && sudo udevadm trigger")
+            import shlex
+            ui.info("not added; if the device cannot be reached, run this yourself:")
+            ui.info("  " + " && ".join("sudo " + shlex.join(step) for step in steps))
             return False
-        cmd = (f"cp '{UDEV_RULE}' /etc/udev/rules.d/51-edl.rules && chmod 644 /etc/udev/rules.d/51-edl.rules"
-               " && udevadm control --reload-rules && udevadm trigger")
-        r = subprocess.run(["sudo", "sh", "-c", cmd])
-        if r.returncode != 0:
-            ui.bad("the rule could not be added (sudo said no)")
-            return False
+        for step in steps:
+            if subprocess.run(["sudo"] + step).returncode != 0:
+                ui.bad("the rule could not be added (sudo said no)")
+                return False
         ui.ok("USB rule added")
         return True
 
@@ -1266,6 +1332,7 @@ class Edl:
         ui.say(ADB_STEPS)
         t0, last = time.time(), None
         adb_state, cable_shown, sent_at = None, False, None
+        pnp_at, pnp_told = t0, False
         while time.time() - t0 < timeout:
             seen = self.present()
             if not seen.get("edl") and not seen.get("dump") and seen.get("adb") and adb_state != "sent":
@@ -1285,9 +1352,21 @@ class Edl:
             if not cable_shown and not seen.get("edl") and time.time() - quiet_since > cable_after:
                 ui.say(CABLE_STEPS)
                 cable_shown = True
+            if seen.get("error") == "timeout":    # one slow answer from the bus: ask again
+                ui.log("[installer] the USB check got no answer within a minute; asking again")
+                continue
             if seen.get("error"):
-                ui.bad("the USB library stopped working: " + str(seen["error"]))
+                ui.bad("the USB library stopped working: " + str(seen.get("detail") or seen["error"]))
                 return False
+            # Windows can list the device in Device Manager while the USB library does not see it yet (no driver):
+            # then the driver steps are what is needed, not the cable steps (USB review 2026-12-03, item 4)
+            if (self.env.os == "win32" and not pnp_told and not seen.get("edl") and not seen.get("dump")
+                    and time.time() - pnp_at > 15):
+                pnp_at = time.time()
+                driver = self.windows_edl_driver()
+                if driver not in (None, "absent", "winusb"):
+                    self.access_help(f"Windows lists the device (driver: {driver}) but the USB library does not")
+                    pnp_told, last = True, "access"
             if seen.get("edl_count", 1) > 1:
                 if last != "many":
                     ui.bad("more than one device is in EDL mode on this computer: unplug all but the one to work on")
@@ -1324,16 +1403,18 @@ class Edl:
         try:
             r = subprocess.run(["powershell", "-NoProfile", "-Command",
                                 "Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -like 'USB\\VID_05C6&PID_9008*' } | "
-                                "ForEach-Object { (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_Service).Data }"],
+                                "ForEach-Object { 'present:' + (Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_Service).Data }"],
                                capture_output=True, text=True, timeout=30)
         except (OSError, subprocess.TimeoutExpired):
             return None
         if r.returncode != 0:
             return None
-        lines = [l.strip() for l in r.stdout.splitlines() if l.strip()]
+        lines = [l.strip() for l in r.stdout.splitlines() if l.strip().startswith("present:")]
         if len(lines) > 1:
             return None
-        return lines[0].lower() if lines else "none"
+        if not lines:
+            return "absent"
+        return lines[0][len("present:"):].strip().lower() or "none"
 
     def access_help(self, error: str, edl_count: int = 1):
         """The device is in EDL mode but this computer may not talk to it yet: what to do, once."""
@@ -1349,7 +1430,8 @@ class Edl:
             ui.info("  then unplug the device and do the EDL cable steps again.")
             if advice == "ask":
                 ui.info("  If it still cannot be opened: Device Manager shows it as QHSUSB_BULK or Qualcomm HS-USB")
-                ui.info("  QDLoader 9008. If that entry has no driver or not WinUSB, get Zadig from zadig.akeo.ie,")
+                ui.info("  QDLoader 9008. If that entry has no driver or not WinUSB, open Zadig "
+                        + (f"(in this folder: {zadig})," if zadig.exists() else "(from zadig.akeo.ie),"))
                 ui.info("  Options > List All Devices, pick that entry (USB ID 05C6 9008), choose WinUSB, Install Driver.")
         elif sys.platform == "win32" and zadig.exists():
             ui.warn("the device is in EDL mode; Windows needs the WinUSB driver for it, once. Zadig opens now:")
@@ -1373,7 +1455,11 @@ class Edl:
             ui.info("  Leave the device connected: this screen carries on by itself once the driver is in.")
         elif sys.platform.startswith("linux"):
             ui.warn("the device is in EDL mode but this user may not reach it over USB.")
-            ui.info("  Quit (Ctrl+C), start the installer again and let it add the USB rule, then redo the cable steps.")
+            if self.env.linux_rule_ok(denied=True):
+                ui.info("  This screen carries on by itself once the device can be reached; if it does not, unplug")
+                ui.info("  the device and do the EDL cable steps again.")
+            else:
+                ui.info("  Quit (Ctrl+C), start the installer again and let it add the USB rule, then redo the cable steps.")
         else:
             ui.warn("the device is in EDL mode but cannot be opened: close any other program that uses it.")
         ui.log(f"[installer] cannot open the device: {error}")
@@ -1494,7 +1580,7 @@ class Edl:
     def matches(self, name: str, shas: list, length: int = None):
         """True when the device holds exactly these chunk hashes in the partition (its first `length` bytes), False
         when it differs, None when it could not be read. An unreadable comparison is never "different" (round 1
-        finding 7): the callers that write on a difference stop on None."""
+        item 7): the callers that write on a difference stop on None."""
         e = self.table.get(name)
         if not e:
             return None
@@ -1775,7 +1861,7 @@ def verify_backup(folder: Path, ui: Ui) -> dict | None:
 
 
 def coverage_gap(m: dict):
-    """What is wrong with a format-3 manifest's coverage, or None (round 1 finding 5): every partition with a size and
+    """What is wrong with a format-3 manifest's coverage, or None (round 1 item 5): every partition with a size and
     its hash (Restore then requires each size to equal the live partition's), the personal data's parts numbered from 0, in order, end to end, covering exactly its size, and
     every archive a plain file name of this folder, named once."""
     try:
@@ -1950,7 +2036,7 @@ class Backup:
         flags = vbmeta_flags(vb) if vb else None
         build = stock_build({n: manifest["partitions"][n]["sha256"] for n in BOOT_CHAIN})
         # stock: verified boot on AND the boot chain of a known stock build; verified boot on over an unknown chain is
-        # "unknown", never stock (round 1 finding 4)
+        # "unknown", never stock (round 1 item 4)
         manifest["system"] = ("stock" if flags == 0 and build else "modified" if flags not in (0, None) else "unknown")
         manifest["stock_build"] = build
         manifest["firmware"] = {n: manifest["partitions"][n]["sha256"] for n in ("boot_a", "dtbo_a")}
@@ -2243,7 +2329,7 @@ class Restore:
 
     def plan(self, m: dict, with_ud: bool):
         """What differs from the backup: only those parts are written. A part that cannot be read to compare stops the
-        Restore before anything is written (round 1 finding 7): unreadable is never "different"."""
+        Restore before anything is written (round 1 item 7): unreadable is never "different"."""
         ui = self.ui
         ui.info("comparing the device with the backup")
         todo = []
@@ -3146,10 +3232,13 @@ def main(argv=None) -> int:
     banner(ui)
     ui.log(f"BookedOS installer {VERSION}, Python {platform.python_version()} on {platform.platform()}, folder {ROOT}")
     lock = SingleInstance()
+    global USB_SETUP_ERROR
     try:
         prepare_usb()
-    except Exception as e:   # the USB check below says what is wrong in plain words
-        ui.log(f"the bundled USB library could not be set up: {type(e).__name__}: {e}")
+    except Exception as e:   # the USB check below shows it and stops: a job would only fail later (USB review item 6)
+        USB_SETUP_ERROR = {"missing": False, "detail": f"the USB library could not be set up: {type(e).__name__}: {e}"[:400]}
+    if USB_SETUP_ERROR:
+        ui.log(f"[installer] USB in this process: {USB_SETUP_ERROR['detail']}")
     env = Env(ui, dry_run=args.dry_run)
     if not env.check():
         return 1

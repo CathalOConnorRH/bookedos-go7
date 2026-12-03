@@ -15,6 +15,47 @@ SECTOR = 512
 MAX_CHUNK = 16 << 20       # bytes per firehose read or program call
 
 
+# Interface claims the USB stack refused in this process (newest last). The EDL tool swallows a refused claim and
+# reports the device connected, so the failure that follows reads as a vague one; this says why (USB review
+# 2026-12-03, item 2).
+CLAIM_ERRORS: list = []
+
+
+def usb_guards() -> None:
+    """Two wrappers around the unmodified EDL tool's USB use, installed once per process (it does not change the tool):
+    a refused interface claim is remembered so a later failure can name it, and a device that refuses its serial-number
+    string no longer aborts the connection when no serial was asked for (a requested serial still has to match, as
+    None never does)."""
+    import usb.core
+    import usb.util
+    if getattr(usb.util.claim_interface, "_bookedos", False):
+        return
+    real_claim = usb.util.claim_interface
+
+    def claim_interface(device, interface):
+        try:
+            return real_claim(device, interface)
+        except Exception as e:  # noqa: BLE001 remembered, then raised as before
+            CLAIM_ERRORS.append(f"{type(e).__name__}: {e}"[:200])
+            raise
+
+    claim_interface._bookedos = True
+    usb.util.claim_interface = claim_interface
+    serial = usb.core.Device.serial_number
+
+    def serial_number(self):
+        try:
+            return serial.fget(self)
+        except (usb.core.USBError, ValueError, NotImplementedError):
+            return None
+
+    usb.core.Device.serial_number = property(serial_number)
+
+
+def claim_note() -> str:
+    return f"; the device's flashing interface was refused ({CLAIM_ERRORS[-1]}): close other USB tools" if CLAIM_ERRORS else ""
+
+
 class SessionError(Exception):
     """The session could not be opened as required (nothing was sent to a loader of unknown origin)."""
 
@@ -80,6 +121,8 @@ class Session:
             raise SessionError(f"{n} devices in flashing mode; exactly one is required")
         if str(self.site) not in sys.path:
             sys.path.insert(0, str(self.site))
+        usb_guards()
+        CLAIM_ERRORS.clear()
         # edl.py parses sys.argv when first imported (module-level docopt); give it a command line it accepts
         saved = sys.argv
         sys.argv = [saved[0] if saved else "edl.py", "nop"]
@@ -131,13 +174,13 @@ class Session:
             raise
         except Exception as e:  # noqa: BLE001 the tool raises many kinds
             self._release()
-            raise SessionError(f"the flashing connection could not be opened ({type(e).__name__}: {e})")
+            raise SessionError(f"the flashing connection could not be opened ({type(e).__name__}: {e}){claim_note()}")
         finally:
             edlmod.main.doconnect = real_doconnect
             sh.sahara.upload_loader = real_upload
         if status not in (0, None) or getattr(self.api, "fh", None) is None:
             self._drop()
-            raise SessionError("the flashing loader did not start")
+            raise SessionError("the flashing loader did not start" + claim_note())
         self.fh = self.api.fh.firehose
         self.unit = self._storage_unit()
         if self.unit_expected and self.unit != self.unit_expected:
