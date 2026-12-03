@@ -56,8 +56,15 @@ needs no unlock wipe"); it is now confirmed live.
 * **Root tooling is the ordinary kind, not the Pixel-10 kind.** `stock/boot.img` is
   `header_version 2`, `kernel_size 36779735`, **CPIO ramdisk present** (`ramdisk_size 1149707`),
   `page_size 4096`, os_version 11.9, cmdline starts `115200n8 earlycon=msm_geni_serial,0x4a90000
-  androidboot.hardware=qcom …`. Kernel 4.19 **non-GKI** → MagBoot "Boot Image Patch", *not* the
-  PixelFlasher/AVBClient test-signing flow of `docs/boot-patching.md`.
+  androidboot.hardware=qcom …`. Kernel 4.19 **non-GKI, boot image carries its own ramdisk**, which is
+  the shape a conventional boot-image patcher handles (a Magisk-style "patch this boot.img", or
+  `magiskboot` directly).
+* **Open, and deliberately not settled here: there is no boot-patching recipe in this repo.** No such
+  doc exists, and nothing under `scripts/` or `tools/` flashes or patches a boot image — the gsi
+  scripts stop at `enable-root.sh`, which does not apply to this build. So *which* tool to use on step
+  1 is **unverified**, and any recollection of an AVB test-signing procedure is not documented here;
+  it may belong to another project. Whoever attempts step 1 should write the procedure down as part
+  of attempting it, before recommending it to anyone.
 * `boot_a`/`boot_b` are `brw------- root root`, so a true pre-change block dump is impossible
   unprivileged — chicken-and-egg: the first root session is what makes it possible. Until then the
   restore asset is `stock/boot.img`, SHA-256 `8eabd804e9a893bdecb9617c79ac181827b6c5818756d6ef3f070b3c50cbc8e8`

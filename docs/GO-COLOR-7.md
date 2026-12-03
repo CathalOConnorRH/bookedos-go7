@@ -940,12 +940,18 @@ and the honest version is that the offline route is open:
   simply never dumped — `stock/` holds `boot, dtbo, recovery, vbmeta, vbmeta_system` only. So reading the
   waveforms offline is not speculative, it is one command plus a filesystem reader.
 
-Also worth pinning down for the boot-patching step, from `stock/boot.img` directly: `header_version` **2**,
+Also worth pinning down before any boot-image work, from `stock/boot.img` directly: `header_version` **2**,
 `kernel_size` 36 779 735 (`0x23136d7`), `ramdisk_size` 1 149 707 (**CPIO ramdisk present**), `second_size` 0,
 `page_size` 4096, os_version 11.9, cmdline beginning `115200n8 earlycon=msm_geni_serial,0x4a90000
-androidboot.hardware=qcom androidboot.console=ttyMSM0 …`. Kernel 4.19 **non-GKI with a ramdisk** means
-MagBoot's *Boot Image Patch*, **not** the Pixel-10-era PixelFlasher/AVBClient test-signing flow that
-`docs/boot-patching.md` describes; none of `magboot`, `avbtool`, `simg2img`, `erofs-utils` are installed yet.
+androidboot.hardware=qcom androidboot.console=ttyMSM0 …`. Kernel 4.19 **non-GKI with its own ramdisk** is
+the shape a conventional boot-image patcher handles (Magisk's own patcher, or `magiskboot` directly);
+none of `magboot`, `avbtool`, `simg2img`, `erofs-utils` are installed on this host.
+
+**No boot-patching recipe exists in this repo** — there is no such document and no script that patches
+or flashes a boot image (`scripts/gsi/enable-root.sh` is the nearest thing and does not apply to this
+build). So the tool choice above is a *hypothesis to verify*, not a procedure anyone here has run; if
+step 1 of the root ladder is ever attempted, the working recipe should be written into these docs as
+part of attempting it.
 
 One more constraint to keep in view when the GSI step eventually comes (§4): **`super` here is 4 GiB**
 (`mmcblk0p13`, 4 294 967 296 B) against the Go 7's 6 GiB, so the BookedOS image set has ~2 GiB less headroom
