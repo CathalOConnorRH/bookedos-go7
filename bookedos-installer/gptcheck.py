@@ -113,12 +113,24 @@ def _sane(entries: list, h: dict):
             raise GptError(f"partitions {an} and {bn} overlap")
 
 
+DISK_SLACK = 1 << 30      # how far a unit's storage may differ from the profile's in size
+
+
 def check_layout(gpt: dict, layout: dict):
     """The exact physical layout from the profile: {name: [offset, size]} plus disk_bytes and the sector size.
-    Any entry added, missing, moved or resized refuses."""
-    if gpt["disk_bytes"] != layout["disk_bytes"]:
-        raise GptError(f"disk is {gpt['disk_bytes']} bytes; the profile expects {layout['disk_bytes']}")
+    Any entry added, missing, moved or resized refuses, with one allowance: 64 GB eMMC parts differ in exact size
+    between suppliers (2026-12-03, a user's SCA64G is 8 MiB smaller than the unit the profile was made on; all 80
+    partitions matched except userdata). The last partition (userdata) may then differ in size only, keeping its
+    offset and the same distance to the end of the disk (the backup GPT); every other partition stays exact."""
     want, have = layout["partitions"], gpt["by_name"]
+    last = max(want, key=lambda n: want[n][0])
+    if gpt["disk_bytes"] != layout["disk_bytes"]:
+        gap = layout["disk_bytes"] - sum(want[last])
+        e = have.get(last)
+        if (abs(gpt["disk_bytes"] - layout["disk_bytes"]) > DISK_SLACK or e is None or e["offset"] != want[last][0]
+                or gpt["disk_bytes"] - (e["offset"] + e["size"]) != gap):
+            raise GptError(f"disk is {gpt['disk_bytes']} bytes; the profile expects {layout['disk_bytes']}")
+        want = dict(want, **{last: [e["offset"], e["size"]]})
     extra = sorted(set(have) - set(want))
     missing = sorted(set(want) - set(have))
     if extra or missing:

@@ -1,9 +1,9 @@
 # BookedOS 1.1.5 for the Boox Go 7
 
-Build 2026120302, LineageOS 24 base (Android 17), no Google. Installer 3.6. Released 2026-12-03.
+Build 2026120302, LineageOS 24 base (Android 17), no Google. Installer 3.7. Released 2026-12-03 (the first 1.1.5 kit the same day had installer 3.6).
 
-Kit: `go7-bookedos-1.1.5-installer.zip`, 1,188,688,461 bytes,
-sha256 `a7c45e41f1f145583a4b4e1ff9867aa12e5e13b8509d2e0c2519dfe22a068ff5` (ota.bookedos.dev/installer/go7/1.1.5/3.6/).
+Kit: `go7-bookedos-1.1.5-installer.zip`, 1,188,691,370 bytes,
+sha256 `5bfb78c38ffe4407949b8912d4d98b8fef8980b77f914b34cf579c682b7211fa` (ota.bookedos.dev/installer/go7/1.1.5/3.7/).
 
 ## Which devices
 
@@ -19,6 +19,13 @@ kit (installer 3.3).
   home) gets one full refresh instead of a deep clean followed by a second one. On a test device, six switches went
   from 13 flashes to 9. The two passes stay for changes of about half the screen or more, and right after waking while
   the robot turns. Reader and Notes keep their cleans as they were.
+- Installer 3.7:
+  - Installs on a Go 7 whose storage chip is a little smaller or larger than the one the firmware profile was made on
+    (64 GB chips differ by a few MB between suppliers). Before, the install stopped right after connecting with "primary
+    GPT header does not point at itself and the last sector". Only the size of the personal data partition may differ;
+    everything else is still checked exactly.
+  - Backups go to btrfs and XFS drives on Linux too.
+  - The backup drive's file system and free space are checked before the device is asked for, not after it connects.
 - Installer 3.6:
   - The install no longer stops at "the flashing connection could not be opened (NoBackendError: No backend available)"
     on a computer with no USB library of its own: it uses the one in its own folder.

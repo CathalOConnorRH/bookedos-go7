@@ -14,7 +14,7 @@ import stat
 import sys
 from pathlib import Path
 
-QUALIFIED = {"apfs", "ext4", "ntfs"}
+QUALIFIED = {"apfs", "ext4", "btrfs", "xfs", "ntfs"}   # btrfs and XFS: Linux defaults (CachyOS, Fedora, openSUSE), 2026-12-03
 
 
 class DurabilityError(Exception):
@@ -148,7 +148,7 @@ def require_qualified(path, what):
     kind = volume_kind(path)
     if kind not in QUALIFIED:
         raise DurabilityError(f"{what} is on a {kind} drive; installing or restoring needs the computer's own drive "
-                              "(APFS on a Mac, ext4 on Linux, NTFS on Windows). Copy the backup there first")
+                              "(APFS on a Mac, ext4, btrfs or XFS on Linux, NTFS on Windows). Copy the backup there first")
     return kind
 
 

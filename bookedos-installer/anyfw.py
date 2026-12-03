@@ -169,7 +169,7 @@ class Install:
         try:
             return self._run()
         except (Stop, sessmod.SessionLost, sessmod.SessionError, txlog.DurabilityError, takecapture.CaptureError,
-                assemble.AssembleError, install.InstallError) as e:
+                assemble.AssembleError, install.InstallError, gptcheck.GptError) as e:
             ui.bad(str(e))
             if self.wrote:
                 ui.bad("The tablet was NOT restarted. Leave it connected as it is: Restore the backup this installer made "
@@ -194,6 +194,7 @@ class Install:
         ui = self.ui
         man = payload(self.image_dir)
         ui.head(f"Install {man.get('display', 'BookedOS')}")
+        storage_ready(self.backups_root)   # before the tablet is asked for, not an hour into it
         ui.say("  1. The tablet is checked: only firmware this installer knows is changed.")
         ui.say("  2. The whole tablet is copied to this computer, read twice (about 60 GB, an hour or more).")
         ui.say("  3. BookedOS is written, every write read back, and checked once more before the restart.")
@@ -205,7 +206,9 @@ class Install:
         prof = _profile(self.image_dir, self.keys, self.maintainer_keys, self.s.unit)
         if prof.get("_maintainer"):
             ui.warn("using a maintainer profile bound to this tablet (qualification run)")
-        disk = prof["layout"]["disk_bytes"]
+        disk = self.s.disk   # the size this tablet reports: chips differ (2026-12-03, a user's SCA64G is 8 MiB smaller)
+        if not disk:
+            raise Stop("the tablet did not report its storage size")
         gpt = gptcheck.read_gpt(self.s.read, disk)
         dv = gpt["by_name"].get("devinfo")
         if dv is None or devinfo_unlocked(self.s.read(dv["offset"], 4096)) is not True:
@@ -312,6 +315,11 @@ class BackupJob:
         ui, inst = self.ui, self.inst
         ui.head("Back up the tablet")
         ui.say("  Every byte of the tablet is copied to this computer and read twice (about 60 GB, an hour or more).")
+        try:
+            storage_ready(self.backups_root)
+        except (Stop, txlog.DurabilityError) as e:
+            ui.bad(str(e))
+            return None
         if not self.edl.wait():
             return None
         try:
@@ -331,7 +339,8 @@ class BackupJob:
             ui.ok(f"backup complete and checked: {dest} ({int((time.time() - t0) / 60)} min)")
             inst._end(restart=True)
             return dest
-        except (Stop, sessmod.SessionLost, sessmod.SessionError, txlog.DurabilityError, takecapture.CaptureError) as e:
+        except (Stop, sessmod.SessionLost, sessmod.SessionError, txlog.DurabilityError, takecapture.CaptureError,
+                gptcheck.GptError) as e:
             ui.bad(str(e))
             ui.info("nothing was written to the tablet")
             inst._end(restart=True)
@@ -430,6 +439,25 @@ class Recover:
 def devinfo_unlocked(blob: bytes):
     import bookedos
     return bookedos.devinfo_unlocked(blob)
+
+
+GO7_DISK = 62_537_072_640    # the largest Go 7 storage seen; the backup needs about this much
+
+
+def storage_ready(backups_root: Path):
+    """The backup folder's drive, checked before the tablet is asked for (2026-12-03, a Linux user: the file system and
+    the free space were only refused after connecting, "jebaited a handful of times"): a file system the backup can
+    rely on, and room for the whole tablet. The exact size is checked again once the tablet reports it."""
+    root = Path(backups_root)
+    probe = root
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    txlog.require_qualified(probe, "the backup folder")
+    free = free_space(root)
+    need = GO7_DISK + (1 << 30)
+    if free is not None and free < need:
+        raise Stop(f"the backup needs about {need >> 30} GB free on the drive of {root} (it has {free >> 30} GB). "
+                   "Free some space or move this folder to a bigger drive, then start again")
 
 
 def free_space(path: Path):
