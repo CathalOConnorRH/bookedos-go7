@@ -30,10 +30,10 @@ except Exception as e:
 
 
 class BundledUsb(unittest.TestCase):
-    def test_main_prepares_usb_before_any_job(self):
-        src = inspect.getsource(bookedos.main)
-        self.assertIn("prepare_usb()", src)
-        self.assertLess(src.index("prepare_usb()"), src.index("Env(ui"))
+    def test_usb_is_prepared_after_the_files_check_and_before_any_job(self):
+        src = inspect.getsource(bookedos.Env.check)
+        self.assertLess(src.index("self.payload_intact()"), src.index("self.prepare_usb()"))
+        self.assertLess(src.index("self.prepare_usb()"), src.index("self.usb_ready()"))
 
     @unittest.skipUnless(sys.platform == "darwin" and bookedos.LIBUSB_MACOS.exists() and (bookedos.SITE / "usb").is_dir(),
                          "macOS with the bundled runtime staged")

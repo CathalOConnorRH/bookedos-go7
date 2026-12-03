@@ -41,8 +41,36 @@ class BooxWallpaper : WallpaperService() {
         fun reload() { live?.reload() }
         /** The robot's turn on the home screen (2026-12-02, the owner: "make this wallpaper animated ... rotate horizontally"),
          *  after a wake or a boot only: on unless switched off in E-Ink Settings > Wallpaper. Kept in the app's own preferences. */
-        fun turns(c: android.content.Context) = c.getSharedPreferences("wallpaper", 0).getBoolean("turn", true)
-        fun setTurns(c: android.content.Context, on: Boolean) { c.getSharedPreferences("wallpaper", 0).edit().putBoolean("turn", on).apply() }
+        fun turns(c: android.content.Context) = prefs(c).getBoolean("turn", true)
+        fun setTurns(c: android.content.Context, on: Boolean) { prefs(c).edit().putBoolean("turn", on).apply() }
+
+        /** The wallpaper's preferences, in the storage Android opens before the user is unlocked: the engine starts at boot
+         *  ahead of the unlock, and the app's usual storage throws there. 0.1.12 read it in onCreate and crashed the whole
+         *  E-Ink Settings process at every start, the side pull-downs and the display rules with it (2026-12-03, a user on
+         *  1.1.4: "E-ink Settings keeps stopping"). After the unlock, a value kept only in the old place is copied over, key
+         *  by key: a boot before the unlock may already have written turned_boot here, and the user's "off" for the turn
+         *  must still come across (review 2026-12-03, item 2). Marked done only when the copy was written. */
+        @Volatile private var merged = false
+        fun prefs(c: android.content.Context): android.content.SharedPreferences {
+            val p = c.createDeviceProtectedStorageContext().getSharedPreferences("wallpaper", 0)
+            if (!merged && c.getSystemService(android.os.UserManager::class.java)?.isUserUnlocked == true) {
+                try {
+                    val e = p.edit()
+                    for ((k, v) in c.getSharedPreferences("wallpaper", 0).all) {
+                        if (p.contains(k)) continue
+                        when (v) {
+                            is Boolean -> e.putBoolean(k, v)
+                            is Int -> e.putInt(k, v)
+                            is Long -> e.putLong(k, v)
+                            is Float -> e.putFloat(k, v)
+                            is String -> e.putString(k, v)
+                        }
+                    }
+                    if (e.commit()) merged = true
+                } catch (_: Exception) {}
+            }
+            return p
+        }
     }
 
     inner class Art : Engine() {
@@ -84,7 +112,7 @@ class BooxWallpaper : WallpaperService() {
             if (!isVisible || custom || wire == null || !turns(this@BooxWallpaper)) return@Runnable
             if (dueUntil == 0L || SystemClock.elapsedRealtime() > dueUntil) return@Runnable
             dueUntil = 0L
-            getSharedPreferences("wallpaper", 0).edit().putInt("turned_boot", bootCount()).apply()
+            prefs(this@BooxWallpaper).edit().putInt("turned_boot", bootCount()).apply()
             turnStart = SystemClock.uptimeMillis(); box(true); tick.run()
         }
         /* The daemon sends the frames inside this box as fast black-and-white updates, nothing else of the screen, while the
@@ -113,7 +141,7 @@ class BooxWallpaper : WallpaperService() {
                 addAction(android.content.Intent.ACTION_SCREEN_ON); addAction(android.content.Intent.ACTION_SCREEN_OFF)
             }, android.content.Context.RECEIVER_NOT_EXPORTED)
             /* a new boot: due once, kept by boot count so an engine made again later in the same boot does not turn */
-            if (getSharedPreferences("wallpaper", 0).getInt("turned_boot", -1) != bootCount()) dueUntil = SystemClock.elapsedRealtime() + BOOT_WINDOW_MS
+            if (prefs(this@BooxWallpaper).getInt("turned_boot", -1) != bootCount()) dueUntil = SystemClock.elapsedRealtime() + BOOT_WINDOW_MS
         }
 
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) { draw(holder) }

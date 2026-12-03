@@ -91,10 +91,13 @@ class Library(unittest.TestCase):
 
 
 class Readiness(unittest.TestCase):
-    def ready(self, probe, setup=""):
+    def ready(self, probe, setup="", os_name="darwin"):
         ui = Quiet()
         env = B.Env(ui)
-        env.usb_probe = lambda: probe
+        env.os = os_name   # the advice differs per system; each case says which (review item 7)
+        probed = []
+        env.usb_probe = lambda: probed.append(1) or probe
+        self.probed = probed
         with Swap((B, "USB_SETUP_ERROR", setup)):
             ok = env.usb_ready()
         return ok, ui.text
@@ -115,6 +118,29 @@ class Readiness(unittest.TestCase):
         ok, t = self.ready({"edl": False, "dump": False, "adb": []}, {"missing": False, "detail": "set up failed: boom"})
         self.assertFalse(ok)
         self.assertIn("boom", t)
+
+    def test_a_known_setup_failure_is_shown_without_waiting_on_the_probe(self):
+        ok, t = self.ready({"error": "timeout"}, {"missing": False, "detail": "libusb did not load: why"})
+        self.assertFalse(ok)
+        self.assertIn("did not load: why", t)
+        self.assertNotIn("within a minute", t)
+        self.assertEqual(self.probed, [])
+
+    def test_linux_gets_the_package_manager_advice(self):
+        ok, t = self.ready({"error": "nolibusb", "missing": False, "detail": "no libusb-1.0 is installed"}, os_name="linux")
+        self.assertFalse(ok)
+        self.assertIn("sudo apt install libusb-1.0-0", t)
+
+    def test_a_damaged_folder_never_loads_its_usb_library(self):
+        ui = Quiet()
+        env = B.Env(ui)
+        called = []
+        env.folder_writable = lambda: True
+        env.payload_intact = lambda: False
+        env.prepare_usb = lambda: called.append("prepare")
+        env.usb_probe = lambda: called.append("probe") or {}
+        self.assertFalse(env.check())
+        self.assertEqual(called, [])
 
     def test_a_stalled_usb_check_is_a_message_not_a_crash(self):
         def stall(*a, **kw):
@@ -170,11 +196,44 @@ class Windows(unittest.TestCase):
 
     def test_device_manager_answers_are_told_apart(self):
         for out, want in (("", "absent"), ("present:\n", "none"), ("present:WinUSB\n", "winusb"),
-                          ("present:a\npresent:b\n", None)):
+                          ("present:a\npresent:b\n", "many")):
             done = types.SimpleNamespace(returncode=0, stdout=out)
             with Swap((B.subprocess, "run", lambda *a, **kw: done)):
                 self.assertEqual(B.Edl.windows_edl_driver(), want, out)
         self.assertEqual(B.windows_driver_advice(1, "absent"), "ask")
+        self.assertEqual(B.windows_driver_advice(1, "many"), "many")
+
+    def wait_with(self, probes, driver):
+        ui = Quiet()
+        env = B.Env(ui, dry_run=True)
+        env.os = "win32"
+        e = B.Edl(env, ui, runner=lambda *a: (0, ""))
+        seq = list(probes)
+        e.present = lambda: seq.pop(0) if len(seq) > 1 else seq[0]
+        e.windows_edl_driver = driver
+        helped = []
+        e.access_help = lambda error, edl_count=1, driver="ask": helped.append(error)
+        clock = types.SimpleNamespace(t=0.0)
+
+        def now():
+            clock.t += 5
+            return clock.t
+        with Swap((B, "time", types.SimpleNamespace(time=now, sleep=lambda s: None, strftime=B.time.strftime))):
+            ok = e.wait(timeout=120, cable_after=10_000)
+        return ok, helped, ui.text
+
+    def test_two_devices_where_the_usb_library_sees_one_are_not_accepted(self):
+        ok, helped, t = self.wait_with([{"edl": True, "edl_access": True, "edl_count": 1, "dump": False, "adb": []}],
+                                       lambda: "many")
+        self.assertFalse(ok)
+        self.assertIn("more than one device is in EDL mode", t)
+
+    def test_the_driver_steps_are_shown_once_per_wait(self):
+        hidden = {"edl": False, "dump": False, "adb": []}
+        denied = {"edl": True, "edl_access": False, "edl_count": 1, "dump": False, "adb": []}
+        ok, helped, t = self.wait_with([hidden, hidden, hidden, hidden, denied], lambda: "none")
+        self.assertFalse(ok)
+        self.assertEqual(len(helped), 1, helped)
 
     def test_a_device_windows_lists_without_a_driver_gets_the_driver_steps(self):
         ui = Quiet()
@@ -184,7 +243,7 @@ class Windows(unittest.TestCase):
         e.present = lambda: {"edl": False, "dump": False, "adb": []}
         e.windows_edl_driver = lambda: "none"
         helped = []
-        e.access_help = lambda error, edl_count=1: helped.append(error)
+        e.access_help = lambda error, edl_count=1, driver="ask": helped.append(error)
         clock = types.SimpleNamespace(t=0.0)
 
         def now():
@@ -216,6 +275,21 @@ class Linux(unittest.TestCase):
         self.assertEqual(ran[0], ["sudo", "install", "-m", "644", str(odd), "/etc/udev/rules.d/51-edl.rules"])
         self.assertTrue(all("sh" not in a[1:2] for a in ran))
 
+    def test_a_rule_with_the_values_swapped_does_not_count(self):
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "50-x.rules").write_text('SUBSYSTEMS=="usb", ATTRS{idVendor}=="9008", ATTRS{idProduct}=="05c6", MODE="0666"\n')
+            self.assertFalse(B.Env.linux_rule_present(Path(td)))
+            (Path(td) / "50-x.rules").write_text('SUBSYSTEMS=="usb", ATTRS{idProduct}=="9008", ATTRS{idVendor}=="05c6", MODE="0666"\n')
+            self.assertTrue(B.Env.linux_rule_present(Path(td)))
+
+    def test_no_sudo_is_a_message_not_a_crash(self):
+        def missing(argv, **kw):
+            raise FileNotFoundError(2, "No such file or directory", "sudo")
+        ui = Quiet(answers=["y"])
+        with Swap((B.os, "geteuid", lambda: 1000), (B.subprocess, "run", missing)):
+            self.assertFalse(B.Env(ui).linux_rule_ok(denied=True))
+        self.assertIn("as root, run", ui.text)
+
     def test_declining_the_rule_does_not_stop_a_computer_that_already_has_access(self):
         ui = Quiet(answers=["n"])
         env = B.Env(ui)
@@ -225,6 +299,16 @@ class Linux(unittest.TestCase):
                   (B.Env, "linux_rule_present", staticmethod(lambda rules=None: False))):
             self.assertTrue(env.usb_ready())
         self.assertIn("USB ready", ui.text)
+
+
+class Reset(unittest.TestCase):
+    def test_a_stalled_reset_reads_as_a_failed_one(self):
+        def stall(*a, **kw):
+            raise subprocess.TimeoutExpired("reset", 60)
+        ui = Quiet()
+        e = B.Edl(B.Env(ui, dry_run=True), ui, runner=lambda *a: (0, ""))
+        with Swap((B.subprocess, "run", stall)):
+            self.assertFalse(e.usb_reset())
 
 
 if __name__ == "__main__":

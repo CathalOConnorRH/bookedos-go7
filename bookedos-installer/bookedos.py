@@ -529,7 +529,7 @@ def windows_driver_advice(edl_count: int, driver) -> str:
     'many' (more than one 05C6:9008 device), 'busy' (WinUSB is already bound: another program holds it), 'zadig'
     (no driver or another one on the exact 05C6:9008 entry), 'ask' (could not tell: rule out a busy device first,
     then the driver steps by hand). Zadig is opened only for 'zadig'."""
-    if edl_count and edl_count > 1:
+    if (edl_count and edl_count > 1) or driver == "many":
         return "many"
     if driver is None or driver == "absent":   # could not tell, or gone again since the USB library saw it
         return "ask"
@@ -927,9 +927,21 @@ class Env:
             return True
         if not self.payload_intact():
             return False
+        self.prepare_usb()   # only after the files are known to be ours: it loads their USB library (review item 1)
         if not self.ensure_loader():
             return False
         return self.usb_ready()
+
+    def prepare_usb(self):
+        """The USB library in this process, for the install, backup and restore jobs (see prepare_usb()). A failure is
+        kept in USB_SETUP_ERROR, which usb_ready() reports and stops on (a job would only fail later)."""
+        global USB_SETUP_ERROR
+        try:
+            prepare_usb()
+        except Exception as e:
+            USB_SETUP_ERROR = {"missing": False, "detail": f"the USB library could not be set up: {type(e).__name__}: {e}"[:400]}
+        if USB_SETUP_ERROR:
+            self.ui.log(f"[installer] USB in this process: {USB_SETUP_ERROR['detail']}")
 
     # -- the device loader: kept in .tools once it is here
     def loader_file(self) -> Path | None:
@@ -1026,7 +1038,7 @@ class Env:
 
     def usb_ready(self) -> bool:
         ui = self.ui
-        r = self.usb_probe()
+        r = {"error": "setup"} if USB_SETUP_ERROR else self.usb_probe()   # a known failure comes first (review item 10)
         if r.get("error") == "timeout":
             ui.bad("the USB check got no answer within a minute")
             ui.info("unplug USB devices you do not need (hubs, phones, drives), then start the installer again")
@@ -1067,7 +1079,9 @@ class Env:
                     continue
                 for line in t.splitlines():
                     line = line.strip()
-                    if line and not line.startswith("#") and '"05c6"' in line.lower() and '"9008"' in line:
+                    low = line.lower()
+                    if (line and not line.startswith("#") and re.search(r'idvendor\}?=="05c6"', low)
+                            and re.search(r'idproduct\}?=="9008"', low)):   # each value on its own attribute (review item 9)
                         return True
         except OSError:
             pass
@@ -1094,7 +1108,14 @@ class Env:
             ui.info("  " + " && ".join("sudo " + shlex.join(step) for step in steps))
             return False
         for step in steps:
-            if subprocess.run(["sudo"] + step).returncode != 0:
+            try:
+                done = subprocess.run(["sudo"] + step).returncode == 0
+            except OSError as e:   # no sudo on this computer (review item 6)
+                import shlex
+                ui.bad(f"the rule could not be added ({e.strerror or e}); as root, run:")
+                ui.info("  " + " && ".join(shlex.join(st) for st in steps))
+                return False
+            if not done:
                 ui.bad("the rule could not be added (sudo said no)")
                 return False
         ui.ok("USB rule added")
@@ -1288,7 +1309,11 @@ class Edl:
         return self.env.usb_probe()
 
     def usb_reset(self) -> bool:
-        r = subprocess.run(self.env.tool("--usb", "reset"), capture_output=True, text=True, timeout=60, cwd=str(HERE))
+        try:
+            r = subprocess.run(self.env.tool("--usb", "reset"), capture_output=True, text=True, timeout=60, cwd=str(HERE))
+        except subprocess.TimeoutExpired:   # the caller reports the lost connection (review item 5)
+            self.ui.log("[installer] the USB reset got no answer within a minute")
+            return False
         time.sleep(3)
         return '"reset": true' in r.stdout
 
@@ -1332,7 +1357,7 @@ class Edl:
         ui.say(ADB_STEPS)
         t0, last = time.time(), None
         adb_state, cable_shown, sent_at = None, False, None
-        pnp_at, pnp_told = t0, False
+        pnp_at, helped = t0, False   # helped: the driver steps were shown in this wait (once, review item 8)
         while time.time() - t0 < timeout:
             seen = self.present()
             if not seen.get("edl") and not seen.get("dump") and seen.get("adb") and adb_state != "sent":
@@ -1360,13 +1385,13 @@ class Edl:
                 return False
             # Windows can list the device in Device Manager while the USB library does not see it yet (no driver):
             # then the driver steps are what is needed, not the cable steps (USB review 2026-12-03, item 4)
-            if (self.env.os == "win32" and not pnp_told and not seen.get("edl") and not seen.get("dump")
+            if (self.env.os == "win32" and not helped and not seen.get("edl") and not seen.get("dump")
                     and time.time() - pnp_at > 15):
                 pnp_at = time.time()
                 driver = self.windows_edl_driver()
                 if driver not in (None, "absent", "winusb"):
-                    self.access_help(f"Windows lists the device (driver: {driver}) but the USB library does not")
-                    pnp_told, last = True, "access"
+                    self.access_help(f"Windows lists the device (driver: {driver}) but the USB library does not", driver=driver)
+                    helped = True
             if seen.get("edl_count", 1) > 1:
                 if last != "many":
                     ui.bad("more than one device is in EDL mode on this computer: unplug all but the one to work on")
@@ -1374,12 +1399,20 @@ class Edl:
                 time.sleep(2)
                 continue
             if seen.get("edl") and seen.get("edl_access") is False:
-                if last != "access":
+                if not helped:
                     self.access_help(seen.get("edl_error", ""), seen.get("edl_count", 1))
-                    last = "access"
+                    helped = True
+                last = "access"
                 time.sleep(2)
                 continue
             if seen.get("edl"):
+                # Windows: the USB library may see one device while Device Manager lists two (one without a driver)
+                if self.env.os == "win32" and self.windows_edl_driver() == "many":
+                    if last != "many":
+                        ui.bad("more than one device is in EDL mode on this computer: unplug all but the one to work on")
+                        last = "many"
+                    time.sleep(2)
+                    continue
                 ui.ok(f"EDL connection detected ({int(time.time() - t0)} s)")
                 return True
             if seen.get("dump"):
@@ -1411,17 +1444,19 @@ class Edl:
             return None
         lines = [l.strip() for l in r.stdout.splitlines() if l.strip().startswith("present:")]
         if len(lines) > 1:
-            return None
+            return "many"   # two flashing-mode devices (review item 4)
         if not lines:
             return "absent"
         return lines[0][len("present:"):].strip().lower() or "none"
 
-    def access_help(self, error: str, edl_count: int = 1):
+    def access_help(self, error: str, edl_count: int = 1, driver="ask"):
         """The device is in EDL mode but this computer may not talk to it yet: what to do, once."""
         ui = self.ui
         ui.say("")
         zadig = RUNTIME / "windows" / "zadig.exe"
-        advice = windows_driver_advice(edl_count, self.windows_edl_driver()) if sys.platform == "win32" else None
+        if sys.platform == "win32" and driver == "ask":
+            driver = self.windows_edl_driver()
+        advice = windows_driver_advice(edl_count, driver) if sys.platform == "win32" else None
         if advice == "many":
             ui.bad("more than one device is in EDL mode on this computer: unplug all but the one to work on")
         elif advice in ("busy", "ask"):
@@ -3232,13 +3267,6 @@ def main(argv=None) -> int:
     banner(ui)
     ui.log(f"BookedOS installer {VERSION}, Python {platform.python_version()} on {platform.platform()}, folder {ROOT}")
     lock = SingleInstance()
-    global USB_SETUP_ERROR
-    try:
-        prepare_usb()
-    except Exception as e:   # the USB check below shows it and stops: a job would only fail later (USB review item 6)
-        USB_SETUP_ERROR = {"missing": False, "detail": f"the USB library could not be set up: {type(e).__name__}: {e}"[:400]}
-    if USB_SETUP_ERROR:
-        ui.log(f"[installer] USB in this process: {USB_SETUP_ERROR['detail']}")
     env = Env(ui, dry_run=args.dry_run)
     if not env.check():
         return 1

@@ -1487,7 +1487,14 @@ static int pfc_reuse = 0, settle_was_phantom = 0; static double real_settle_at =
      wiping the old screen while the app is still drawing; the new screen arrives once, in a GC16 full, as soon as it is
      still. The same two waveforms as the two passes, in the time the app takes to draw. wipe_min: the old screen's dark
      pixels below which there is nothing to wipe (clean_tiers decides at the settle instead). */
-static int cfg_clean_tiers = 1, cfg_pre_wipe = 1; static long cfg_tier_quiet = 4000, cfg_tier_one = 40000, cfg_wipe_min = 20000;
+/* tier_one 40000 -> 1000000 (2026-12-03, a user on 1.1.4: "an excessive amount of full-screen refreshes (sometimes twice
+   thrice in a row!) after any major action"): leaving Settings or the Browser turns 160k to 320k pixels light, so almost every
+   app switch got the deep pass and a GC16 full; measured on the Go 7, six switches went from 13 flashes to 9, one GC16 full
+   each. The two passes stay for a change of about half the screen or more (a dark page or a picture going light).
+   app_tier_one: the reader's and the notes app's own cleans (app_light) keep the old line, 40000: a book or a note opened
+   over a high-contrast wallpaper left residue under the writing area after a GC16 full (review 2026-12-03, item 3). */
+static int cfg_clean_tiers = 1, cfg_pre_wipe = 1; static long cfg_tier_quiet = 4000, cfg_tier_one = 1000000, cfg_wipe_min = 20000;
+static long cfg_app_tier_one = 40000;
 static int glass_ok = 0, light_sending = 0, wipe_owed = 0; static long light_dark_px = 0; static double wipe_arm_until = 0, wipe_at = 0, wipe_tap_at = 0, wipe_cap_at = -1;
 static long tier_counts[3] = {0, 0, 0}, pre_wipes = 0;
 static int pre_wipe_ok(void); static void pre_wipe_try(double t);
@@ -3156,7 +3163,7 @@ static void ering_quality_tick(double t) { SECT("ering_quality_tick");
         && (selfclean_pkg(fg_pkg) || owned_pkg(fg_pkg)) && !(owned_pkg(fg_pkg) && (pen_down || PLOTTER_OWNS || a2_ghost || (pen_up_at > 0 && t - pen_up_at < 3.0)))
         && glass_ok && light_ref_ok && light_ref && sc_pix && sc_pix_ok && now() - sc_pix_at < 1.5 && cfg_clean_tiers) {
         unsigned cl = 0, ct = 0, cr = 0, cb = 0; long d2l = glass_d2l(&cl, &ct, &cr, &cb);
-        app_tier = d2l < cfg_tier_quiet ? 0 : d2l < cfg_tier_one ? 1 : 2;
+        app_tier = d2l < cfg_tier_quiet ? 0 : d2l < cfg_app_tier_one ? 1 : 2;
         if (app_tier == 0) {   /* the changed box, inside the request's */
             unsigned x0 = cl > l ? cl : l, y0 = ct > tp ? ct : tp, x1 = cr < l + w ? cr : l + w, y1 = cb < tp + h ? cb : tp + h;
             if (x1 > x0 && y1 > y0) { bl_ = x0; bt_ = y0; bw_ = x1 - x0; bh_ = y1 - y0; } else app_tier = 1;   /* the change lies outside the box: one pass over the box, to be safe */
@@ -4453,6 +4460,7 @@ static void parse_conf(const char *path) {
         else if (!strcmp(k, "light_all")) cfg_light_all = atoi(v) != 0;
         else if (!strcmp(k, "tier_quiet")) cfg_tier_quiet = atol(v);
         else if (!strcmp(k, "tier_one")) cfg_tier_one = atol(v);
+        else if (!strcmp(k, "app_tier_one")) cfg_app_tier_one = atol(v);
         else if (!strcmp(k, "wipe_min")) cfg_wipe_min = atol(v);
         else if (!strcmp(k, "ink_hover_s")) { cfg_ink_hover = atof(v); if (cfg_ink_hover < 0) cfg_ink_hover = 0; if (cfg_ink_hover > 5) cfg_ink_hover = 5; }
         else if (!strcmp(k, "ink_settle_s")) { cfg_ink_settle = atof(v); if (cfg_ink_settle < 0.3) cfg_ink_settle = 0.3; if (cfg_ink_settle > 10) cfg_ink_settle = 10; }
@@ -4601,7 +4609,7 @@ static void load_conf(void) {
     cfg_engine_mode = ENG_OBSERVE; cfg_engine_goal = GOAL_AUTO; cfg_engine_mod_classify = cfg_engine_mod_ghost = cfg_engine_mod_profiles = cfg_engine_mod_adapt = 1; cfg_engine_reset = 0; n_eng_apps = 0; n_light_apps = 0; cfg_light_edit[0] = 0;   /* a removed key means the default */
     cfg_wet_tone = 1;   /* a removed key means the default, dots (wet_tone=0 for solid wet lines) */
     if (!abox_ev) cfg_anim_pkg[0] = 0; cfg_anim_full = 0; cfg_anim_glow = 0; cfg_anim_strip = 4;   /* anim_box and anim_full: off unless their keys are there */
-    cfg_dark_clean = 1; cfg_dry_ms = 300; cfg_dry_full = 0; cfg_pen_clean = 0; cfg_dark_sys = 0; cfg_dark_greys = 0; cfg_reader_turn_plain = 1; cfg_reader_btn_pref = 1; cfg_off_follow = 1; cfg_icon_refresh = 1; cfg_icon_refresh_keep = 1; cfg_light_sys = 1; cfg_light_clean = 1; cfg_light_one_deep = 1; cfg_dc_rebase = 1; cfg_pic_hold = 1; cfg_box_aside = 1; cfg_box_ink = 1; cfg_clean_ink = 1; cfg_sleep_twice = 1; cfg_sleep_note = 1; cfg_pen_pause_full = 1; cfg_app_second = 1; cfg_app_reset = 1; cfg_cut_full = 1; cfg_second_fast = 1; cfg_full_absorb = 1; cfg_clean_tiers = 1; cfg_pre_wipe = 1; cfg_box_flash = 1; cfg_light_all = 1; cfg_flash_changed = 0; cfg_ink_fast = 1; cfg_light_fast = 1; cfg_deep_cut = 0; cfg_home_shade_fix = 1; cfg_launcher_drag = 1; cfg_ld_clip = 1; cfg_ld_regal = 1; cfg_app_light = 1; cfg_dark_tiers = 1; cfg_dark_fast = 1; cfg_dark_wipe = 0; cfg_dark_gate = 1; cfg_dark_early = 1; cfg_dark_early_cut = 3; cfg_light_early = 1; cfg_dark_tail = 1; cfg_dark_settle_ms = 60; cfg_dark_dirty_ms = 350; cfg_smart_wait = 1; cfg_tier_quiet = 4000; cfg_tier_one = 40000; cfg_wipe_min = 20000; cfg_app_greys = 1; cfg_leave_clean = 1; cfg_live_trace = 0; cfg_early_cap = 1; cfg_ring_picture = 1;
+    cfg_dark_clean = 1; cfg_dry_ms = 300; cfg_dry_full = 0; cfg_pen_clean = 0; cfg_dark_sys = 0; cfg_dark_greys = 0; cfg_reader_turn_plain = 1; cfg_reader_btn_pref = 1; cfg_off_follow = 1; cfg_icon_refresh = 1; cfg_icon_refresh_keep = 1; cfg_light_sys = 1; cfg_light_clean = 1; cfg_light_one_deep = 1; cfg_dc_rebase = 1; cfg_pic_hold = 1; cfg_box_aside = 1; cfg_box_ink = 1; cfg_clean_ink = 1; cfg_sleep_twice = 1; cfg_sleep_note = 1; cfg_pen_pause_full = 1; cfg_app_second = 1; cfg_app_reset = 1; cfg_cut_full = 1; cfg_second_fast = 1; cfg_full_absorb = 1; cfg_clean_tiers = 1; cfg_pre_wipe = 1; cfg_box_flash = 1; cfg_light_all = 1; cfg_flash_changed = 0; cfg_ink_fast = 1; cfg_light_fast = 1; cfg_deep_cut = 0; cfg_home_shade_fix = 1; cfg_launcher_drag = 1; cfg_ld_clip = 1; cfg_ld_regal = 1; cfg_app_light = 1; cfg_dark_tiers = 1; cfg_dark_fast = 1; cfg_dark_wipe = 0; cfg_dark_gate = 1; cfg_dark_early = 1; cfg_dark_early_cut = 3; cfg_light_early = 1; cfg_dark_tail = 1; cfg_dark_settle_ms = 60; cfg_dark_dirty_ms = 350; cfg_smart_wait = 1; cfg_tier_quiet = 4000; cfg_tier_one = 1000000; cfg_app_tier_one = 40000; cfg_wipe_min = 20000; cfg_app_greys = 1; cfg_leave_clean = 1; cfg_live_trace = 0; cfg_early_cap = 1; cfg_ring_picture = 1;
     cfg_page_narrow = 1; cfg_phantom_skip = 1; cfg_sc_recheck = 1; cfg_probe_slow = 1; cfg_status_share = 1; cfg_idle_ms = 40; cfg_ring_ready = 1; cfg_off_quick = 1;   /* a removed key means the default: the rules of 2026-10-02 */
     sleep_keys_seen = 0;   /* the sleep timers' keys and wake_clean go back to their defaults too, but after the files are read (below) */
     cfg_charger_path[0] = 0;   /* the test hook too: its line removed, the power_supply nodes again (2026-10-07) */
