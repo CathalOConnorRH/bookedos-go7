@@ -304,7 +304,7 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
 * **D2** (GKI AOSP-17 vs stock + GSI) — open, owner's; now to be re-argued on 4.19.157
   rather than 3.18, plus the signed-recovery route (`GO-COLOR-7-PLAN.md` §4).
 * **D3** (waveform policy) — waiting on §2 steps 3–5.
-* **D4** (new) — G1b can no longer run "on stock, before any risk": `/dev/ebc` is `06600` root, so a
+* **D4** (new) — G1b can no longer run "on stock, before any risk": `/dev/ebc` is `0600` root, so a
   panel-driving probe needs a rooted context and the root decision moved upstream of G1b. Open,
   owner's; §0 is the ask.
 * **Committed:** `69c882a` on `GoColor7Gen1` — the three docs above, `scripts/gsi/survey-device.sh`,
