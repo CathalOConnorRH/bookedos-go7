@@ -5,8 +5,9 @@ The installer backs up the whole device first, so you can always go back.
 
 ## What you need
 
-- A Boox Go 7 (the 7-inch Go 7, second generation). Its bootloader must be unlocked; most come that way, and the
-  installer checks before it writes anything. If yours is locked, it says so and changes nothing.
+- A Boox Go 7 (the 7-inch Go 7, second generation). There is nothing to unlock by hand: the installer reads the
+  bootloader's lock state before it writes anything. Go 7s have shipped both unlocked and locked; on a locked one it
+  stops and changes nothing.
 - A USB-C cable. An EDL cable (a USB-C cable with a small button or switch) is only needed if the device does
   not start or USB debugging cannot be turned on.
 - A computer with macOS, Windows or Linux, plugged in, with about 60 GB free (backup plus working space). Keep the

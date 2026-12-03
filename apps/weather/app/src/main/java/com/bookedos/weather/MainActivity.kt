@@ -277,7 +277,7 @@ class MainActivity : Activity() {
         if (host.isOpen) { pending = true; return }
         // the search and its map hold typed text and a moved map: forecasts arriving do not redraw them
         if (id != null && (screen == Screen.ADD || screen == Screen.MAP)) return
-        render(); region.region(host)
+        render()   // the daemon paints what changed; the whole-screen Regal pass that followed (4.2 days) was a second refresh of every page (2026-12-02)
     }
 
     /** The status text for [p] now. */

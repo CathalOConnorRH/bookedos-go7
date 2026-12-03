@@ -1745,6 +1745,17 @@ static int ring_turn_hint(unsigned w, unsigned h, unsigned flags) { return w == 
 /* light_sys: the system's own screens, which get a clean for a big change with Dark theme off. Android 17 QPR2 (2026-11-13,
    The owner: "refreshes for notification bar, app drawer, scrolling through settings" did not carry over): its home screen and
    drawer are the Pixel launcher and Settings' search is its own app, so both are named beside June's. */
+/* booked_pages (2026-12-02, the owner: "Weather, and a few other apps that have tab options refreshes way too much to clean.
+   They were setup like that with the older 4.2 refreshes"): the Booked apps' own screens (black and white, drawn for the
+   panel) change page in Regal, the low-flash greys waveform, and a tap that changes their page gets no clean of its own
+   (no clean_tiers GC16 full, no two passes): measured on the 4.3.1 kernel, a Clock tab sent a deep pass then a GC16 full
+   (or one GC16 full) and a Weather tab a GC16 settle in 8 bands. Reader and Notes keep their own cleans, E-Ink Settings
+   its Regal mode. 0 = as before. */
+static int cfg_booked_pages = 1;
+static int booked_page_pkg(const char *p) {
+    return cfg_booked_pages && !strncmp(p, "com.bookedos.", 13) && strcmp(p, "com.bookedos.reader") && strcmp(p, "com.bookedos.inknotes")
+        && strcmp(p, "com.bookedos.epdsettings") && strcmp(p, "com.bookedos.keyboard");
+}
 static int light_sys_pkg(const char *p) {
     static const char *const pk[] = { "com.android.launcher3", "com.google.android.apps.nexuslauncher", "com.android.settings",
         "com.google.android.settings.intelligence", "com.android.settings.intelligence", "com.bookedos.epdsettings", "com.bookedos.clock",
@@ -1753,6 +1764,7 @@ static int light_sys_pkg(const char *p) {
         "com.android.documentsui", "com.google.android.documentsui",
         /* the no-Google build's own system screens (2026-11-20, the Palma's setup walk: page changes in setup got no clean) */
         "org.lineageos.setupwizard", "org.lineageos.lineageparts" };
+    if (booked_page_pkg(p)) return 0;   /* booked_pages: Clock was here for the 4.2 panel's ghosts */
     for (unsigned i = 0; i < sizeof pk / sizeof pk[0]; i++) if (!strcmp(p, pk[i])) return 1;
     return 0;
 }
@@ -4007,7 +4019,7 @@ static void trigger_tick(void) { SECT("trigger_tick");
 enum { MODE_QUALITY = 0, MODE_FAST, MODE_A2, MODE_REGAL, MODE_WEB, MODE_READING, MODE_LIVE, MODE_COUNT };
 static const char *mode_names[MODE_COUNT] = { "quality", "fast", "a2", "regal", "web", "reading", "live" };
 static int light_app(void) {
-    return cfg_light_all && fg_pkg[0] && !light_sys_pkg(fg_pkg) && !selfclean_pkg(fg_pkg) && !owned_pkg(fg_pkg) && !secure_guard_on() &&
+    return cfg_light_all && fg_pkg[0] && !light_sys_pkg(fg_pkg) && !selfclean_pkg(fg_pkg) && !owned_pkg(fg_pkg) && !booked_page_pkg(fg_pkg) && !secure_guard_on() &&
         (fg_mode == MODE_FAST || fg_mode == MODE_QUALITY || fg_mode == MODE_WEB);
 }
 static int light_scope(void) { return light_sys_pkg(fg_pkg) || sysui_front || light_app(); }   /* a clean under way carries on */
@@ -4418,6 +4430,7 @@ static void parse_conf(const char *path) {
         else if (!strcmp(k, "second_fast")) cfg_second_fast = atoi(v) != 0;
         else if (!strcmp(k, "full_absorb")) cfg_full_absorb = atoi(v) != 0;
         else if (!strcmp(k, "clean_tiers")) cfg_clean_tiers = atoi(v) != 0;
+        else if (!strcmp(k, "booked_pages")) cfg_booked_pages = atoi(v) != 0;
         else if (!strcmp(k, "pre_wipe")) cfg_pre_wipe = atoi(v) != 0;
         else if (!strcmp(k, "box_flash")) cfg_box_flash = atoi(v) != 0;
         else if (!strcmp(k, "flash_changed")) cfg_flash_changed = atoi(v);
@@ -4578,6 +4591,7 @@ static void load_conf(void) {
     cfg_finish_wave = WAVE_GC16;
     cfg_finish_cap = 1; cfg_finish_pan = 1;
     cfg_switch_wave = WAVE_GC16;
+    cfg_booked_pages = 1;
     cfg_wake_wave = 12; cfg_wake_wave2 = 2;
     cfg_setup_deep = 1;
     cfg_setup_quiet = 1;
@@ -11881,7 +11895,7 @@ int main(int argc, char **argv) {
                 }
                 else if (switch_full_next) { if (t < busy_until) rr = -2; else if (light_switch_ok()) rr = light_sys_send(t, SCREEN_W, SCREEN_H, 0); else { plane_from_compositor("a switch's full repaint"); rr = refresh(wave_big, 1); } }
                 else if (!keys_now && ink_window(t)) { plane_from_compositor("a late change"); rr = ink_reset_start(t, "late settle"); if (rr == -9) rr = refresh(wave_small, 0); else { if (rr == 1) rr = 0; ink_late++; } }   /* the app's late drawing gets the same clean */
-                else rr = (regions && !keys_now && dark_overlay_try(t, "the settle")) ? 0 : refresh(wave_small, 0);
+                else rr = (regions && !keys_now && dark_overlay_try(t, "the settle")) ? 0 : refresh(booked_page_pkg(fg_pkg) && wave_small == WAVE_GC16 && !keys_now ? WAVE_REGAL : wave_small, 0);   /* booked_pages */
                 if (rr == 0) { pending = 0; paint_settles++; if (switch_full_next) { switch_full_next = 0; paint_settles = 0; } } else if (rr == -2) settle_retry = 1;
                 if (strstr(fg_pkg, "launcher")) fprintf(stderr, "epdbridge: launcher settle: %d frames over %.2fs, rect %u,%u %ux%u, rc %d, finger %d, busy %.2fs\n", burst, t - burst_t0, rx, ry, rw, rh, rr, t_down, busy_until > t ? busy_until - t : 0.0); }
             else if (own_ui && verbose) fprintf(stderr, "epdbridge: own page settle: screencap saw no change (pending=%d)\n", pending);
