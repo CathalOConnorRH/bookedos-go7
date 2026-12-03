@@ -1,0 +1,883 @@
+# Go Color 7 (Gen 1) — device survey
+
+Measured 2026-12-02 over adb from a stock, un-rooted unit in USB-debugging mode. Serial omitted.
+Raw captures: `downloads/survey/goc7/` (gitignored) — `getprop.txt`, `by-name.txt`, `screen1.png`,
+`kcb.apk`, `libonyx_epd_listener.so`, `services.jar`.
+
+Access level during this survey: `uid=2000(shell)`, `adbd cannot run as root in production builds`.
+**`adb pull` is refused by this build (exit 1, no message); `adb exec-out "cat <path>" > file` works** —
+every file in the captures above came that way. Worth knowing before writing any tooling for this device.
+
+---
+
+## 1. Identity and vendor generation — **same generation as the Go 7**
+
+| Fact | Value |
+| --- | --- |
+| `ro.product.model` / `device` / `name` | `GoColor7` (Bluetooth name "Go Color 7") |
+| System | Android **12**, SDK 32, `SP1A.210812.016`, flavor `qssi-user`, fingerprint `ONYX/BOOX_Tab_EEA/BOOX_Tab:12/…` |
+| **Vendor** | `Onyx/GoColor7/GoColor7:**11**/2026-05-19_23-44_4.2-rel_0519_c76f35ce8/9661:user/release-keys` |
+| `ro.vndk.version` / `ro.board.api_level` / `first_api_level` | **30 / 30 / 30** |
+| Kernel | **`4.19.157-perf-g9166c6b52b21-dirty`**, aarch64, SMP PREEMPT, built 2026-05-14 |
+| SoC | `SM6225` (Snapdragon 680), `ro.board.platform = bengal`, `ro.hardware = qcom`, ABI `arm64-v8a` |
+| Firmware | Onyx `4.2-rel`, incremental `9661`, vendor build 2026-05-19 |
+| Boot state | `ro.boot.flash.locked = **0**`, `verifiedbootstate = orange`, `vbmeta.device_state = unlocked`, `veritymode = enforcing`, `slot_suffix = _a` |
+| A/B | virtual A/B, dynamic partitions (`ro.boot.dynamic_partitions = true`) |
+
+**Plan consequence (F1 resolved, and it is the good answer).** The Go 7 recipe in
+`scripts/gsi/patch-aosp17.py` is written against "Onyx Go 7, Android 11 vendor, VNDK 30, kernel 4.19.157".
+The Color 7 is the same vendor generation: Android 11 vendor, VNDK 30, the same 4.19.157 kernel series,
+Qualcomm, eMMC, virtual A/B. So patches **A** (BPF/kernel), **B** (VNDK 30 apex + `mapping/30.0.cil`),
+**C** (compatibility matrix level 5), **I** (`/dev/ion` labels), **H** (legacy `ueventd.rc`), **M**
+(cgroup `memory_recursiveprot`) are all expected to apply for the same reasons. This is no longer an
+open risk; it is a transfer with per-device values.
+
+**The bootloader being unlocked is the single most useful fact here**: a rooted development environment
+on this unit needs no unlock procedure, and no data-wiping unlock step.
+
+---
+
+## 2. Panel and geometry — **identical to the Go 7**
+
+| Fact | Value | How read |
+| --- | --- | --- |
+| Resolution | **1264 × 1680** | `wm size`, and `screencap` PNG is exactly 1264×1680 |
+| Density | **300 dpi** | `wm density` |
+| Framebuffer | DRM `card0` (`/dev/dri/card0`, `card0-DSI-1` + `card0-DSI-2`, `sde-crtc-0/1`), 32 bpp RGB | `ls /dev/dri`, `ls /sys/class/drm`, screencap |
+| e-ink char device | **`/dev/ebc`** — `crw------- root root` (10,53): shell cannot open it | `ls -l /dev/ebc` |
+| Controller driver | **`/sys/class/ebc/version` = `mxo1300-0x1e81978`** → Moxion **MXO1300** (M4 colour panel driver family) | `cat` |
+| `chipid` | `0x43202b41` | `/sys/class/ebc/chipid` |
+| Other `/sys/class/ebc` nodes | `power`, `sleep`, `verity`, `verity_fw`, `verity_repeat`, `dump_reg`, `erase`, `force_update_fw` | `ls -l` |
+| EPDC debug class | **`/sys/class/sepdc/debug/`** present: `cut_frame_num debug_level dump_list night_mode panel_clean panel_init panel_last power reset_test status submit_upd_work subsystem time_test_level update_disable update_err update_snapshot` | `ls`, several readable from shell |
+| `status` format | `epdctask_status[N] wf_status[..] wftask_wf_status[..] wftask_status[..] wb_status[..] wb_wf_status[..] cb_state[..] epd_active_luts[..] all_frames_completed[..] frame[a:b:c]` — **the same schema `epdbridge` and `stress-matrix.sh` parse** | `cat` |
+| Front light | `/sys/class/backlight/onyx_bl_br` and `onyx_bl_ct`, `max_brightness` **32** each, both readable from shell — same node names `epdbridge.c:942-943` uses | `cat` |
+| Panel calibration | `panel_clean`, `panel_init`, `panel_last` accept a write and answer `ok` (shell could read their state; not exercised) | `cat` |
+
+**Plan consequence.** `SCREEN_MAX`, `scr_w/scr_h`, `UserPictures.PANEL_W/PANEL_H`, the Reader's
+`layout(1264, 1680)`, the 632×840 dp @ 2× design grid and the sleep-image geometry **all stay as they are**.
+The device-profile work is about the *panel driver*, not about geometry — which removes a whole class
+of app changes from the plan.
+
+`/dev/ebc` being root-only means every direct-ioctl probe needs root. See §6.
+
+---
+
+## 3. Input: touch, buttons, cover — and **no pen**
+
+| Device | Node | Keys / axes |
+| --- | --- | --- |
+| Touch (Focaltech) | `event6` `fts_ts` | `ABS_MT_POSITION_X` max **1264**, `ABS_MT_POSITION_Y` max **1680**, 10 slots, `TOOL_TYPE` 0-15 |
+| Power + Back | `event0` `qpnp_pon` | `KEY_POWER`, `KEY_BACK` |
+| Volume | `event5` `gpio-keys` | `KEY_VOLUMEUP`, `KEY_VOLUMEDOWN` |
+| Cover / hall | `event4` `onyx-hall` | `KEY_LEFTALT`, `KEY_POWER`, `KEY_WAKEUP` |
+| Misc | `event3` `onyx-misc` | `KEY_POWER`, `KEY_WAKEUP` |
+| Headset / button jack | `event7`, `event8` | `KEY_VOLUMEDOWN/UP`, `KEY_MEDIA`, `BTN_3` |
+
+**There is no stylus/digitizer input device** — no Wacom/EMR node, only the Focaltech touch panel.
+Treat the Color 7 as **pen-less** until proven otherwise: the pen half of the port (`PenPad.kt`,
+`files/pad_rect`, `PEN-LATENCY-ZERO.md`, pen pressure/tilt rules, the pen pad rectangle that
+`tools/a17-app-push.sh` deletes) does not apply to this device and its UI entries should be hidden by
+the device profile rather than left as dead switches.
+
+No side "customisable" key either: the physical set is power / back / volume up / volume down. The Go 7's
+key rules and the `key=<mode>` config table need reviewing against this set.
+
+---
+
+## 4. Storage — **a real constraint: super is 4 GiB, the Go 7's is 6 GiB**
+
+`/dev/block/by-name` (full capture in `by-name.txt`), eMMC (`mmcblk0`, 122 142 720 sectors = 58.2 GiB):
+
+| Partition | Color 7 node | Go 7 node (`gsikit.PARTITIONS`) | Notes |
+| --- | --- | --- | --- |
+| **super** | `mmcblk0p13`, **4 294 967 296 B (4.00 GiB)** | `mmcblk0p15`, 6 442 450 944 B (6.00 GiB) | **different size and node** |
+| boot_a / boot_b | `p11` / `p12` | `p13` / `p14` | |
+| dtbo_a / dtbo_b | `p38` / `p39` | `p39` / `p40` | |
+| vbmeta_a / vbmeta_b | `p66` / `p67` | `p68` / `p69` | |
+| vbmeta_system_a / _b | `p14` / `p15` | `p18` / `p19` | |
+| metadata | `p45` | `p20` | |
+| misc | `p46` | `p46` | same |
+| userdata | `p81`, 55 867 981 312 B (52.03 GiB) | `p80`, 52 848 082 432 B | excluded from backup, same reasons |
+
+Live filesystem usage of the stock system side: `/system_ext` 365 MB, `/vendor` 481 MB,
+`/product` 602 MB, all ext4 via device-mapper (`system_a` = `dm-1`, root = `dm-5`).
+
+**Plan consequence, and it needs measuring early.** `build-super.py` today assumes a 6 442 450 944-byte
+super and a `qti_dynamic_partitions` group capped at 6 438 256 640 bytes, and it prints the headroom of
+the A17 `system_a` + `product_a` + … inside it. On a 4 GiB super that headroom shrinks by ~2.0 GiB before
+the virtual-A/B COW is even accounted for. **Size the BookedOS image set against 4 GiB before any
+flashing is planned**: the options if it does not fit are a leaner image (more aggressive debloat, no
+`--release` extras), leaving slot B deliberately small/empty, or a smaller system partition with the
+vendor side kept stock — each a different `build-super.py` profile, not a config tweak.
+
+`gsikit.PARTITIONS`, `TOTAL_BYTES`, `LOADER` and `build-super.py`'s `SUPER_SIZE`/`GROUP_CAP` all need the
+per-device table from §9 of the plan — this device confirms that refactor is required, not optional.
+
+---
+
+## 5. The vendor's own e-ink stack (what to imitate, and how to reach it without root)
+
+- System services: **`onyx_device_service` → `android.onyx.services.IOnyxDeviceService`** and
+  **`oec_service` → `android.onyx.optimization.IOECService`** (both in the AIDL service list).
+- The framework is Onyx-patched: `services.jar` carries `android/onyx/hardware/DeviceController`,
+  `android/onyx/config/{DeviceConfig,OnyxSystemConfig,PMConfig}`, `android/onyx/OnyxPenStateUtil`, etc.
+- `/system/lib64/libonyx_epd_listener.so` — small (`32 KB`); it is only an **event listener**
+  (`EpdListener::readEpdEventLoop`, `onEpdEvent`, `android.onyx.optimization.EpdEventListener`) plus a
+  `ColorUtils` helper (`red/green/blue/gray/white/toRed/…`). Not the update path; useful as a hook point
+  for observing what the vendor does.
+- The owner of the e-ink UI and the EPD control is `**com.onyx`** = `/system/priv-app/kcb-release/kcb-release.apk`
+  (72 MB). Its dex carries `EpdController`, `EpdDeviceManager`, `EpdDevice`, `EpdMode`, `EpdTurbo`,
+  `EpdcUpdateMode`, `EpdRenderColor`, `EpdPost`, `EpdParamsImpl`, and per-platform implementations
+  `EpdSDM` (Qualcomm display-manager path — the one that matters here), `EpdImx` (NXP), `EpdRk` (Rockchip).
+  Its UI includes `HwtconRefreshModeSelectedBinding` (a TCON refresh-mode picker) and
+  `RefreshModeSelectedBinding`, `RefreshIntervalItemBinding`, `DialogClockStyleWithRefreshInt`.
+- Quick-setting tiles in the stock UI (`sysui_qs_tiles`): `**eink**`, `**refresh_screen**`, `**usage_mode**` —
+  the stock refresh controls, owned by `com.onyx`.
+- The vendor app reads `/sys/class/ebc/version` (the same node `epdbridge` uses for Palma detection) and
+  uses `/sys/class/backlight/{warm,white}/brightness` as its front-light abstraction.
+
+Not yet extracted: the numeric waveform/mode values and the exact update structure the colour path uses.
+Dex strings alone will not give them; `EpdSDM` almost certainly calls into a native lib and then the
+kernel driver, so the numbers come from a rooted probe (§6) or from `strace`/`ftrace` on a vendor update.
+
+---
+
+## 6. What is still unknown, and the shortest path to each
+
+| Unknown | Needs | Shortest path |
+| --- | --- | --- |
+| Which `waveform_mode` / `update_mode` / `flags` values the Color 7's driver accepts, and which of `dither`, `quant_bit`, `alt_buffer_data` it honours (F2 / gate **G1b**) | root — the *vocabulary* is settled (§10.3), the *accepted values* are not | Boot a rooted environment (bootloader is already unlocked) and run `tools/epdbridge/probe/epdprobe.c` against `/dev/ebc` over a 200×200 colour square, sweeping the values; the struct is already declared verbatim in `epdbridge.c:59-71` |
+| Latency and ghosting of each colour mode | root + photography | Same probe, driven like `scripts/gsi/wave-matrix.sh`, 100 unpaced updates per mode |
+| What the vendor app actually sends for "colour" vs "black and white" | root: `shell` writes to `oec_service` are refused (§10.4) | `strace -e ioctl` on the vendor's EPD service, or `ftrace` on the driver, while toggling the stock `refresh_screen`/`eink` tiles |
+| `epdctask_status` semantics on this driver | root, idle vs busy observation | The Go 7's `stress-matrix.sh` treats `status 11` as a *stuck* controller; this unit showed `epdctask_status[0]` and `[11]` at rest at different moments — do **not** reuse that pass/fail rule until re-derived |
+| super layout internals (group name, per-partition sizes, COW reserve) | root | `dmctl list-super-partitions` / `lpdump` in a rooted shell, or from the raw super GPT in the stock backup |
+| EDL firehose loader, Sahara `hwid`/`pkhash` (installer model check), full stock backup | device in EDL 9008 | **destructive-ish, needs the owner's go-ahead** — see §7 |
+| Front-light curve, night-mode behaviour, colour temperature range | no root needed | `cat`/watch `onyx_bl_br|ct` while moving the stock sliders (values 0-32 confirmed) |
+| Whether a Go 7 also reports `/sys/class/ebc/version` | a Go 7 | Compare with a Go 7 unit; decides whether `device_profile_select`'s Palma heuristic (`ebc` class and no `sepdc`) needs a third branch on hardware, not just on the word |
+
+---
+
+## 7. Stock firmware: the restore path (checked 2026-12-02)
+
+Onyx's update API answers for this model. `where=` is a JSON document, URL-encoded, and the whole thing must
+be encoded as one parameter value — raw spaces and split `% 22` sequences are what break a hand-written one:
+
+```sh
+# readable form (the values come straight off the device, nothing is guessed)
+where={"buildNumber":0,"buildType":"user","deviceMAC":"","lang":"en_US",
+       "model":"GoColor7","submodel":"",
+       "fingerprint":"Onyx/GoColor7/GoColor7:11/2026-05-19_23-44_4.2-rel_0519_c76f35ce8/9661:user/release-keys"}
+
+# build it properly rather than by hand
+W=$(python3 -c 'import json,urllib.parse,sys; print(urllib.parse.quote(json.dumps(json.loads(sys.argv[1]),separators=(",",":")),safe=""))' \
+  '{"buildNumber":0,"buildType":"user","deviceMAC":"","lang":"en_US","model":"GoColor7","submodel":"","fingerprint":"Onyx/GoColor7/GoColor7:11/2026-05-19_23-44_4.2-rel_0519_c76f35ce8/9661:user/release-keys"}')
+curl -sS "http://data.onyx-international.cn/api/firmware/update?where=$W"
+```
+
+`buildNumber: 0` means "whatever is current", and the server answers with the record for the newest build.
+Both a bare `fingerprint` product id (`Onyx/GoColor7/GoColor7`) and the full vendor fingerprint return the
+same record, so the field is not being matched strictly — only `model` matters. Tested response, kept at
+`downloads/survey/GoColor7/firmware.json`:
+
+| Field | Value |
+| --- | --- |
+| `model` / `submodel` / `brand` | `GoColor7` / "" / `Onyx` |
+| `buildNumber` / `buildDisplayId` | **9661** / `2026-05-19_23-44_4.2-rel_0519_c76f35ce8` |
+| `fingerprint` | `Onyx/GoColor7/GoColor7:11/…4.2-rel_0519_c76f35ce8/9661:user/release-keys` |
+| `md5` | `69b22e3124779043a53495891b33020d` |
+| `size` | **1 824 770 930 B (1.70 GiB)** |
+| `downloadUrlList` | `http://firmware-us.boox.com/69b22e3124779043a53495891b33020d/update.upx` (**encrypted**, see below) |
+| `fwType` / `force` / `wipeData` / `lockBootloader` | `release` / false / **false** / **false** |
+
+The unit on the desk is already on 9661, i.e. current. Verified the object is served: `HTTP/200`,
+`Content-Length: 1824770930`, `Accept-Ranges: bytes` (so a download can be resumed).
+
+```sh
+mkdir -p downloads/goc7 && cd downloads/goc7
+curl -sS -C - -o update.upx http://firmware-us.boox.com/69b22e3124779043a53495891b33020d/update.upx
+echo "69b22e3124779043a53495891b33020d  update.upx" | md5 -c   # must say OK
+```
+
+**Measured, after downloading all 1.70 GiB: the package is encrypted and yields nothing directly.** md5
+verified against the API (`69b22e3124779043a53495891b33020d`, 1 824 770 930 B), then analysed
+(`downloads/goc7/update.upx`): 8.0000 bits/byte, header `7f5614a4…` with no container magic, a whole-file scan
+finding **no `CrAU` (`payload.bin`), no zip entry, no zip EOCD, no `ANDROID!` boot image**, and **zero**
+printable runs of 24 bytes or more in the first 20 MB. It is not a wrapped or header-offset OTA; it is encrypted
+end to end. `update.upx` is referenced in `com.onyx`'s dex, so the device's own software can open it, but the
+key is not a string in the APK. **Do not plan a restore around this file.**
+
+Three consequences worth having in writing:
+
+1. **The EDL backup is not the only restore path after all — see §9.** `Hagb/decryptBooxUpdateUpx` opens this
+   model, and stock `boot`/`dtbo`/`vbmeta` for build 9661 are now on disk and verified against the running
+   kernel. An EDL backup is still wanted (it covers `super` and the rest byte-exactly, and it is what
+   `backup.py` exists for), but it no longer gates a boot-image experiment. Host side is prepared: `downloads/edl/.venv/bin/edl` (bkerler/edl, deps importing cleanly),
+   brew `libusb-1.0` present, `fastboot` present, and `pyusb` confirmed able to enumerate this Mac's USB while
+   the unit is attached in adb mode. What is still missing is the **firehose programmer**, which is not in an
+   A/B OTA at all: `bookedos-installer/bookedos.py:72-76` shows the Go 7's is fetched from B. Kerler's public
+   loader collection, and those files are named `<hwid>_<pkhash>_fhprg.bin` — so the Color 7's own Sahara
+   `hwid`/`pkhash` (one short 9008 visit, no loader needed) is what selects it. The 883-file index is cached at
+   `downloads/edl/loaders_index.txt`; the Go 7's pkhash `bdaf51b59ba21d8a` also appears under `meizu/`, so
+   cross-vendor reuse of a signing key is normal and an SM6225 hit is plausible.
+2. **No downgrade.** Onyx's own release note for 4.2 says "Once upgraded to this version, it can't be
+   downgraded anymore" — anti-rollback is in play, so the restore plan is *restore the same build*, never an
+   older one. Do not flash a stock image pulled from an earlier release.
+3. **Colour refresh modes have names we can now use.** The same note advertises "Image Smoothing … only
+   available under **HD** or **Regal** refresh mode" and "Optimized the color performance under **Speed**
+   refresh mode". That is the vendor's colour mode vocabulary (`Normal` / `Speed` / `HD` / `Regal`) for the
+   `DeviceProfile` mode table — and it confirms the colour behaviour differs per mode, which is precisely what
+   gate G1b has to measure rather than assume.
+
+## 9. The stock package, decrypted: the panel identified without touching the device
+
+<https://github.com/Hagb/decryptBooxUpdateUpx> handles this model — `BooxKeys.csv` has a `GoColor7` row (and
+`Go7`, and `GoColor7_2`). The container is **AES-128-CFB, segment 128, 4 KiB blocks**, key and IV per model
+straight out of that CSV; `update.upx` -> `update.zip` in 6 seconds:
+
+```sh
+# pycryptodome only; the edl venv already has it
+venv/bin/python DeBooxUpx.py GoColor7 update.upx update.zip
+unzip update.zip                       # -> payload.bin (A/B OTA)
+payload-dumper-go -p boot,dtbo,vbmeta,vbmeta_system -o stock update.zip
+```
+
+The decrypted zip is an ordinary signed A/B OTA (`ota-type=AB`, `pre-device=GoColor7`,
+`post-build-incremental=9661`, security patch 2025-03-01) carrying:
+`abl 160 kB, boot 101 MB, dtbo 8.4 MB, modem 36 MB, product 627 MB, recovery 101 MB, system 2.4 GB,
+system_ext 381 MB, vbmeta 8.2 kB, vbmeta_system 4.1 kB, vendor 502 MB, xbl 3.2 MB`.
+
+Extracted to `downloads/goc7/stock/`, hashes in `downloads/goc7/SHA256SUMS`:
+
+| Image | Bytes | sha256 |
+| --- | --- | --- |
+| `boot.img` | **100 663 296** — exactly `boot_a` (`p11`) | `8eabd804e9a893bd…50cbc8e8` |
+| `dtbo.img` | 8 388 608 | `352457d0f1a95177…3e0323f4` |
+| `vbmeta.img` | 8 192 | `8e5adce9ba4c3426…c4c90c56` |
+| `vbmeta_system.img` | 4 096 | `ba02d84739e8b034…0a4907be` |
+
+**Proof these are *this* build's images:** `boot.img` is `ANDROID!` header v2, page size 4096, and its gzip'd
+kernel banner reads `Linux version 4.19.157-perf-g9166c6b52b21-dirty (onyx@onyxUbuntu) (clang 10.0.7 …)` —
+identical to `uname -a` on the unit. So a restore of the boot chain is now a plain two-command operation and
+**rooting this device is no longer a one-way door**:
+
+```sh
+fastboot flash boot_a stock/boot.img && fastboot flash boot_b stock/boot.img   # undo a patched boot
+fastboot --disable-verity --disable-verification flash vbmeta stock/vbmeta.img  # restore verification
+```
+
+### 9.1 Panel, from `dtbo.img` (`overlay.dts`, fragment@1)
+
+The panel is named outright — no probing required:
+
+```text
+eink_timings: eink-timings {
+    panel_name = "ED070KC3";        /* E Ink 7" Kaleido 3 colour panel */
+    xres = <1264>;  yres = <1680>;  density = <200>;  frame_rate = <90>;
+    left_margin = <10>;  right_margin = <34>;  upper_margin = <4>;  lower_margin = <14>;
+    hsync_len = <15>;  vsync_len = <1>;  sdclk-frequency = <40000000>;  /* 40 MHz */
+    kernel_init_mode_disable = <1>;
+};
+```
+
+htotal 1323, vtotal 1699, pixel clock 40 MHz -> **one full panel frame is ~56.2 ms** (17.8 fps equivalent).
+That is the number the refresh engine's timing model must be rebuilt on; the Go 7's measured 11.25 ms/frame is
+not this panel's number and must not be carried over.
+
+The panel node (`dsi_epdc_cmd`, and `qcom,dsi-default-panel = <&dsi_epdc_cmd>`) says:
+
+- **DSI command mode**, controller 0 / phy 0 / virtual channel 0, `qcom,mdss-dsi-panel-physical-type = "eink"`,
+  panel name `"onyx cmd mode dsi epdc panel"` (a `…_video` variant also exists but is not the default).
+- **`qcom,mdss-dsi-bpp = 24`** with `color-order = "rgb_swap_grb"` — the link carries RGB888, i.e. colour pixels
+  are pushed to the panel, unlike a mono panel's 8 bpp. This is the concrete difference the daemon must handle.
+- `wr-mem-start = 0x2c`, `wr-mem-continue = 0x3c`, TE on (`te-pin-select`, `te-dcs-command`, `te-check-enable`),
+  `ulps-enabled`, reset/TE GPIOs `&tlmm 0x52` / `0x51`.
+- Front light is **`bl_ctrl_dcs`** with `bl-min-level 1`, `bl-max-level 255` — DCS-controlled, while the sysfs
+  pair `onyx_bl_br` / `onyx_bl_ct` we read exposes 0-32; so those nodes are Onyx's abstraction over DCS writes
+  and their 0-32 scale is *not* the panel's 0-255 scale.
+- `mxo1300_gpios` and `mxo1300_gpios_prog` pinctrl nodes confirm the **Moxion MXO1300** bridge on the panel flex
+  (matching `/sys/class/ebc/version` = `mxo1300-0x1e81978`).
+
+### 9.2 Driver, from the kernel (`kernel-9661`, 60.5 MB decompressed)
+
+Device-tree compatibles present: **`onyx,sepdc`**, **`onyx,sepdc_mfd`**, **`onyx,mxo`**. Panel driver tables
+**`mxo_mxo1300_nvc`** and **`mxo_mxo4300_nvc`** (so the same driver carries a newer MXO4300 panel too),
+`mxo_probe`, and `ONYX_EBC_DRIVER_VERSION_2.00` with operations `GET_EBC_BUFFER`, `SET_EBC_SEND_BUFFER`,
+`GET_EBC_BUFFER_INFO`, `GET_EBC_DRIVER_SN`, `SET_EBC_UPDATE_SCHEME`, `SET_EBC_CAPTURE_START/ALL_START`.
+Waveform machinery is explicit: `waveform_desc … lut_map[%x][%x][%x][%x] desc_num[%d] producer[%s]`,
+`lut[%d] marker[%d] waveform[%d] update[%d] frame_cur[%d] frame_total[%d]`, `dump_waveform_list`,
+`waveform_release_list` / `waveform_free_list` / `activity` / `work` queues — i.e. **a LUT-indexed waveform
+list with four lut_map slots, queued per update**, which is exactly the layer a colour probe has to address.
+
+**Net effect on the plan.** F2 (can colour be driven correctly outside the vendor stack) now has real evidence
+to work from — panel part number, 24 bpp command-mode link, frame timing, controller family, and the shape of
+the kernel's waveform/LUT queue — instead of guesswork. Driving `/dev/ebc` still needs root, but the *safety*
+question that was blocking that root is answered.
+
+## 10. The vendor's colour and refresh API, mapped without root (2026-12-02)
+
+The unit came back from recovery clean, `adb` authorised, `uid=2000`. Everything in this section was read
+with the bootloader untouched — no flashing, no AVB change, no persistent write.
+
+### 10.1 Two binder services, both visible and callable from `shell`
+
+```
+126  oec_service         [android.onyx.optimization.IOECService]     # "EAC": per-app e-ink/colour config
+128  onyx_device_service [android.onyx.services.IOnyxDeviceService]  # front light, VCOM, pen, system props
+```
+
+`framework.jar` carries the whole Onyx client surface (`android/onyx/**`, 1080 classes decompiled with
+`jadx --no-res --no-debug-info`); `services.jar` only references it. The AIDL transaction codes were
+recovered from `IOECService.java` / `IOnyxDeviceService.java` and are encoded in
+`tools/epdbridge/probe/vendor-colour.py` (`./vendor-colour.py codes`). They belong to *this* vendor
+generation (Android 11 / VNDK 30) and must not be assumed valid across a generation change.
+
+`dumpsys oec_service` is readable and prints the vendor's entire per-app EAC database (168 app entries on
+this unit) — archived to `downloads/survey/GoColor7/oec-dumpsys.txt`. Every field name in §10.3 was read
+from there, not inferred.
+
+### 10.2 The vendor's own device profile is a per-model JSON in `framework-res`
+
+`android.onyx.config.ConfigLoader` resolves a config as raw resource **`<Build.MODEL>_<category>`** merged
+over the base **`<category>`** (`loadObjectByPartialReplace`, `android/R$raw`; category names `eac`,
+`config`, `light`, `systemui`, `refresh_mapping`). Pulled `framework-res.apk` and read the `GoColor7` set:
+
+| raw resource | contents that matter |
+| --- | --- |
+| `gocolor7_eac.json` | `epdColorMode: 1`, `enableXMode: false`, `useRegalPlusMode: true`, `colorMode: "vivid"`, `saturationMinValue: 60`, `cfaSaturationDefault: 0`, `ditherThreshold: 128` |
+| `gocolor7_light.json` | `useCTM: true`, `ctmTemperatureDefaultValue: 0`, `ctmBrightnessDefaultValue: 20` — matches the `onyx_bl_br`/`onyx_bl_ct` node pair in §5 |
+| `gocolor7_systemui.json` | `activePenType: "optional"`, `hasSideButton: true`, `systemUIMode: 0` (reader layout) |
+| `gocolor7_config.json` | `rotationOffset: 3`, `defaultLandscapeRotationReversed: true` — **check our framebuffer rotation and sleep-image orientation against this** |
+| `eac.json` (base) | `colorModeSet` = `eac_color_type_1..3` → {gamma 30, saturation 0/50/30, brightness 0}, `bwScreenModeSet` (gamma 30/**80**/30, monoLevel 10), `dpiModeMap`, `allowUseRegalModePackage` |
+
+`epdColorMode` is the vendor's canonical colour flag (`Constant.EpdColorMode`: `BW = 0`, `CFA = 1`).
+Checked across all 13 `*_eac.json` in the same APK: it is `1` on exactly the colour models (`gocolor7`,
+`noteair3c`, `notex3c`, `novaair3c`, `t10c`, `t10cplus`, `tab6c`) and absent (⇒ 0) on every mono one
+(`go103`, `go103t`, `palma2`, `play5`, `notex3pro`, `tabultral2`). `DeviceController.isCfaDevice()` is just
+`getEpdColorMode() == 1`. **That is the signal our `DeviceProfile` should key colour behaviour on** — and
+the base-plus-per-model merge is a good precedent for how to shape ours.
+
+`onyx_device_service` corroborates the pen finding: `supportActivePen` (code 47) returns **false**, while
+`activePenType` says `"optional"` — the board can take a pen the SKU does not ship, which is why pen code
+paths exist but are dead. Confirming §3: hide pen UI, do not leave switches.
+
+### 10.3 The numeric vocabulary (what G1b now has to reproduce, not invent)
+
+```
+Constant.UPDATE_MODE_*   NORMAL = DEFAULT = 0   DU = 1   A2 = 2   REGAL = 3   X = 4   REGAL_PLUS = 5   UNKNOWN = -1
+Constant.DEBOUNCER_UPDATE_MODE_MAP   {3→0, 5→0, 0→0}      # Regal / Regal+ debounced down to a normal update
+EpdColorMode             BW = 0    CFA = 1
+CFA_GRAY_SCALE_MODE      COLOR = 0 BW_ONLY = 1
+ranges                   saturation 0..100   cfa brightness 0..5   contrast/gamma 0..100   ditherThreshold 128|180
+refreshModeIndex         "refresh_mode_2" (2) / "refresh_mode_3" (46) / "refresh_mode_4" (122)   # per-app default
+```
+
+Live state read off the unit (`vendor-colour.py get`, all via `oec_service`; unchanged before and after):
+
+| key | value | key | value |
+| --- | --- | --- | --- |
+| `color_mode` | `optimal` | `mono_level` | 10 |
+| `color_config` | `{brightness:0, enable:false, gamma:0, monoLevel:0, saturation:0}` | `dither_threshold` | 128 |
+| `bw_mode` | 0 (colour) | `global_contrast` | 30 |
+| `cfa_saturation` | 0 | `anti_flicker` | 10 |
+| `cfa_brightness` | 0 | `gc_interval` | 9 |
+| `turbo` | 0 | `scrolling_refresh_mode` | 2 (= A2) |
+| `user_mode` | 0 | `animation_duration` | 59 |
+| `enhance` | 1 | `app_scope_refresh_mode` | 0 |
+
+Note the split vocabulary: **colour set** (`optimal` / `vivid` / `custom`, `Constant.COLOR_SET_*`) is a
+different axis from **refresh mode** (`UPDATE_MODE_*`). The release notes' `Normal`/`Speed`/`HD`/`Regal` are
+the refresh axis; our UI needs both, named as the vendor names them.
+
+`gocolor7_eac.json` disables X (`enableXMode: false`) and enables Regal+ (`useRegalPlusMode: true`), so the
+mode set for this panel is Normal / DU / A2 / Regal / Regal+, **not** X. Combined with ED070KC3's ~56.2
+ms/frame (§9.1) that is the shape of the timing model gate G1b must build — the Go 7's 11.25 ms/frame and
+its mono DU/A2 assumptions do not transfer.
+
+### 10.4 What `shell` may not do: the writes are silently refused
+
+Every setter answers as if it worked and then does nothing. Measured on the unit:
+
+| call | reply | getter after |
+| --- | --- | --- |
+| `setColorMode("vivid")` (61) | void, no exception | `getColorMode()` → still `optimal` |
+| `setColorMode("eac_color_type_2")` (61, a key that does exist in `colorModeSet`) | void, no exception | still `optimal` |
+| `setCFAColorSaturation(55, persist=true)` (35) | `Parcel(NULL)` | `getCFAColorSaturation()` → 0 |
+| `setColorConfig("custom", {enable:true, saturation:50})` (59) | void | `getColorConfig()` → `enable:false, saturation:0` |
+| `setBwMode(1)` (51, BW-only — very visible if it worked) | `Parcel(NULL)` | `getBwMode()` → 0 |
+
+No `SecurityException` crosses the binder: the service (Onyx's `com.onyx` stack) ignores callers outside its
+own trust set rather than refusing loudly. Reads are open, writes are not. **Net: from `shell` the vendor API
+is a read-only model of the colour path — enough to learn the vocabulary and the ranges, not enough to
+measure panel behaviour.** A real sweep needs either the stock Settings UI (driving it with `input` works and
+stays reversible) or root.
+
+**One measurement deliberately withdrawn.** The sweep captured the screen under `optimal`, `vivid` and
+`custom` and got byte-identical frames (grid hash `3094815143` three times, then `2322981401` three times).
+That is *not* evidence about where the colour transform sits, because the writes above were no-ops — the
+screen was never actually asked to change. It must be redone after a write that demonstrably takes effect, so
+do not carry the earlier conclusion forward.
+
+### 10.5 Tool
+
+`tools/epdbridge/probe/vendor-colour.py` — `get` / `sweep` / `mode` / `sat` / `restore` / `codes`. It
+snapshots state to `state.json` before writing and restores it afterwards, decodes PNG screenshots itself
+(stdlib only, filter-aware), and hashes the sampled grid so a moving screen cannot masquerade as a colour
+change. Two host-side gotchas now encoded in it: this build's `service call` takes **space-separated** typed
+arguments (`s16 STR`, `i32 N`, not `s16:STR`), and bare `screencap` emits a raw width/height-framed RGBA
+dump — `-p` is required for PNG.
+
+### 10.6 What this changes for the port
+
+1. The colour **parameter model** is settled without root: names, ranges, defaults, per-app scoping, and
+   which modes this panel is allowed to use.
+2. The colour **implementation** still has to come from `/dev/ebc`: `epdbridge` is a native daemon facing a
+   gated Java-side service, and BookedOS replaces the vendor's composition path anyway. The kernel
+   reverse-engineering of §9.2 is now the critical path for G1b.
+3. `rotationOffset: 3` is a new, cheap correctness item to verify early — our sleep image and any raw
+   framebuffer write must match the vendor's rotation assumption.
+4. Colour-state parity becomes testable: after flashing BookedOS, the `oec_service` getters are a legitimate
+   assertion surface for "did we preserve the vendor's behaviour".
+
+## 11. Decisions the owner has to make before the next step
+
+1. **Root path.** The bootloader is already unlocked, so a dev `boot`/`vbmeta` pair gets root without an
+   unlock wipe. Still: flashing boot/vbmeta on the owner's daily unit is their call, and a full stock
+   backup (via EDL) first is the only sane order. Backup needs the device in EDL 9008 and ~10 GB free.
+2. **Order of the two probes.** Either
+   (a) *zero-risk*: a small unprivileged app driving the vendor `IOnyxDeviceService` / Onyx EPD SDK to
+   answer "what colour modes exist and how fast do they measure" — no flashing, no wipe, but it measures
+   the vendor's path, not ours; or
+   (b) *decisive*: stock backup → rooted dev environment → `epdprobe` against `/dev/ebc` — answers F2
+   outright. Recommended order is (a) then (b), since (a) also yields the mode vocabulary the UI needs.
+3. **Is this unit the reference device** for the port (the Go 7's "one device everything is measured on")?
+   If so it must keep a working stock image, which means the backup before any experiment.
+
+## 12. `/dev/ebc` read out of the kernel, with no device (2026-12-02)
+
+This is gate **G1b** done offline: the command numbers, the update struct size and the
+accepted mode values, taken from `downloads/goc7/kernel-9661` alone. Tools:
+`tools/epdbridge/probe/kimage.py` (string→reference→disasm over a raw ARM64 `Image`),
+`ioctlmap.py` (annotates a dispatcher with the strings each arm references),
+`ebcdisp.py`.
+
+**Kernel identity.** Banner `Linux version 4.19.157-perf-g9166c6b52b21-dirty`, built with
+**clang 10.0.7** and ThinLTO (cross-TU inlining is visible in the output). Raw ARM64
+`Image`: `text_offset 0x80000`, `image_size 0x3b2b000`, no `IKCONFIG`, no usable symbol
+table. Consistent with the survey's `ro.kernel.version = 4.19`; the running `uname -r` is
+not in the surviving artifacts and should be re-read once (cheap, and it proves this
+kernel is the one in use).
+
+**Addressing model, and two tools bugs that hid it.** `VA == file offset + K` with `K`
+page-aligned, so `adrp`+`add` pairs resolve with *file-relative* arithmetic and the base
+need never be known. It looked for a while as though **no** code referenced the driver's
+strings; that was two bugs in my matcher, not a property of the kernel — (a) `adrp_refs`
+compared page *addresses* against a set of page *numbers*, and (b) the matcher required
+the `add`'s destination register to equal the `adrp`'s, which fails for the common
+`adrp x8, p ; add x0, x8, #off`. Both fixed; a "zero references" result on a
+position-independent image should be treated as a tool failure until reproduced by hand.
+Corollary, also learned the hard way: **static `file_operations` are not recoverable this
+way** — absolute pointers are relocation-relative and `.bss` is not in the file, so
+anchoring on `.unlocked_ioctl` is a dead end. Anchor on strings instead.
+
+**The driver.** Onyx's own `ONYXEPDC_FB $Revision: 2.0 $` / `ONYX_EBC_DRIVER_VERSION_2.00`.
+Its code is the contiguous region **0x520000–0x586000** (established by reference density:
+482/344/321/314/309 references per 64 KB block, against ≤49 everywhere else). Waveform
+machinery is `waveform_desc` + `lut_map[%x][%x][%x][%x]` + `dump_waveform_list` +
+`waveform_release_list`/`waveform_free_list` + `epdc_waveform_buf_release_and_clean`, with
+temperature compensation (`set temp[%d] temp_index[%d]`, `onyx_epdc_set_temp`).
+
+*Correction to §3 step 6 of `HANDOFF-gocolor7.md`:* `epd_lut_map_idx` and
+`epd_lut_map_waveform` **do not exist** in this kernel (`grep -c` = 0). Those names were
+recalled, not read. The real identifiers are the ones above.
+
+**`ebc_ioctl` = 0x57161c.** Signature is the 4.19 form `(struct file *f, unsigned cmd,
+unsigned long arg)` — `w1`→`w21` is cmd, `x2`→`x20` is arg, `file->private_data` at
+`[x0, #0xc8]`. Dispatch is a jump table, not a compare chain:
+
+```
+0x571664  mov  w9, #-0x7002
+0x571668  add  w9, w21, w9        ; idx = cmd - 0x7002
+0x57166c  cmp  w9, #0x27
+0x571670  b.hi 0x5745f0           ; outside 0x7002..0x7029 -> reject
+0x571674  adrp x10, #0x1643000 ; add x10, x10, #0x9ec   ; u16 offsets, 40 entries
+0x571688  br   x11
+```
+
+So the **`_IO(0x70, n)` numbering our daemon already uses is intact on the Color 7**, and
+the accepted set is exactly the range whose table entries are not the reject arm:
+
+| accepted | rejected in-range |
+|---|---|
+| `0x7002` `0x7006` `0x7008` `0x7009` `0x700a` `0x700b` `0x700c` `0x700e` `0x701d` `0x701f` `0x7021` `0x7024`–`0x7029` | everything else in `0x7002..0x7029` |
+
+`0x700c` (**our `CMD_UPDATE`**) and `0x7006` (**our `CMD_SCHEME`**) are both there.
+`0x7002` reads the driver serial (`GET_EBC_DRIVER_SN`, a 30-byte copy).
+
+**Every accepted command, its arm, and what it touches** (`u16` table at `0x16439ec`,
+relative to `adr x11, #0x57174c`; the reject arm is `0x5746b0`, which is where the other 23
+in-range numbers go). Each entry point lands inside an inlined `access_ok()`, so the
+*body* is reached by the first unconditional branch:
+
+| cmd | entry | body | shape |
+|---|---|---|---|
+| `0x7002` | `0x5726f0` | — | 30-byte serial copy (`GET_EBC_DRIVER_SN`) |
+| `0x7006` | `0x57174c` | `0x572b50` | `get_user`; nearest diagnostic `SET_EBC_UPDATE_SCHEME` (inferred, not proven unique) |
+| `0x7008` | `0x571930` | `0x572c20` | `put_user(1)` — getter |
+| `0x7009` | `0x5719b0` | `0x572c90` | SEND_UPDATE family |
+| `0x700a` | `0x571a30` | `0x572840` | SEND_UPDATE: `copy_from_user(0x28)`, prints marker/flags |
+| `0x700b` | `0x572770` | — | — |
+| `0x700c` | `0x571ab0` | `0x572840` | SEND_UPDATE, joins `0x700a` after the copy |
+| `0x700e` | `0x571b88` | — | — |
+| `0x701d` `0x7021` `0x7024`–`0x7027` `0x7029` | `0x571c08` … `0x571fe8` | `0x572d60` … `0x5730b0` | scalar `get_user` **setters** |
+| `0x701f` `0x7028` | `0x571c54` `0x571f64` | `0x572dc8` `0x573040` | scalar `put_user` **getters** |
+
+The scalars write TCON parameters — the register names reachable from these arms are
+`CMD_TCON_CONTRAST`, `CMD_TCON_DISPLAY_MODE`, `CMD_TCON_A2_FRAME_NUM`,
+`CMD_TCON_A2_THRESHOLD_WHITE`, `CMD_TCON_A2_THRESHOLD_BLACK`, `CMD_TCON_DEBOUNCE_PARM`,
+`CMD_TCON_AUTO_MODE_CTRL`, `CMD_TCON_GC_FULL_MODE` — which is the same vocabulary the
+vendor app exposes through `oec_service` (§10). Naming saturates here: individual scalar
+commands cannot be tied to a *unique* name offline, because the diagnostic `pr_info`s sit on
+conditional paths shared by several arms and the strings are `[%s]`-formatted at runtime.
+Per §15 the mode/waveform index is table-driven anyway, so the precise scalar names are not
+needed for the port; what is needed is permission to touch `/dev/ebc` at all.
+
+**The update struct is 40 bytes, not 72.** Five entry points — `0x7006`, `0x7008`,
+`0x7009`, `0x700a`, `0x700c` — share one implementation which does
+`copy_from_user(buf, arg, 0x28)` and prints
+`SET_EBC_SEND_UPDATE -- update_marker[%d] flags[0x%x]`. With the buffer at `sp+0x10`, the
+fields the driver actually touches are:
+
+| struct off | loaded as | how |
+|---|---|---|
+| `0x10` | `w9` (`ldp` at 0x571a94) | gated, see below |
+| `0x14` | `w8` (`ldp` at 0x571a94) | `cmp #1` |
+| `0x18` | update_marker | printed |
+| `0x20` | flags | `tbnz` bits **16, 17, 18** (`0x10000`, `0x20000`, `0x40000`) |
+| `0x24` | dither | |
+
+Two consequences for `tools/epdbridge/cleanbuild/epdbridge.c:59-71`, which declares a
+72-byte `struct ebc_update` ending in `quant_bit` + `alt_buffer_data`:
+
+1. The Color 7 driver **never reads `quant_bit` or `alt_buffer_data`** — it copies 40
+   bytes. Passing the long struct is harmless, but `EPDC_FLAG_USE_ALT_BUFFER` (0x100) and
+   any quant-bit trick are dead on this panel and must not be part of a colour design.
+2. Our `UPD_FLAG_DRIVE 0x10000` is confirmed real: bit 16 is tested on this path (along
+   with two Onyx bits above the NXP set, `0x20000` and `0x40000`).
+
+**Accepted values of the mode field (`+0x10`).** Straight after the copy:
+
+```
+if (B == 1 && A == 2)  -> 0x572958
+if (A >  3)            -> 0x572830:  A == 4 -> 0x572a1c ; A == 0xff -> ok ; else reject
+if (A == 1)            -> 0x5729ec
+if (A == 2)            -> 0x572840
+else                   -> reject (0x5745f0)
+```
+
+so **`A ∈ {1, 2, 4, 0xff}` is accepted and `A == 0`, `A == 3` are rejected** — with `0xff`
+a deliberate sentinel with its own path. Each arm inlines `lfe5u_ctrl_send_cmd()` and names
+`CMD_TCON_GC_FULL_MODE`, i.e. the value is forwarded to the **LFE5U TCON bridge as a mode
+command**, not merely used as a LUT index.
+
+What that does *not* settle: whether `+0x10` is the same enum as the framework's
+`UPDATE_MODE_*` (§10.3: normal 0, DU 1, A2 2, REGAL 3, X 4, REGAL+ 5).
+
+> **Superseded by §15.** The value is an index into a per-panel mapping table that the driver
+> builds from `eink_waveform.wbf`, so `{1, 2, 4, 0xff}` is the shape of this one code path and
+> must not be recorded as the panel's mode set.
+
+**Also found:** a second, folded dispatcher in the same region — `cmd ∈ [0x7202, 0x7212]`
+(18-entry table at `0x1643a3c`) plus `0x7301`, `0x7302`, `0x7310`, `0x7311`. Its device
+identity is not established. A third cluster with `0x7006`–`0x7010` at `0x99bde0` turned
+out **not** to be the EBC driver at all (wrong region by the density test) — a reminder to
+place code by string-reference density before naming a function.
+
+**Still unknown:** how a LUT index maps to panel data, the `temp_index` table, what the
+five SEND_UPDATE entry points differ by, and every measurement of actual panel behaviour.
+
+## 13. Colour lives in firmware files, not in the driver (2026-12-03)
+
+The most consequential finding of the kernel pass, and it changes what G1b has to be.
+
+**The driver loads the waveforms at runtime.** `onyx_epdc_init_wavefw` /
+`onyx_epdc_fb_fw_handler` build a directory with the template **`/%s/waveform/`** and
+`request_firmware_nowait` a file whose default name is **`eink_waveform.wbf`**
+(`%s(): Error! Can't find any waveform file!`, `Vendor Can't find firmware. Trying fallback
+fw [%s]!`). A rodata filename table at **0x3334148** lists the whole set, relative to the
+firmware search path:
+
+```
+waveform/eink_waveform.wbf                 # the display waveforms
+mxo/mxo1300_nvcm_81.ied   mxo/mxo1300_nvcm_82.ied   mxo/mxo1300_nvcm_83.ied
+mxo/mxo4300_nvcm_81.ied   mxo/mxo4300_nvcm_82.ied
+lfcpnx/lfcpnx100_tcon_fw_{91,92,94,97,98,99,a7}.bin
+```
+
+The `.wbf` is a parsed container, not a blob: the parser reports `fpl_material_version`,
+`waveform_mode_version[0x10]`, `WFM_REV[0x16]`, `frame_rate`, `waveform_lookup_table_fmt`,
+`waveform_mode_table_address`, `mode_num`, `temp_num`, and refuses unknown
+`waveform_file_format`. So it holds a **mode × temperature table of waveforms** — matching
+`lut_map[%x][%x][%x][%x]` and `set temp[%d] temp_index[%d]` in §12.
+
+**What the hardware actually is**, from `overlay.dts` + the table above: the panel is not
+driven by a conventional EPD controller but by an **Onyx FPGA bridge** — `mxo1300@40`,
+`compatible = "onyx,mxo"`, on I2C at 0x40, with `program_enable_gpio`/`program_init_gpio`/
+`fpga_12v_core_en_gpio` (i.e. the FPGA is programmed at boot from the `.ied` bitstream) —
+feeding a TCON whose firmware is the `lfcpnx100` set (Lattice LFCPNX100; the older `lfe5u_*`
+symbols in §12 are the same driver's support for the smaller LFE5U family). Panel power is
+a **MAX17135** (`max17135@48`, VCOM regulator, `Unable to get VCOM regulator`).
+
+Corollaries, all of them narrowing the design:
+
+1. **Colour is generated inside the FPGA/TCON from the waveform file.** No amount of
+   userscript cleverness reproduces that physics; what a third-party update can choose is
+   the *waveform/mode index and the pixel encoding*, not the waveform itself.
+2. Therefore **any image we flash must carry those firmware files** at the same paths, or
+   the panel simply has no waveforms. They are ordinary files in the vendor firmware
+   directory — a read-only `adb pull` gets them, no root, no unlock.
+3. `onyx_waveform_mode_swap_regal_and_regal_plus` and
+   `onyx_waveform_mode_transform_init` explain §12's odd accepted set `{1,2,4,0xff}`: the
+   driver rewrites mode numbers at load, so the *runtime* enum is not the framework enum.
+   This is now the leading explanation of the 3-rejected/4-accepted result — still to be
+   confirmed by reading the transform, not by guessing.
+
+**Why the files were not obtained offline.** `payload.bin` is `Stored` in the zip, so its
+bytes are directly addressable, but its partition blobs are **compressed per install
+operation**: a 1.7 GB scan found 0 occurrences of `waveform` and no ext4/erofs superblock
+(the 7 "ext4" hits were random data with garbage volume names). Reaching `vendor` means
+re-running the 16-minute payload dump, then `simg2img` and an ext4 reader — **none of which
+exist on this host** (no `7z`, no `debugfs`, no `unsparse`). The 115 apparent `.wbf` hits
+are noise in compressed data. Cheapest correct route by a wide margin: read-only
+`adb pull` of the three directories on the stock unit.
+
+## 14. Where G1b stands
+
+Settled from the kernel alone (§12, §13): command space and accepted set; 40-byte update
+struct and which fields are live; flags bits actually tested; mode field accepted values;
+driver identity; waveform storage format and file paths; the true display chain.
+
+Done since that paragraph was written: the mode transform is read (§15) and the numbering
+hazard it exposes is documented (§16).
+
+Still open, in the order that will pay:
+
+1. the `.wbf` and its companions — header layout, mode × temp table, how many colour waveforms
+   exist (needs the file; one read-only `adb pull`, §13);
+2. the `w4` TCON sub-mode argument (5 vs 6 on the accepted paths, §16) — if colour mode is
+   selected there rather than by LUT index, a probe must set it;
+3. the *effect* of a mode on the panel — cannot be inferred from code, must be looked at, and
+   cannot be looked at through `screencap` (§3 rule 6);
+4. independently of all of the above, the §16 whitelist can be written and host-tested now.
+
+## 15. The mode enum is a table read out of the waveform file (2026-12-03)
+
+Resolves the loose end in §12 ("is `+0x10` the framework `UPDATE_MODE_*` enum?") with
+something better than a yes/no: the driver never uses a mode number directly.
+
+`get_waveform_mode_index` (**0x5514e8**) is the whole story:
+
+```
+x2 = [0x37ea000 + 0x89c]            ; selected transform-table row, or 0x7fffffff
+if (row unset)  pr_err(...); return -1
+if (mode > 0x10) return -1
+entry = 0x37ea000 + 0x2f8 + row * 0x4c      ; 76-byte descriptors, 19 of them
+return (mode == 0xe) ? mode : entry->map[mode]     ; map[] at +0x8, int32 per mode 0..16
+```
+
+So the number that arrives over `/dev/ebc` is an **index into a per-panel mapping table**,
+and the row of that table is chosen by a driver global that is filled in while parsing the
+`.wbf`. The table lives at `0x37ea000+0x2f8`, i.e. in `.data` — **zero-filled in the `Image`
+and only populated at boot from the firmware file**, which is exactly why it cannot be read
+offline.
+
+`onyx_waveform_mode_swap_regal_and_regal_plus` (**0x5511f8**) then walks all 19 descriptors
+by comparing `descriptor->field+0x00` against a runtime value and, on a match,
+**swaps `map[5]` (+0x1c) with `map[16]` (+0x48)** of that descriptor before logging
+`onyx_waveform_mode_swap_regal_and_regal_plus`. A third helper (0x551568) is
+"is this mode one of `map[5]`, `map[6]`, `map[16]`" — the Regal family, treated specially
+elsewhere.
+
+Two corrections to §12 follow, and both matter for the probe:
+
+* The accepted set **`{1, 2, 4, 0xff}` is the shape of one code path, not the panel's mode
+  list.** Any mode `0..0x10` can be legal at runtime; whether it does anything is decided by
+  `map[]`, which comes from `eink_waveform.wbf`. `0xff` is best read as "leave waveform
+  alone", not as a mode. Do **not** encode `1/2/4/0xff` as the colour-capable set in a
+  profile.
+* Because the mapping is per-panel data, the *only* safe way to name modes is the framework
+  enum (`UPDATE_MODE_normal 0 / DU 1 / A2 2 / REGAL 3 / X 4 / REGAL+ 5`, §10.3) passed
+  through `get_waveform_mode_index` semantics — i.e. **hand the driver the framework number
+  and let it map**, rather than pre-mapping in userspace. Our current daemon already passes
+  framework numbers, which is the right choice; the §12 numbers should be treated as
+  telemetry from one path, not as an ABI.
+
+This also closes decision **D3**'s evidence question: which refresh/colour modes are
+*honestly offerable* is a property of the `.wbf` shipped with this build, so the file is
+required reading before we expose a mode list in UI. See §13 for how to get it in one
+read-only command.
+
+## 16. Waveform numbering: two enums that collide (2026-12-03)
+
+Comparing the kernel's accepted values (§12) against what this repo's daemon already sends
+found a live porting hazard. Worth reading before any Go 7 → Color 7 code transfer.
+
+**What our daemon sends**, from `tools/epdbridge/cleanbuild/epdbridge.c` (measured on Go 7 /
+Palma hardware, not guessed) — lines 207-227, 1767, plus literals:
+
+| value | daemon name | meaning on our hardware |
+|---|---|---|
+| 1 | `WAVE_A2` "really DU" | DU |
+| 2 | `WAVE_GC16` | GC16 |
+| 3 | `WAVE_GC4` | |
+| 4 | `WAVE_A2_REAL` | A2 |
+| 5 | `WAVE_REGAL` | Regal |
+| 6 | `WAVE_REAGL` / `WAVE_GLD16` | |
+| 8 | `WAVE_DU4` (also a bare literal at line 8299) | |
+| 9 | `WAVE_REAGL_PLUS` | |
+| 11, 12 | `WAVE_GCC16`, `WAVE_DEEP_GC` | |
+| 15 | bare literal, line 9332 | |
+| 255 | `WAVE_AUTO` | |
+
+**What the Color 7's SEND_UPDATE path branches on**: `0x10` ∈ **{1, 2, 4, 0xff}** — exactly
+**DU, GC16, A2, AUTO**: the same three numbers that `epdbridge.c:135` records as *the only
+ones ever seen working on the Palma's glass*, plus AUTO. `0` and `3` are explicitly rejected;
+5, 6, 8, 9, 11, 12 and 15 take no path in that switch at all.
+
+> Strictly: those other values branch to the function's shared epilogue at `0x5745f0`, which
+> returns whatever `w8` holds — `-EFAULT` is set only on the sibling arm at `0x5745ec`. So the
+> driver does not clearly hand back `-EINVAL`; treat "no path" as "unvalidated", which is
+> worse than a clean refusal because a caller cannot tell.
+
+**The collision.** The vendor's Java-level enum (§10.3, from `framework-res`) is
+`UPDATE_MODE_normal 0, DU 1, A2 2, REGAL 3, X 4, REGAL_PLUS 5`. Numerically it overlaps our
+kernel numbers but *means different things at the same integers*:
+
+| int | our kernel-level meaning | vendor Java meaning |
+|---|---|---|
+| 2 | GC16 | A2 |
+| 4 | A2 | X |
+| 5 | Regal | Regal+ |
+| 0 | (rejected by the driver) | "normal", the vendor default |
+
+So any code that lifts a number from the vendor's settings layer and puts it in the ioctl's
+`waveform_mode`, or the other way round, silently picks the wrong waveform rather than
+failing. `get_waveform_mode_index` (§15) is the reconciling layer — which is exactly why the
+driver must be given the framework number and left to map it.
+
+**Two open points this raises, both cheap to settle once the `.wbf` is in hand:**
+
+1. `gocolor7_eac.json` says `useRegalPlusMode: true`, yet Regal(5)/Regal+(9) have no path in
+   the switch — consistent with Regal reaching the panel *through the transform table*
+   (`onyx_waveform_mode_swap_regal_and_regal_plus` swaps `map[5]`↔`map[16]`) rather than
+   through this fast path. Unproven.
+2. All four accepted paths call `lfe5u_ctrl_send_cmd()` with a further argument that differs
+   (`w4` = 5 on the `waveform 1` path, 6 on the `4`/`0xff` path) — a TCON-side mode number we
+   have not interpreted. If colour modes turn out to be selected there rather than by LUT
+   index, that changes what a probe must set.
+
+**Consequence for the port, to apply before G1b:** the Color 7 profile must whitelist
+`{1, 2, 4, 255}` at the ioctl boundary the way the Palma profile already does
+(`epdbridge.c:173`) — that single existing check is a good template — and every Go 7 code path
+that sends 5, 6, 8, 9, 11, 12 or 15 must be gated off or remapped, because the Color 7 driver
+will not reject them cleanly.
+
+## 17. The read-only session on the live unit (2026-12-03)
+
+One USB session, **no writes of any kind** (owner authorisation: option 1, and standing ground
+rule 1). Unit `6DE76BF0`, `model GoColor7`. This closed some gates and *falsified* one plan.
+
+**Kernel provenance: confirmed.** `uname -r` = `4.19.157-perf-g9166c6b52b21-dirty` — byte-identical
+to the kernel decoded out of the OTA (§12). Everything inferred from that `Image` applies to what
+is running. The `9661` in our filename is the build number, also seen in
+`ro.bootimage.build.fingerprint` = `Onyx/GoColor7/GoColor7:11/2026-05-19_23-44_4.2-rel_0519_c76f35ce8/9661`
+(vendor/ODM on Android 11, `ro.build.*` on 12 — a split tree).
+
+**The vendor's own kernel config came off the device.** `/proc/config.gz` is world-readable
+(SHA-256 `c5250db0d4204c23213a8f240e2c900bb248d6a31ed351cd6e3a4ed619eac6fd`, 5722 lines) — this is
+most of gate **G3**, which the plan had assumed would need the kernel source:
+
+| config | value | why it matters |
+|---|---|---|
+| `CONFIG_FB_ONYX_SOFTWARE_EPDC` | `=y` | the software-EPDC family, as §12 implied |
+| `CONFIG_ONYX_EPDC_TCON_TYPE_LCDIF` | `=y` | **`TCON_TYPE_EBC` is not set** — the EBC path in the binary is not the selected TCON |
+| `CONFIG_ONYX_EPDC_DISPLAY_BUF_PIXEL_FORMAT_RGBA` | `=y` | GGGG not set: the display buffer is **RGBA**, so colour is carried as pixels, not as an index |
+| `CONFIG_ONYX_EPDC_FIRMWARE_WAVEFORM_KERNEL` | `=y` | waveform-from-kernel-firmware build option (§13's file route) |
+| `CONFIG_ONYX_EPDC_INIT_WAVE_FLASH` | not set | waveforms do not come from panel flash |
+| `CONFIG_ONYX_EPDC_SEND_MODE_VIDEO`, `_SEGMENT`, `_PANEL_DATA_CTRL_END_SWAP` | `=y` | panel wiring details for any DT we author |
+| `CONFIG_MODULES` | `=y` | and **`CONFIG_MODULE_SIG` is not set** → unsigned out-of-tree modules are acceptable input |
+| `CONFIG_LOCALVERSION` | `"-perf"`, `AUTO=y` | explains the exact `uname` |
+
+`CONFIG_EXTRA_FIRMWARE` names the whole firmware set from §13
+(`waveform/eink_waveform.wbf`, `mxo/mxo1300_nvcm_{81,82,83}.ied`, `mxo/mxo4300_nvcm_{81,82}.ied`,
+`lfcpnx/lfcpnx100_tcon_fw_{91,92,94,97,98,99,9e,a7}.bin`). That *looked* like a gift — extra
+firmware is normally embedded as a cpio and would have meant we already had the waveforms. It is
+not: `boot.img`'s kernel (gzip at `0x1000`, `kernel_size` `0x23136d7`, decompressed to
+60,547,584 B — identical to our `kernel-9661`, so that file was never truncated; the
+`image_size` header field is larger only because it counts BSS) contains **no cpio archive**
+(`070701` appears 5 times in the Image and 0 times in `boot.img`; the single valid header is a
+`dev/c` node), and the §13 filename table is a plain string list with names packed back-to-back
+(`...waveform/eink_waveform.wbf\0\0\0\0\0\0mxo/mxo1...`), not cpio headers. So the config declares
+the list but the **contents are not in the kernel** — they live in `/vendor/firmware`.
+
+**Which is the plan that failed.** `/vendor/firmware` is unreadable to `shell`: not a mode bit but
+SELinux — `ls` cannot even `stat` it (`d?????????`), label `u:object_r:vendor_file:s0`,
+`getenforce` = `Enforcing`. The `adb pull` route in §2 of the handoff does not work without root.
+Recorded as a dead end rather than retried with a workaround.
+
+**Live driver state that *was* readable** (all read-only; every write-only node left alone):
+
+* `/sys/class/ebc/` — `chipid` = `0x43202b41`, `version` = **`mxo1300-0x1e81978`**, `verity` = 1,
+  `verity_fw` = 1, `verity_repeat` = 0; `dump_reg` returns a masked `mxo reg  = *****`;
+  `erase` and `force_update_fw` are `--w-------` and were not touched.
+* `/sys/devices/platform/onyx_epdc_fb.0/waveform_version` = `onyx waveform sg`.
+* `/sys/devices/virtual/sepdc/debug/` — `status` =
+  `epdctask_status[0] wf_status[99] wftask_wf_status[99] wftask_status[0] wb_status[30] wb_wf_status[0] cb_state[99] epdc_active_luts[0x0][0x0][0x0][0x0] all_frames_completed[0] frame[3973:3973:3973]`,
+  `update_err` = 0, `dump_list` = 1, `debug_level` = 0, `cut_frame_num` = 3, `update_disable` = 0,
+  and `panel_init` / `panel_clean` / `panel_last` all `ok`. (A frame counter we can read from an
+  unprivileged context is useful later: it is an *honest* check that an update reached the glass.)
+* the `mxo` driver is bound at `i2c-2/2-0040`, exactly as `overlay.dts` said (§13).
+
+**Node access — the decisive result for the plan:**
+
+| node | mode | label | consequence |
+|---|---|---|---|
+| `/dev/ebc` | `crw------- root root` | `ebc_device` | **no unprivileged access, ever.** The vendor app cannot be doing the ioctl itself; it must go through a privileged service |
+| `/dev/dri/card0` | `crw-rw-rw-` (0666) | `graphics_device` | DAC allows anyone; only SELinux is untested (see the toolchain note) |
+| `/dev/onyx` | stat itself denied | — | not a route |
+| fbdev | **absent** | — | no `/dev/graphics`, `/sys/class/graphics` empty → the stack is DRM (`card0-DSI-1`, `card0-DSI-2`, `sde-crtc-0/1`) |
+
+Two things follow. First, **the architecture matches ours already**: `open_all()` in
+`tools/epdbridge/cleanbuild/epdbridge.c:10103-10110` opens `/dev/ebc` *and* `/dev/dri/card0`
+(plus `DRM_CLIENT_CAP_UNIVERSAL_PLANES`), so the Color 7 is not a rewrite — it is a new profile on
+the same model. Second, because `/dev/ebc` is 0600 root, **an update path is only reachable from a
+rooted context** — which is what the GSI already provides (decision **D1/D2** stand, and the
+"app-side only" idea is dead).
+
+**Panel geometry carries over.** `dumpsys display`: one mode, **1264 x 1680 @ 40 Hz**, density 300
+(300.052 x 300.507 dpi), `colorMode 0` with `supportedColorModes [0]` (NATIVE only — no colour-mode
+negotiation at the DRM/HWC level), no HDR, `port=129`, `manufacturerPnpId=QCM`. Identical resolution
+and density to the Go 7 profile, so `SCREEN_W/SCREEN_H` and the layout work transfer unchanged.
+
+**The vendor's real colour/refresh knobs are per-app JSON in `oec_service`.**
+`dumpsys oec_service` emits 42 `EACAppConfig` blobs (saved). Aggregated across all of them:
+
+| field | observed | reading |
+|---|---|---|
+| `refreshModeIndex` | `refresh_mode_4` ×32, `refresh_mode_3` ×10 | the vendor's own mode names — and **not** the numbers in §12/§16 |
+| `updateMode` | `0` ×40, `2` ×2 | |
+| `supportRegal` | **`false` ×42** | independent corroboration of §16: no Regal path on this panel |
+| `bwMode` | `0` ×42 | B&W mode is a *per-app* override, not global |
+| `cfaColorBrightness` / `cfaColorSaturation` / `cfaColorSaturationMin` | 0 / {0, 50} / 60 | **CFA = colour filter array**: a Kaleido-type panel whose colour is tuned per app |
+| `ditherThreshold` | 128 ×37, 180 ×5 | |
+| `monoLevel` 10, `contrast` 30, `gcInterval` 20, `antiFlicker` 10, `turbo` 0, `colorMode` `vivid` | constant | |
+| `supportEAC` | `true` for the reading/browser apps | EAC (text enhancement) is opted in per app |
+
+So "colour mode" on this machine is not one ioctl: it is (`waveform mode` × `CFA colour tuning` ×
+`per-app policy`). Any BookEDoS shim has to cooperate with `oec_service` rather than write over it.
+
+**Toolchain loss — why the DRM question is still open.** `tools/epdbridge/probe/epdprobe.c` and its
+`BUILD.md` are gone from disk (never committed, not recoverable), and the Android NDK that built it
+(`~/Library/Android/ndk/25.2.9519653`) is no longer on this machine — both existed earlier in this
+session. So no new on-device binary could be compiled: whether `shell`'s SELinux domain may
+`ioctl` the world-writable `/dev/dri/card0`, and whether the Onyx controls appear as DRM object
+properties, remain untested. Lesson recorded: probe code gets committed in the same step it is written.
