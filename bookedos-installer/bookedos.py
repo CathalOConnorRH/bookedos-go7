@@ -33,6 +33,7 @@ Run:  double-click "Start on Mac.command" or "Start on Windows.bat", or  sh star
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -56,7 +57,7 @@ if __name__ == "__main__":
     # wholedisk.py imports this module as "bookedos": one module, so its errors are this file's errors
     sys.modules.setdefault("bookedos", sys.modules[__name__])
 
-VERSION = "3.3"
+VERSION = "3.4"
 HERE = Path(__file__).resolve().parent
 # The kit a person downloads shows only the starters, README.md, backups and logs at its top; this file, the tests and
 # the payload sit in its installer-files folder. What the person keeps (backups, logs, the fetched loader, resume
@@ -80,6 +81,14 @@ BACKUPS = ROOT / "backups"
 LOGS = ROOT / "logs"
 STATE = ROOT / ".state"
 TOOLS = ROOT / ".tools"
+# The firmware profile's signing keys (tools/release/make_profile.py): {key id: base64 DER public key}. A profile signed
+# by any other key is refused. MAINTAINER_KEYS (a file a maintainer puts in .state on their own computer, never in the
+# kit) admits a profile bound to one unit: qualifying a new Onyx firmware on the maintainer's own tablet.
+PROFILE_KEYS = {   # profile-1 (2026-12-02, P-256; private half only in the maintainer's key folder and keychain, never in the kit)
+    "cc283c40c2648bcecb7bc6693a98914b7e02f938661766bcd83aaabeb4f8a536":
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4XRHcmtPhZtH42qUyX05JxN5tn8gALQx/hrWkV8qoefF3Nnnf3VpwAuXXgSC3avX0uiKlM1goKqGoh8pDb01VQ==",   # gitleaks:allow (a public key)
+}
+MAINTAINER_KEYS = STATE / "maintainer-keys.json"
 
 PLATFORM_TOOLS = {
     "darwin": "https://dl.google.com/android/repository/platform-tools-latest-darwin.zip",
@@ -186,9 +195,13 @@ TAGLINE = "  the private Android 17 for the Boox Go 7"
 ADB_STEPS = """
   Connect the device with any USB cable, straight into this computer (no hub), and turn on USB debugging:
 
-     1. On the device: Settings > About > tap 'Build number' 7 times.
-     2. Settings > System > Developer options > USB debugging: on.
-     3. When the device asks to allow USB debugging from this computer, allow it.
+     1. On Boox's own system: open Apps, tap the menu (three lines) > App Management,
+        and turn on USB debug mode.
+        On BookedOS USB debugging is already on: pull down the notifications, tap
+        'Charging this device via USB' and choose File transfer.
+     2. When the device asks to allow USB debugging from this computer, allow it.
+        If it does not ask: pull down its notifications, tap 'Charging this device
+        via USB' and choose File transfer. The question then appears.
 
   This screen then switches the device to EDL mode by itself and says "EDL connection detected".
   If the device does not start, or USB debugging cannot be turned on, use the EDL cable steps shown below.
@@ -2149,7 +2162,11 @@ class Restore:
         folder = folder or self.choose()
         if not folder:
             return False
-        if (load_manifest(folder) or {}).get("kind") == "whole-device":
+        fm = load_manifest(folder) or {}
+        if fm.get("kind") == "whole-device" and (fm.get("capture") or {}).get("coherence") == 2:
+            import anyfw          # a backup the one-connection installer made: any slot, same unit only
+            return anyfw.Recover(self.env, ui, self.edl, folder, SITE, LOADER_SHA, USB_VID, PID_EDL).run()
+        if fm.get("kind") == "whole-device":
             return self.whole(folder)
         m = verify_backup(folder, ui)
         if not m:
@@ -2403,9 +2420,10 @@ class Heal:
 
     def device_ready(self) -> bool:
         ui = self.ui
-        ui.say("  On the device: Settings > About > tap 'Build number' 7 times, then")
-        ui.say("  Settings > System > Developer options > USB debugging: on. Plug in a normal USB cable")
-        ui.say("  (or the EDL cable without pressing its button).")
+        ui.say("  On Boox's own system: Apps > menu (three lines) > App Management > USB debug mode: on.")
+        ui.say("  On BookedOS USB debugging is already on: plug in a normal USB cable (or the EDL cable")
+        ui.say("  without pressing its button), pull down the notifications, tap 'Charging this device")
+        ui.say("  via USB' and choose File transfer.")
         ui.say("  When the device asks to allow USB debugging from this computer, allow it.")
         said = None
         for _ in range(self.wait_seconds // 2):
@@ -3139,16 +3157,37 @@ def main(argv=None) -> int:
         ui.close()
 
 
+def profile_keys(path_maintainer: Path = None):
+    """The pinned profile keys, and a maintainer's own keys when that file exists on this computer."""
+    pub = {k: base64.b64decode(v) for k, v in PROFILE_KEYS.items()}
+    maint = {}
+    try:
+        maint = {k: base64.b64decode(v) for k, v in json.loads((path_maintainer or MAINTAINER_KEYS).read_text()).items()}
+    except (OSError, ValueError):
+        pass
+    return pub, maint
+
+
 def menu(ui, env, edl, backups_root, image_dir, heal_runner=None) -> int:
+    any_layout = (json.loads((image_dir / "manifest.json").read_text()).get("layout") == "any"
+                  if (image_dir / "manifest.json").is_file() else False)
     while True:
         ui.head("What would you like to do?")
         try:
-            i = ui.pick("Choose", ["Install BookedOS (backs up first, all in one go)",
-                                   "Back up the device (to this computer)",
-                                   "Restore a backup",
-                                   "Heal the stock firmware (privacy)",
-                                   "Upgrade to BookedOS, step by step",
-                                   "Quit"])
+            if any_layout:
+                i = ui.pick("Choose", ["Install BookedOS (backs up first, all in one go)",
+                                       "Back up the tablet (to this computer)",
+                                       "Restore a backup",
+                                       "Heal the stock firmware (privacy)",
+                                       "Quit"])
+                i = {0: 0, 1: 1, 2: 2, 3: 3, 4: 5}.get(i, i)
+            else:
+                i = ui.pick("Choose", ["Install BookedOS (backs up first, all in one go)",
+                                       "Back up the device (to this computer)",
+                                       "Restore a backup",
+                                       "Heal the stock firmware (privacy)",
+                                       "Upgrade to BookedOS, step by step",
+                                       "Quit"])
         except KeyboardInterrupt:
             ui.say("\n  Bye.")
             return 0
@@ -3158,7 +3197,16 @@ def menu(ui, env, edl, backups_root, image_dir, heal_runner=None) -> int:
         try:
             if i is None:
                 continue
-            if i == 0:
+            if any_layout and i in (0, 1):
+                import anyfw
+                tool = f"BookedOS installer {VERSION}"
+                if i == 0:
+                    pub, maint = profile_keys()
+                    anyfw.Install(env, ui, edl, image_dir, backups_root, pub, SITE, LOADER_SHA, USB_VID, PID_EDL, tool,
+                                  maintainer_keys=maint).run()
+                else:
+                    anyfw.BackupJob(env, ui, edl, backups_root, SITE, LOADER_SHA, USB_VID, PID_EDL, tool).run()
+            elif i == 0:
                 Upgrade(env, ui, edl, image_dir, backups_root, one_go=True).run()
             elif i == 1:
                 Backup(env, ui, edl, backups_root).run()

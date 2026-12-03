@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Launcher overlay: no live (ticking) clock icon on e-paper. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.bookedos.overlay.launcher" android:versionCode="10" android:versionName="10">
+    package="com.bookedos.overlay.launcher" android:versionCode="13" android:versionName="13">
     <overlay android:targetPackage="com.android.launcher3" android:priority="1" />
     <application android:hasCode="false" />
 </manifest>

@@ -8,8 +8,8 @@ full_every=0
 cold=8
 warm=32
 animate=0
-live=0
-idle_clean_s=3
+live=-1
+idle_clean_s=1
 clean_on_switch=1
 bold_text=0
 high_contrast=1
@@ -61,3 +61,10 @@ light_app=com.bookedos.reader:8:26
 preset=*:Recommended
 verbose=0
 lock_page=0
+# 2026-12-02, the 4.3.1 kernel, chosen by eye (style 3 + fast finish): scroll live in real A2 with the 1-bit dither flag,
+# then one regional Regal clean ~0.12 s after the page stops; the screenshot guard checks after it
+wave_live=4
+wave_dither=1
+scroll_finish_ms=80
+scroll_finish_wave=5
+scroll_finish_cap=0

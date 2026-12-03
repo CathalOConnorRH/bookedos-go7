@@ -1,0 +1,66 @@
+<!doctype html><html><body><pre id="out"></pre><script>
+const P=new URLSearchParams(location.search);
+const YAW=+(P.get('yaw')||-24)*Math.PI/180, PITCH=+(P.get('pitch')||12)*Math.PI/180, DEPTH=+(P.get('depth')||70);
+const SZ=1680, HEAD=+(P.get('head')||720), CX=840, CY=+(P.get('cy')||1010), F=2600;
+const FRONT=P.get('front')||'#aaaaaa', BACK=P.get('back')||'#d4d4d4', LWF=+(P.get('lwf')||5), LWB=+(P.get('lwb')||3), BG=P.get('bg')||'#fff';
+const img=new Image();
+img.onload=()=>{
+  const UP=3,w=img.width*UP,h=img.height*UP,c=document.createElement('canvas'); c.width=w; c.height=h;
+  const g=c.getContext('2d'); g.imageSmoothingQuality='high'; g.filter='blur(2px)'; g.drawImage(img,0,0,w,h); const d=g.getImageData(0,0,w,h).data;
+  const A=(x,y)=>(x<0||y<0||x>=w||y>=h)?0:(d[(y*w+x)*4+3]*(255-d[(y*w+x)*4])/255);
+  const T=110, Pm=new Map(), adj=new Map();
+  const ept=(k,x0,y0,x1,y1)=>{ if(!Pm.has(k)){const a=A(x0,y0),b=A(x1,y1),t=(T-a)/(b-a); Pm.set(k,[x0+(x1-x0)*t,y0+(y1-y0)*t]);} return k; };
+  const link=(a,b)=>{ (adj.get(a)||adj.set(a,[]).get(a)).push(b); (adj.get(b)||adj.set(b,[]).get(b)).push(a); };
+  for(let y=-1;y<h;y++) for(let x=-1;x<w;x++){
+    const a=A(x,y)>T,b=A(x+1,y)>T,cc=A(x+1,y+1)>T,dd=A(x,y+1)>T, k=(a?8:0)|(b?4:0)|(cc?2:0)|(dd?1:0);
+    if(k===0||k===15) continue;
+    const top=()=>ept('h'+x+','+y,x,y,x+1,y), right=()=>ept('v'+(x+1)+','+y,x+1,y,x+1,y+1),
+          bot=()=>ept('h'+x+','+(y+1),x,y+1,x+1,y+1), left=()=>ept('v'+x+','+y,x,y,x,y+1);
+    const S={1:[[left,bot]],2:[[bot,right]],3:[[left,right]],4:[[top,right]],5:[[left,top],[bot,right]],6:[[top,bot]],7:[[left,top]],
+             8:[[left,top]],9:[[top,bot]],10:[[left,bot],[top,right]],11:[[top,right]],12:[[left,right]],13:[[bot,right]],14:[[left,bot]]}[k];
+    for(const [p,q] of S) link(p(),q());
+  }
+  const seen=new Set(), loops=[];
+  for(const k of adj.keys()){ if(seen.has(k)) continue; const L=[]; let cur=k, prev=null;
+    while(cur!==undefined && !seen.has(cur)){ seen.add(cur); L.push(Pm.get(cur)); const n=adj.get(cur); const nx=n.find(z=>z!==prev&&!seen.has(z)); prev=cur; cur=nx; }
+    if(L.length>40) loops.push(L); }
+  const smooth=L=>L.map((p,i)=>{const a=L[(i-1+L.length)%L.length],b=L[(i+1)%L.length]; return [(a[0]+2*p[0]+b[0])/4,(a[1]+2*p[1]+b[1])/4];});
+  const resample=(L,step)=>{const o=[];let acc=0;for(let i=0;i<L.length;i++){const a=L[i],b=L[(i+1)%L.length];const d=Math.hypot(b[0]-a[0],b[1]-a[1]);let t=step-acc;while(t<=d){o.push([a[0]+(b[0]-a[0])*t/d,a[1]+(b[1]-a[1])*t/d]);t+=step;}acc=(acc+d)%step;}return o;};
+  let LS=loops.map(L=>resample(L,2)); for(let r=0;r<14;r++) LS=LS.map(smooth);
+  let minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9;
+  for(const L of LS) for(const [x,y] of L){minx=Math.min(minx,x);maxx=Math.max(maxx,x);miny=Math.min(miny,y);maxy=Math.max(maxy,y);}
+  const s=HEAD/(maxx-minx), cx=(minx+maxx)/2, cy=(miny+maxy)/2;
+  // connectors: sharp corners plus left/right/top/bottom extremes of each loop, spaced
+  const conn=[], RIB=+(P.get('rib')||0);
+  if(RIB) for(const L of LS){ let acc=0; for(let i=0;i<L.length;i++){ const a=L[i],b=L[(i+1)%L.length]; acc+=Math.hypot(b[0]-a[0],b[1]-a[1])*s; if(acc>=RIB){acc=0; conn.push(a);} } }
+  for(const L of LS){ const n=L.length;
+    for(let i=0;i<n;i++){ const a=L[(i-5+n)%n],p=L[i],b=L[(i+5)%n];
+      const u=[p[0]-a[0],p[1]-a[1]], v=[b[0]-p[0],b[1]-p[1]];
+      const ang=Math.acos(Math.max(-1,Math.min(1,(u[0]*v[0]+u[1]*v[1])/(Math.hypot(...u)*Math.hypot(...v)+1e-9))));
+      if(!RIB && ang>0.9 && !conn.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])*s<60)) conn.push(p); }
+    // silhouette points for this view: where the outline's tangent lines up with the extrusion direction
+    let ext=[0,0,0,0].map(()=>null);
+    L.forEach(p=>{ if(!ext[0]||p[0]<ext[0][0]) ext[0]=p; if(!ext[1]||p[0]>ext[1][0]) ext[1]=p; if(!ext[2]||p[1]<ext[2][1]) ext[2]=p; if(!ext[3]||p[1]>ext[3][1]) ext[3]=p; });
+    for(const p of ext) if(!conn.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])*s<40)) conn.push(p);
+  }
+  const cyw=Math.cos(YAW), syw=Math.sin(YAW), cp=Math.cos(PITCH), sp=Math.sin(PITCH);
+  const pr=(x,y,z)=>{ let X=(x-cx)*s, Y=(y-cy)*s, Z=z;
+    let X1=X*cyw+Z*syw, Z1=-X*syw+Z*cyw;           // yaw
+    let Y2=Y*cp-Z1*sp, Z2=Y*sp+Z1*cp;              // pitch
+    const k=F/(F-Z2); return [CX+X1*k, CY+Y2*k]; };
+  if(P.get('model')){   // the wireframe as data, for the live wallpaper's turn (BooxWallpaper): outline points every ~4 px, ribs, view
+    const r1=v=>Math.round(v*10)/10, pt=p=>[r1((p[0]-cx)*s),r1((p[1]-cy)*s)];
+    const thin=L=>L.filter((_,i)=>i%Math.max(1,Math.round(4/(2*s)))===0);
+    document.getElementById('out').textContent='MODEL'+JSON.stringify({size:SZ,cx:CX,cy:CY,f:F,depth:DEPTH,yaw:+(P.get('yaw')||-24),pitch:+(P.get('pitch')||12),
+      loops:LS.map(L=>thin(L).map(pt).flat()),ribs:conn.map(pt).flat()})+'ENDMODEL';
+    return; }
+  const out=document.createElement('canvas'); out.width=SZ; out.height=SZ; const o=out.getContext('2d');
+  o.fillStyle=BG; o.fillRect(0,0,SZ,SZ); o.lineJoin='round'; o.lineCap='round';
+  const face=(z,col,lw)=>{ o.strokeStyle=col; o.lineWidth=lw; for(const L of LS){ o.beginPath(); L.forEach((p,i)=>{const q=pr(p[0],p[1],z); i?o.lineTo(...q):o.moveTo(...q);}); o.closePath(); o.stroke(); } };
+  face(-DEPTH/2,BACK,LWB);
+  o.strokeStyle=BACK; o.lineWidth=LWB; o.beginPath(); for(const p of conn){ o.moveTo(...pr(p[0],p[1],-DEPTH/2)); o.lineTo(...pr(p[0],p[1],DEPTH/2)); } o.stroke();
+  face(DEPTH/2,FRONT,LWF);
+  document.getElementById('out').textContent=out.toDataURL('image/png');
+};
+img.src=P.get("logo")||"../../../branding/logo-512.png";
+</script></body></html>

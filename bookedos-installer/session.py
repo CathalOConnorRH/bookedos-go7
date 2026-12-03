@@ -1,0 +1,281 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""One owned EDL session (AGREED.md, Admission 3): the bundled EDL tool imported in this process, one USB handle
+claimed for the whole transaction, opened only on a fresh EDL entry the session itself witnesses (Sahara hello and
+the upload of the pinned loader). Any error closes it for good: nothing here reconnects. A device that rebooted
+re-enumerates on USB, so every later call on this handle fails and the session reports itself lost.
+
+Reads and writes are in bytes at absolute offsets of the eMMC user area (physical partition 0), sector aligned.
+"""
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+SECTOR = 512
+MAX_CHUNK = 16 << 20       # bytes per firehose read or program call
+
+
+class SessionError(Exception):
+    """The session could not be opened as required (nothing was sent to a loader of unknown origin)."""
+
+
+class SessionLost(Exception):
+    """The session's connection is gone or failed; the transaction must reconcile in a new session."""
+
+
+def parse_storage_info(ret) -> dict:
+    """edlclient's cmd_getstorageinfo returns (the loader's 'INFO: {"storage_info": {...}}' line, response), or a
+    response alone, or None. Returns the storage_info dict, empty when there is none."""
+    line = ret[0] if isinstance(ret, tuple) and ret else ret
+    if isinstance(line, dict):
+        return line
+    if isinstance(line, str) and '"storage_info"' in line:
+        try:
+            return json.loads(line.split("INFO:", 1)[-1])["storage_info"]
+        except (ValueError, KeyError, TypeError):
+            return {}
+    return {}
+
+
+class _held_interrupt:
+    """Ctrl+C during one loader command waits until the command's reply is in: a reply left in flight leaves the loader
+    unable to take the next command (seen 2026-12-01: a restart sent after an interrupted read did nothing). Only the
+    main thread can hold signals; elsewhere this does nothing."""
+
+    def __enter__(self):
+        import signal
+        import threading
+        self.got = []
+        self.old = None
+        if threading.current_thread() is threading.main_thread():
+            self.old = signal.signal(signal.SIGINT, lambda *_: self.got.append(1))
+        return self.got
+
+    def __exit__(self, *exc):
+        import signal
+        if self.old is not None:
+            signal.signal(signal.SIGINT, self.old)
+        return False
+
+
+class Session:
+    def __init__(self, site: Path, loader: Path, loader_sha256: str, vid: int, pid: int, unit: str = "",
+                 model_ok=None, log=print):
+        self.site, self.loader, self.loader_sha = site, loader, loader_sha256
+        self.vid, self.pid, self.unit_expected = vid, pid, unit
+        self.model_ok, self.log = model_ok, log
+        self.api = self.fh = None
+        self.first_mode = None
+        self.unit = None
+        self.disk = 0
+        self.lost = False
+        self.ops = 0
+
+    # ------------------------------------------------------------------ opening
+    def open(self, count_devices) -> "Session":
+        if hashlib.sha256(self.loader.read_bytes()).hexdigest() != self.loader_sha:
+            raise SessionError("the device loader in this folder does not match its record")
+        n = count_devices()
+        if n != 1:
+            raise SessionError(f"{n} devices in flashing mode; exactly one is required")
+        if str(self.site) not in sys.path:
+            sys.path.insert(0, str(self.site))
+        # edl.py parses sys.argv when first imported (module-level docopt); give it a command line it accepts
+        saved = sys.argv
+        sys.argv = [saved[0] if saved else "edl.py", "nop"]
+        try:
+            from edlclient import edl as edlmod
+        finally:
+            sys.argv = saved
+        from edlclient.Library.api import EDL_ARGS
+        from edlclient.Library import sahara as sh
+
+        session = self
+        real_doconnect = edlmod.main.doconnect
+
+        def witnessing_doconnect(self_, loop):
+            resp = real_doconnect(self_, loop)
+            if session.first_mode is None:
+                session.first_mode = resp.get("mode")
+                if session.first_mode != "sahara":
+                    # a loader is already running and we did not start it: send it nothing (AGREED.md R6-03)
+                    raise SessionError("the device is already running a flashing loader this installer did not "
+                                       "start; restart it into flashing mode again (fresh entry) and retry")
+            return resp
+
+        real_upload = sh.sahara.upload_loader
+
+        def checked_upload(self_, *a, **kw):
+            if session.model_ok and not session.model_ok(getattr(self_, "hwidstr", None), getattr(self_, "pkhash", None)):
+                raise SessionError("this device is not a model this installer supports; no loader was sent")
+            return real_upload(self_, *a, **kw)
+
+        # the tool's own usage text gives every option its default (the API's EDL_ARGS lacks some the loader
+        # client reads); the command is parsed but not run: an imported tool returns right after connecting
+        from docopt import docopt
+        args = docopt(edlmod.__doc__, argv=["printgpt", f"--loader={self.loader}", f"--vid=0x{self.vid:04x}",
+                                            f"--pid=0x{self.pid:04x}", "--memory=emmc"], help=False, version=None)
+        for k, v in EDL_ARGS.items():
+            args.setdefault(k, v)
+        edlmod.main.doconnect = witnessing_doconnect
+        sh.sahara.upload_loader = checked_upload
+        try:
+            self.api = edlmod.main(args)
+            status = self.api.run()
+        except SessionError:
+            self._release()
+            raise
+        except Exception as e:  # noqa: BLE001 the tool raises many kinds
+            self._release()
+            raise SessionError(f"the flashing connection could not be opened ({type(e).__name__}: {e})")
+        finally:
+            edlmod.main.doconnect = real_doconnect
+            sh.sahara.upload_loader = real_upload
+        if status not in (0, None) or getattr(self.api, "fh", None) is None:
+            self._drop()
+            raise SessionError("the flashing loader did not start")
+        self.fh = self.api.fh.firehose
+        self.unit = self._storage_unit()
+        if self.unit_expected and self.unit != self.unit_expected:
+            self.close()
+            raise SessionError(f"another unit: this connection reports {self.unit}, expected {self.unit_expected}")
+        return self
+
+    def _storage_unit(self) -> str:
+        info = parse_storage_info(self._call(lambda: self.fh.cmd_getstorageinfo()))
+        if info.get("serial_num") is None:
+            raise SessionLost("the storage did not report its serial")
+        try:
+            self.disk = int(info.get("total_blocks", 0)) * int(info.get("block_size", SECTOR) or SECTOR)
+        except (TypeError, ValueError):
+            self.disk = 0
+        return f"{info.get('manufacturer_id', 0)}:{info.get('serial_num')}"
+
+    # ------------------------------------------------------------------ the guarded call
+    def _call(self, fn):
+        if self.lost or self.fh is None:
+            raise SessionLost("the session is closed")
+        with _held_interrupt() as held:
+            try:
+                r = fn()
+            except BaseException as e:  # noqa: BLE001 the tool raises many kinds; an interrupt mid-command loses it
+                self.lost = True
+                raise SessionLost(f"{type(e).__name__}: {e}")
+        self.ops += 1
+        if held:
+            raise KeyboardInterrupt      # the command finished cleanly; the session stays usable (reset, close)
+        return r
+
+    @staticmethod
+    def _span(offset: int, length: int):
+        if offset % SECTOR or length % SECTOR or length <= 0:
+            raise ValueError("offset and length must be whole sectors")
+        return offset // SECTOR, length // SECTOR
+
+    # ------------------------------------------------------------------ operations
+    def read(self, offset: int, length: int) -> bytes:
+        out = bytearray()
+        start, count = self._span(offset, length)
+        step = MAX_CHUNK // SECTOR
+        while count:
+            n = min(step, count)
+            data = self._call(lambda: self._read_raw(start, n))
+            if data is None or len(data) != n * SECTOR:
+                self.lost = True
+                raise SessionLost(f"read at sector {start} failed")
+            out += data
+            start += n
+            count -= n
+        return bytes(out)
+
+    def _read_raw(self, start: int, n: int):
+        """One firehose read into memory with large USB transfers. The tool's cmd_read_buffer pulls one 512-byte
+        packet per transfer (about 6 MB/s on the Go 7); its file read uses 5 MiB transfers (about 30 MB/s). This is
+        the file read's protocol, kept in memory: the read command, the raw data, then the loader's ACK."""
+        fh = self.fh
+        cmd = (f'<?xml version="1.0" ?><data><read SECTOR_SIZE_IN_BYTES="{fh.cfg.SECTOR_SIZE_IN_BYTES}"'
+               f' num_partition_sectors="{n}" physical_partition_number="0" start_sector="{start}"/>\n</data>')
+        rsp = fh.xmlsend(cmd, fh.skipresponse)
+        if not rsp.resp:
+            return None
+        fh.cdc.xmlread = False
+        buf = bytearray()
+        left = n * SECTOR
+        empty = 0
+        try:
+            while left > 0:
+                tmp = fh.cdc.read(min(5 << 20, left))
+                if not tmp:
+                    empty += 1
+                    if empty > 50:
+                        return None
+                    continue
+                empty = 0
+                buf += tmp
+                left -= len(tmp)
+        finally:
+            fh.cdc.xmlread = True
+        wd = fh.wait_for_data()
+        r = fh.xml.getresponse(wd)
+        if not isinstance(r, dict) or r.get("value") != "ACK":
+            return None
+        return bytes(buf)
+
+    def program(self, offset: int, data: bytes):
+        start, count = self._span(offset, len(data))
+        step = MAX_CHUNK
+        pos = 0
+        while pos < len(data):
+            chunk = data[pos:pos + step]
+            ok = self._call(lambda: self.fh.cmd_program_buffer(0, start + pos // SECTOR, chunk, display=False))
+            if not ok:
+                self.lost = True
+                raise SessionLost(f"write at sector {start + pos // SECTOR} failed")
+            pos += len(chunk)
+
+    def erase(self, offset: int, length: int):
+        start, count = self._span(offset, length)
+        ok = self._call(lambda: self.fh.cmd_erase(0, start, count, display=False))
+        if not ok:
+            self.lost = True
+            raise SessionLost(f"erase at sector {start} failed")
+
+    def alive(self) -> bool:
+        try:
+            self._call(lambda: self.fh.cmd_nop())
+            return True
+        except SessionLost:
+            return False
+
+    # ------------------------------------------------------------------ closing
+    def reset(self) -> bool:
+        """Restart out of EDL. Only on a session this installer opened (never on a foreign loader)."""
+        try:
+            self._call(lambda: self.fh.cmd_reset())
+            return True
+        except SessionLost:
+            return False
+        finally:
+            self.close()
+
+    def close(self):
+        if self.api is not None:
+            try:
+                self.api.exit(cdc_close=True)
+            except Exception:  # noqa: BLE001
+                pass
+        self._drop()
+
+    def _release(self):
+        """Free the USB handle after a failed open, sending nothing to the device."""
+        cdc = getattr(self.api, "cdc", None)
+        if cdc is not None:
+            try:
+                cdc.close()
+            except Exception:  # noqa: BLE001
+                pass
+        self._drop()
+
+    def _drop(self):
+        self.lost = True
+        self.api = self.fh = None

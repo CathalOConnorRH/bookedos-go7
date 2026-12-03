@@ -107,6 +107,53 @@ class SystemSwapTest {
         assertEquals("system", s.guard.rolledBack()!!.kind)
     }
 
+    /**
+     * A tablet Onyx updated to 4.3 runs from slot B: super-head-431b.bin is the first 405,504 bytes of the installer's
+     * 4.3.1/_b assembly (2026-12-01: system_b, system_x, vendor_b, odm_b, product_b, system_ext_b in metadata slot 1,
+     * empty tables in slots 0 and 2). The swap and the guard's undo touch slot 1 only.
+     */
+    @Test
+    fun slotBSwapsSlotOneOnlyAndTheGuardUndoesIt() {
+        val sup = File(work, "b-super.img")
+        val head = javaClass.getResourceAsStream("/super-head-431b.bin")!!.use { it.readBytes() }
+        RandomAccessFile(sup, "rw").use { it.setLength(LpTableTest.SUPER_SIZE); it.seek(0); it.write(head) }
+        val meta = File(work, "b-metadata").apply { mkdirs() }
+        val rebooted = File(work, "b-rebooted")
+        val env = mapOf("BOOTGUARD_DIR" to meta.path, "BOOTGUARD_REBOOT" to "touch ${rebooted.path}")
+        val guard = ScriptGuard(listOf("sh", script.path), env)
+        fun start() {
+            val pb = ProcessBuilder("sh", script.path, "check").redirectErrorStream(true)
+            pb.environment().putAll(env)
+            val p = pb.start(); p.inputStream.readBytes(); p.waitFor()
+        }
+        val swap = SystemSwap(sup.path, meta, suffix = "_b")
+        assertFalse(SystemSwap(sup.path, meta).hasSpare())                                 // read as slot A: no table
+        assertFalse(SystemSwap(sup.path, meta, suffix = "_c").hasSpare())
+        assertTrue(swap.hasSpare())
+        assertEquals("system_b", swap.running)
+        fun names() = swap.table().partitions.associate { it.name to it.extents.first().start }
+        val before = names()
+        assertEquals(listOf("system_b", "system_x", "vendor_b", "odm_b", "product_b", "system_ext_b"), swap.table().partitions.map { it.name })
+        fun regions() = RandomAccessFile(sup, "r").use { d ->
+            val g = LpIo.readGeometry(d); (0 until g.slotCount).map { listOf(LpIo.readSlotRaw(d, g, it), LpIo.readSlotRaw(d, g, it, backup = true)) }
+        }
+        val original = regions()
+        swap.saveTable()
+        guard.armSystem(2026120101)
+        swap.swap()
+        val after = names()
+        assertEquals(before.getValue("system_x"), after.getValue("system_b"))
+        assertEquals(before.getValue("system_b"), after.getValue("system_x"))
+        val swapped = regions()
+        for (slot in listOf(0, 2)) for (c in 0..1) assertArrayEquals(original[slot][c], swapped[slot][c])   // other slots untouched
+        assertArrayEquals(swapped[1][0], swapped[1][1])
+        start(); start(); start()
+        assertTrue(rebooted.exists())
+        assertEquals(before, names())
+        val undone = regions()
+        for (slot in 0..2) for (c in 0..1) assertArrayEquals(original[slot][c], undone[slot][c])
+    }
+
     @Test
     fun aTornPrimaryLeavesTheOldTable() {
         val s = Setup("torn")

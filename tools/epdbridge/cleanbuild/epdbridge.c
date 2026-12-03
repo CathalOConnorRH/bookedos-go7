@@ -805,6 +805,22 @@ static double fg_event_at = 0, poll_fg_t0 = 0;
 static double scr_event_at = 0, poll_scr_t0 = 0;   /* the feed's last SCREEN_ON/OFF, and when the display poll's dumpsys started */
 static int clean_on_switch = 1;   /* 2026-09-15: default 2 -> 1 so a fresh /data (no epd.conf yet) matches the app's own default; 2 flashed on every window change */   /* config clean_on_switch: 1 = full redraw of the two-tone box when another window comes to the front, 2 = full redraw of whatever the new window drew, ghost or not (Onyx "auto full refresh when switching pages", its default), 0 = off */
 static double suw_clean_until = 0;   /* setup's page clean: the first light clean before this time is the deep one, whatever the tiers measure */
+/* setup_deep (2026-12-02, the owner: "the refresh on the setup screens is way too aggressive"): 1 (default) = only the first setup
+   page after a start gets the deep whole-screen clean (the sleep picture's ghost is there, 2026-11-23); every later page is
+   cleaned as an app switch is, by clean_tiers (in place, or one GC16 full of the changed box). 2 = every page deep, as before. */
+static int cfg_setup_deep = 1, suw_deep_done = 0;
+/* setup_quiet (2026-12-02, after the 1.1.1 install: "still seems like an obscene amount of refreshes"): after the first page,
+   a setup page goes out as one plain settle (a GC16 partial of what changed: no flash, the way a page turns) instead of
+   a DU preview, a GC16 full of the box and a whole-screen rest pass. 1 (default) on, 0 = the cleans of setup_deep alone. */
+static int cfg_setup_quiet = 1;
+/* suw_open: Android's user_setup_complete read at each setup page (0 = setup still running); suw_last_at: the last setup page.
+   The Wi-Fi and screen lock pages of setup are Settings' activities, so while setup runs Settings is setup too. */
+static int suw_open = 0; static double suw_last_at = 0;
+static int suw_quiet(void) {
+    if (!cfg_setup_quiet || cfg_setup_deep != 1 || !suw_deep_done || suw_clean_until != 0) return 0;
+    if (!strcmp(fg_pkg, "org.lineageos.setupwizard")) return 1;
+    return suw_open && !strcmp(fg_pkg, "com.android.settings") && suw_last_at > 0 && now() - suw_last_at < 600.0;
+}
 static int want_clean = 0; static int switch_full_next = 0;   /* the next settled paint goes out whole-screen full-mode: an app switch that changes the darkness curve */
 static int want_full = 0;
 static int pending;   /* defined with the region detector below */
@@ -979,6 +995,40 @@ static int qx0 = -1, qy0 = 0, qx1 = 0, qy1 = 0;
    or a notification followed by a second of quiet repainted the screen. The owner, correctly:
    "screen is randomly refreshing". This narrows it to what Onyx actually means. */
 static int scrolled_since_clean = 0;
+static int scroll_finish_ms = 0;   /* 0 uses idle_clean_s */
+/* scroll_finish_cap=0 (2026-12-02, "even faster"): the finishing clean goes out at once instead of waiting ~0.25 s for the
+   compositor screenshot; the screenshot finishes in the background and, when it shows the plane held an older frame,
+   that box is painted in and cleaned again (the guard caught 1 of 7 scroll cleans on 2026-12-02). 1 = wait, as before. */
+/* scroll_finish_pan (2026-12-02, the owner: "the scroll optimizations for map zooming"): a drag in any direction (a map
+   pan), not only a mostly vertical one, gets the scroll finish (one regional clean right after the last frame) instead
+   of the idle clean's whole-box flash a second later; a sideways drag must start away from the screen edges (the back
+   gesture). 0 = vertical drags only, as before. */
+static int cfg_finish_pan = 1;
+static int cfg_finish_cap = 1, pfc_skip = 0; static long pfc_n = 0; static unsigned pfc_l, pfc_t, pfc_r, pfc_b;
+static double fc_at = 0, fc_frame = 0, fc_cap_at = 0; static long fc_checks = 0, fc_fixes = 0;
+/* switch_clean_wave (2026-12-02, "improvements on cleanup like we did with scrolling"): the waveform of clean_tiers' one
+   full pass over the changed box (an app opening, closing, a new screen): 2 GC16 (flashes the box, as before), 5 Regal or
+   15 GLR16NM (low flash). The deep two-pass clean (tier 2) is unchanged. */
+static int cfg_switch_wave = 2;
+/* wake_wave (2026-12-02, "when waking up it needs a hyper fast efficient clean so it doesn't ghost"): the woken screen's one
+   whole-screen clean, as soon as it has drawn: 12 DEEP_GC16 (default, made for the dark sleep picture's ghost) or 2 GC16.
+   The clean's picture then becomes the glass reference, so the app-switch clean that used to follow (it still measured
+   against the sleep picture: a deep pass and a GC16 full, two more flashes 0.8 and 1.4 s later) finds nothing to do. */
+static int cfg_wake_wave = 12;
+/* wake_wave2 (2026-12-02, the owner: "the device asleep is ghosted on whatever is on the screen on wake up"): one deep pass
+   did not lift a sleep picture that sat on the glass for hours (retention grows with the time it is held; a 12 s test sleep
+   showed nothing). A second whole-screen pass follows the first as soon as it is done: 2 GC16 (default), 12 DEEP_GC16 again,
+   0 none (as before). A touch before it cancels it (the page under the finger has its own paints). */
+static int cfg_wake_wave2 = 2; static double wake2_at = 0;
+static int cfg_finish_wave = 2;   /* scroll_finish_wave: 2 GC16 (flashes the box), 5 Regal (low flash, ~266 ms), 6/9 REAGL(+); a clean the owner barely notices (2026-12-02) */
+/* cut_live=N (2026-12-02, Savant's read of the scroll path): a list scroll's live A2 paints go out at the driver's frame
+   trim N (3: ~103 ms a pass, as wave_gate assumes) instead of cut_normal's whole 31.5 frames (~405 ms), which the 150 ms
+   live pace overran, so each pass was cut short by the next. The scroll's finishing clean takes any residue. 0 = off. */
+static int cfg_cut_live = 0, cut_live_send = 0;   /* cut_live_send: set around the trimmed live send, so the send path keeps its trim */
+static int scroll_a2;
+static double scroll_up, scroll_clean_sent;
+static char scroll_pkg[sizeof fg_pkg];
+static int scroll_scope(void);
 static int cfg_pen = 1;                                  /* config pen=0/1: the stroke path */
 static int cfg_wave_pen = -1;                            /* config wave_pen=<n>: waveform while writing */
 /* The waveform strokes are drawn with. Default is A2, the fastest mode the panel has: measured
@@ -1858,6 +1908,12 @@ static char cfg_anim_pkg[128] = ""; static unsigned abox_l = 0, abox_t = 0, abox
 static int cfg_anim_glow = 0;   /* key anim_glow=<frames>: redraw only the glow of the last <frames> frames (abox_send_glow); 0 = the whole box */
 static int cfg_anim_strip = 4;   /* key anim_strip=<blocks of 8 px>: the glow's strips' height (4 = 32 px; 64 = one rectangle round the glow) */
 static int abox_ev = 0;   /* ANIM_BOX from E-Ink Settings (2026-11-21, the welcome page's roll): its box, in DU full, while setup's welcome page shows it */
+/* ANIM_BOX with a package (2026-12-02, the home wallpaper's robot turn, the owner: "make this wallpaper animated ... rotate
+   horizontally"): "ANIM_BOX l t r b <pkg>" drives the box for that package from its first frame (no 1.5 s of the usual way:
+   the screen is already up), and the box lapses on its own ABOX_PKG_LIFE s after it was sent, so a sender that dies mid-turn
+   cannot leave the home screen in DU. Without a package it is setup's welcome page, as before. */
+static int abox_pkg_ev = 0; static double abox_ev_at = 0;
+#define ABOX_PKG_LIFE 8.0
 static int cfg_anim_full = 0;   /* anim_full=1: each box update drives every pixel of the box (DU full: a clean of the box with no flash), not only the changed ones */
 static int abox_pending = 0, abox_was_on = 0; static double abox_busy_until = 0, abox_on_at = 0; static long abox_sends = 0, abox_frames = 0;
 static int cfg_mask_first = 1;   /* key mask_first: 0 paints every segment into the live buffer as well (the old way) */
@@ -3262,7 +3318,13 @@ static void touch_end(double t) {
        not trigger one. This is the ONLY thing that arms the idle clean: arming it on "any
        partial update happened" made a clock tick or a notification repaint the screen a
        second later, which is what "the screen is randomly refreshing" was. */
-    if (t_down && t_moved) scrolled_since_clean = 1;
+    if (t_down && t_moved) {
+        int lift = t_last_ev == t && touch_contacts() == 0;
+        scroll_up = lift ? t : 0;
+        if (!scroll_scope() || scroll_a2) scrolled_since_clean = 1;
+        if (cfg_send_trace) fprintf(stderr, "epdbridge: scroll end t=%.6f down=%.6f motion=%.6f lift=%d vert=%d a2=%d scope=%d (mode %d live %d dith %d dark %d/%d flash %d edge %d pkg %s/%s)\n",
+                                    t, touch_down_at, t_moved_at, lift, t_vert, scroll_a2, scroll_scope(), fg_mode, live_updates, cfg_wave_dither, sys_dark_on(), dark_page_mode, cfg_flash_changed, t_edge, scroll_pkg, fg_pkg);
+    }
     /* two checks, at 0.6 and 1.5 s: each screencap has SurfaceFlinger compose about nine frames, so a check sooner than
        that only meets the frames of the picture taken as the finger landed and waits (three checks, 2026-09-28 traced) */
     if (t_down && !t_moved && !pen_down && tap_ref_ok && tapcheck_pkg(fg_pkg)) { tapcheck_due[0] = t + 0.6; tapcheck_due[1] = t + 1.5; tapcheck_n = 2; tap_at = t; }
@@ -3297,6 +3359,10 @@ static int touch_tick(double t) { SECT("touch_tick");
             int down = (n == 1 && t_id[0] >= 0);
             if (down && !t_down) {
                 t_down = 1; t_moved = 0; touch_down_at = t; launcher_drag = 0; ld_far = 0;
+                scroll_a2 = 0;
+                scroll_up = 0;
+                scroll_clean_sent = 0;
+                snprintf(scroll_pkg, sizeof scroll_pkg, "%s", fg_pkg);
                 touch_to_panel(t_x[0], t_y[0], &t_sx, &t_sy); t_lx = t_sx; t_ly = t_sy;
                 t_edge = edge_gesture(PANEL_ROT, t_sx, t_sy, SCREEN_W, SCREEN_H);
                 { int low = touch_low(PANEL_ROT, t_sx, t_sy, SCREEN_W, SCREEN_H);   /* type_live: this key and the one before it */
@@ -3306,7 +3372,10 @@ static int touch_tick(double t) { SECT("touch_tick");
             if (n >= 2 && (touch_stroke || touch_eager)) { touch_stroke = touch_eager = 0; changed = 1; }   /* a second finger: not a stroke */
             if (t_down && n == 1 && !pen_hover && !pen_down) {   /* pen in range: this is a palm */
                 int sx, sy; touch_to_panel(t_x[0], t_y[0], &sx, &sy);
-                if (!t_moved && (abs(sx - t_sx) > 3 || abs(sy - t_sy) > 3)) t_moved = 1;   /* a tap is not a stroke */
+                if (!t_moved && (abs(sx - t_sx) > 3 || abs(sy - t_sy) > 3)) {
+                    t_moved = 1;
+                    if (cfg_send_trace) fprintf(stderr, "epdbridge: scroll move t=%.6f down=%.6f\n", t, touch_down_at);
+                }
                 if (!ld_far && (abs(sx - t_sx) > LD_SLOP || abs(sy - t_sy) > LD_SLOP)) { ld_far = 1;   /* launcher_drag: see its declaration */
                     if (cfg_launcher_drag && t - touch_down_at >= LD_HOLD_S && strstr(fg_pkg, "launcher") && !in_keyguard && !shade_open) {
                         launcher_drag = 1; launcher_drags++; ld_at = t; ld_clipped = 0; ld_px = sx; ld_py = sy; fprintf(stderr, "epdbridge: launcher_drag: held %.0f ms then moved, painted as it goes until the lift\n", (t - touch_down_at) * 1000); } }
@@ -4118,6 +4187,20 @@ static void parse_conf(const char *path) {
         else if (!strcmp(k, "supply_guard")) cfg_supply_guard = atoi(v);   /* 1 (default) re-send updates cut by the panel supply timer, 0 log only, 2 test: re-send as sent */
         else if (!strcmp(k, "send_trace")) cfg_send_trace = atoi(v);       /* 1: one line per update sent, to /data/local/tmp/epd-sends.log */
         else if (!strcmp(k, "idle_clean_s")) idle_clean_s = atoi(v);
+        else if (!strcmp(k, "wake_wave")) { int w = atoi(v); cfg_wake_wave = (w == 2 || w == 12) ? w : 12; }
+        else if (!strcmp(k, "wake_wave2")) { int w = atoi(v); cfg_wake_wave2 = (w == 0 || w == 2 || w == 12) ? w : 2; }
+        else if (!strcmp(k, "switch_clean_wave")) { int w = atoi(v); cfg_switch_wave = (w == 2 || w == 5 || w == 15) ? w : WAVE_GC16; }
+        else if (!strcmp(k, "setup_quiet")) cfg_setup_quiet = atoi(v) != 0;
+        else if (!strcmp(k, "setup_deep")) cfg_setup_deep = atoi(v) == 2 ? 2 : 1;
+        else if (!strcmp(k, "scroll_finish_cap")) cfg_finish_cap = atoi(v) != 0;
+        else if (!strcmp(k, "scroll_finish_pan")) cfg_finish_pan = atoi(v) != 0;
+        else if (!strcmp(k, "scroll_finish_wave")) { int w = atoi(v); cfg_finish_wave = (w == 2 || w == 5 || w == 6 || w == 9 || w == 15 || w == 16) ? w : WAVE_GC16; }   /* 15 GLR16NM ("Regal NM", the reader's page turn, ~326 ms), 16 GLR16PLUS (~506 ms) */
+        else if (!strcmp(k, "cut_live")) { cfg_cut_live = atoi(v); if (cfg_cut_live < 0 || cfg_cut_live > 8) cfg_cut_live = 0; }
+        else if (!strcmp(k, "scroll_finish_ms")) {
+            char *end;
+            long ms = strtol(v, &end, 10);
+            scroll_finish_ms = end != v && (*end == 0 || (*end == '\r' && end[1] == 0)) && ms >= 40 && ms <= 1000 ? (int)ms : 0;
+        }
         else if (!strcmp(k, "deep_sleep_min")) { cfg_deep_sleep_min = atoi(v); sleep_keys_seen |= 1; }
         else if (!strcmp(k, "sleep_fast")) cfg_sleep_fast = atoi(v) != 0;
         else if (!strcmp(k, "touch_sleep")) cfg_touch_sleep = atoi(v) != 0;
@@ -4490,6 +4573,14 @@ static void load_conf(void) {
     n_app_modes = 0; n_draw_apps = 0; n_btn_rules = 0; cfg_btn_hold_ms = 600; cfg_btn_repeat_delay_ms = 500; cfg_btn_repeat_ms = 250; cfg_btn_reverse = 0; cfg_btn_follow_rotation = 1; cfg_btn_guard_ms = 0; cfg_btn_double = 0; cfg_btn_double_ms = 250; cfg_clean_after_ime = 1; cfg_page_hold_ms = 300; n_drag_settle = 0; cfg_volume_panel = 1; n_page_key = 0;
     int prev_adb_root = cfg_adb_root; cfg_adb_root = 1;   /* default on: a removed key means root again */
     switch_quiet_ms = 1000;   /* a removed key means the default */
+    scroll_finish_ms = 0;
+    cfg_cut_live = 0;
+    cfg_finish_wave = WAVE_GC16;
+    cfg_finish_cap = 1; cfg_finish_pan = 1;
+    cfg_switch_wave = WAVE_GC16;
+    cfg_wake_wave = 12; cfg_wake_wave2 = 2;
+    cfg_setup_deep = 1;
+    cfg_setup_quiet = 1;
     cfg_wave_dither = 0;      /* likewise: this one repaints every update in 1 bit, so it must not survive its own key being deleted */
     cfg_supply_guard = 1; cfg_send_trace = 0;   /* removed keys: the guard back on, the trace off */
     cfg_type_ms = 300; cfg_caret_skip = 1; cfg_type_wave = WAVE_A2; cfg_type_clean_full = 1; cfg_type_y1 = 2; cfg_type_split = 1; cfg_type_line = 1; cfg_type_line_ms = 600; cfg_coord = 1; cfg_type_quiet_ms = 1500;
@@ -4900,8 +4991,9 @@ static void handle_event(const char *line) {
            animation's box in screen pixels while the page is up ("ANIM_BOX l t r b"), "ANIM_BOX off" when it goes. The box
            then goes out as anim_box does (one DU update of the whole box per frame, the newest frame, no cleans), driven
            full, for setup's package only; the usual switch clean follows when it ends. */
-        unsigned l, t, r, b;
-        if (sscanf(ev + 9, "%u %u %u %u", &l, &t, &r, &b) == 4 && l < r && t < b) {
+        unsigned l, t, r, b; char apkg[128] = "";
+        int an = sscanf(ev + 9, "%u %u %u %u %127s", &l, &t, &r, &b, apkg);
+        if (an >= 4 && l < r && t < b) {
             unsigned W = IS_PALMA ? (unsigned)SCREEN_H : (unsigned)SCREEN_W, H = IS_PALMA ? (unsigned)SCREEN_W : (unsigned)SCREEN_H;   /* the screen in portrait */
             if (r > W) r = W; if (b > H) b = H;
             unsigned pl, pt, pw, ph;
@@ -4912,11 +5004,12 @@ static void handle_event(const char *line) {
                 default: pl = l; pt = t; pw = r - l; ph = b - t; break;
             }
             if (pl + pw <= (unsigned)SCREEN_W && pt + ph <= (unsigned)SCREEN_H) {
-                if (!cfg_anim_pkg[0] || !abox_ev) snprintf(cfg_anim_pkg, sizeof cfg_anim_pkg, "org.lineageos.setupwizard");
-                abox_l = pl; abox_t = pt; abox_w = pw; abox_h = ph; abox_ev = 1;
-                fprintf(stderr, "epdbridge: anim_box: setup's welcome page, screen %u,%u-%u,%u = panel %u,%u %ux%u\n", l, t, r, b, pl, pt, pw, ph);
+                if (an == 5) snprintf(cfg_anim_pkg, sizeof cfg_anim_pkg, "%s", apkg);
+                else if (!cfg_anim_pkg[0] || !abox_ev || abox_pkg_ev) snprintf(cfg_anim_pkg, sizeof cfg_anim_pkg, "org.lineageos.setupwizard");
+                abox_l = pl; abox_t = pt; abox_w = pw; abox_h = ph; abox_ev = 1; abox_pkg_ev = an == 5; abox_ev_at = now();
+                fprintf(stderr, "epdbridge: anim_box: %s, screen %u,%u-%u,%u = panel %u,%u %ux%u\n", an == 5 ? apkg : "setup's welcome page", l, t, r, b, pl, pt, pw, ph);
             }
-        } else if (abox_ev) { abox_ev = 0; cfg_anim_pkg[0] = 0; fprintf(stderr, "epdbridge: anim_box: setup's welcome page gone\n"); }
+        } else if (abox_ev) { fprintf(stderr, "epdbridge: anim_box: %s\n", abox_pkg_ev ? "the package's animation ended" : "setup's welcome page gone"); abox_ev = 0; abox_pkg_ev = 0; cfg_anim_pkg[0] = 0; }
     } else if (!strncmp(ev, "TZ_SET ", 7)) {
         /* Setup's time zone (2026-11-21, the owner: "have it detect which time zone they're in", "time zones need type of
            search"): E-Ink Settings detects the zone or the person picks it in its searchable list, and the daemon sets it
@@ -5052,7 +5145,15 @@ static void handle_event(const char *line) {
             static char suw_page[128];
             if (!strcmp(pkg, "org.lineageos.setupwizard") && !strncmp(cls, "org.lineageos.setupwizard.", 26) && strcmp(cls, suw_page)) {
                 snprintf(suw_page, sizeof suw_page, "%s", cls);
-                if (!in_keyguard && !screen_off && !sleeping) { switch_full_next = 1; suw_clean_until = now() + 4.0; fprintf(stderr, "epdbridge: setup: page %s, its first settled paint cleans the screen\n", cls + 26); }
+                if (!in_keyguard && !screen_off && !sleeping) {
+                    int deep = cfg_setup_deep == 2 || !suw_deep_done;
+                    suw_last_at = now();
+                    { FILE *sf = popen("/system/bin/settings get secure user_setup_complete 2>/dev/null", "r"); char sb[16] = {0};
+                      if (sf) { if (fgets(sb, sizeof sb, sf)) suw_open = (sb[0] == '0'); pclose(sf); } }
+                    if (deep || !cfg_setup_quiet) switch_full_next = 1;   /* setup_quiet: a later page is one plain settle */
+                    if (deep) { suw_clean_until = now() + 4.0; suw_deep_done = 1; }
+                    fprintf(stderr, "epdbridge: setup: page %s, its first settled paint cleans the screen (%s)\n", cls + 26, deep ? "the deep clean" : "sized to the change");
+                }
             }
         }
         if (!strcmp(pkg, "com.android.systemui")) { /* shade, bouncer, dialogs: keep the app's mode (Onyx maintainPrevPkgRefreshPkgSet) */ apply_mode(fg_mode); return; }
@@ -6748,6 +6849,10 @@ static void gate_tick(double t) { SECT("gate_tick");
            came back for it: that is scrolling that "ghosts". Put the box back on the books so the next hands-off
            moment cleans it again. */
         gate_cuts++; a2_dirty = 1; a2_ghost = 1; a2_first_at = t; box_add(&gx0, &gy0, &gx1, &gy1, gate_l, gate_t, gate_w, gate_h);
+        if (gate_sent == scroll_clean_sent && scroll_scope() && scroll_up > 0) {
+            scroll_a2 = 1;
+            scrolled_since_clean = 1;
+        }
         fprintf(stderr, "epdbridge: cleanup %ux%u cut at %ld of %d frames, will clean again\n", gate_w, gate_h, driven, gate_expect);
     }
 }
@@ -7407,6 +7512,8 @@ static int early_cap_wait(double t, double last) { return cfg_early_cap && early
    as well as other windows"). The compositor's picture is taken (about 150 ms) and painted into the plane first, as the
    strips path does; with no fresh picture (a secure window, the lock screen) the plane is left as it is. */
 static void plane_from_compositor(const char *why) {
+    pfc_n = 0;
+    if (pfc_skip) return;   /* scroll_finish_cap=0: checked after the send instead */
     if (!cfg_dark_ring || in_keyguard || !fb_map || !fb_writable) return;
     /* never in the apps that own their panel or their refresh: the notes app's ink is plotted into the plane before the app
        has drawn it (the compositor's picture would take it back out), and the reader's pages have their own picture rules */
@@ -7415,6 +7522,7 @@ static void plane_from_compositor(const char *why) {
     if (!((cfg_early_cap && sc_pix_ok && sc_pix_at >= last_frame && now() - sc_pix_at < 0.6) || (pfc_reuse && sc_pix_ok && now() - sc_pix_at < 2.5))) { int fs = force_sc; force_sc = 1; (void)detect_region(); force_sc = fs; }
     if (!sc_pix_ok || now() - sc_pix_at > (pfc_reuse ? 2.5 : 0.6)) return;
     unsigned bl, bt, br, bb; long n = sc_paint_box(0, 0, SCREEN_W, SCREEN_H, &bl, &bt, &br, &bb);
+    pfc_n = n; if (n) { pfc_l = bl; pfc_t = bt; pfc_r = br; pfc_b = bb; }
     if (n) fprintf(stderr, "epdbridge: %s: compositor's picture painted in first: %ld px differed in %u,%u %ux%u\n", why, n, bl, bt, br - bl, bb - bt);
 }
 /* light_sys's test and its clean, for both of the settle's ways of finding a change: the plane's own diff, and the
@@ -7423,7 +7531,7 @@ static void plane_from_compositor(const char *why) {
 static int light_sys_wants(double t, int keys, unsigned w, unsigned h) {
     if (cfg_light_one_deep && light_second_at > 0) return 0;   /* light_one_deep: the pending second pass carries this change */
     if (live_mode) return 0;   /* the live finder: a big change is the picture moving, not a new screen (camera plan) */
-    return cfg_light_sys && !wipe_owed && !ink_owed && !switch_full_next && !night_theme_now() && !in_keyguard && !keys && !t_down && !pen_down &&
+    return cfg_light_sys && !suw_quiet() && !wipe_owed && !ink_owed && !switch_full_next && !night_theme_now() && !in_keyguard && !keys && !t_down && !pen_down &&
         light_scope_now(t) && !selfclean_pkg(fg_pkg) && !owned_pkg(fg_pkg) && light_big(w, h, SCREEN_W, SCREEN_H) && t - light_sys_at > 1.0;
 }
 /* light_sys: the picture just sent, kept to compare the screen with once the clean is over (light_check_at) */
@@ -7648,13 +7756,18 @@ static int light_sys_send(double t, unsigned w, unsigned h, int picture_in) {
         flash_box_from(cl, ct, cr, cb);   /* box_flash */
         if (cfg_clean_tiers) tier = d2l < cfg_tier_quiet ? 0 : d2l < cfg_tier_one ? 1 : 2;
         fprintf(stderr, "epdbridge: clean_tiers: %ld px go dark to light (the old screen had %ld dark), changed %u,%u %ux%u: %s\n", d2l, light_dark_px, cl, ct, cr - cl, cb - ct,
-                !cfg_clean_tiers ? "measured only" : tier == 0 ? "painted in place" : tier == 1 ? "one GC16 full" : "the two passes");
+                !cfg_clean_tiers ? "measured only" : tier == 0 ? "painted in place" : tier == 1 ? (cfg_switch_wave == WAVE_GC16 ? "one GC16 full" : cfg_switch_wave == 5 ? "one Regal full" : "one GLR16NM full") : "the two passes");
     }
     if (light_after_du && tier == 0 && lad_w && lad_h) {
         tier = 1; lf_l = lad_l; lf_t = lad_t; lf_w = lad_w; lf_h = lad_h; light_after_du_fulls++;
         fprintf(stderr, "epdbridge: light_after_du: the box had a DU frame, its clean is one GC16 full of %u,%u %ux%u\n", lf_l, lf_t, lf_w, lf_h);
     }
     light_after_du = 0;
+    /* setup_deep=1: after setup's first page, a page change is at most one GC16 full of the changed box, even when much goes dark
+       to light (the theme page's dark previews), never the two whole-screen passes (2026-12-02, "way too aggressive") */
+    if (tier == 2 && cfg_setup_deep == 1 && suw_deep_done && suw_clean_until == 0 && !strcmp(fg_pkg, "org.lineageos.setupwizard")) {
+        tier = 1; fprintf(stderr, "epdbridge: setup: a later page, one GC16 full of %u,%u %ux%u instead of the two passes\n", lf_l, lf_t, lf_w, lf_h);
+    }
     if (suw_clean_until > 0) {   /* a new setup page: the deep clean even when the page went out before the clean and the tiers see nothing left to clean (the sleep picture's ghost is not in their measure) */
         if (t < suw_clean_until) { tier = 2; lf_l = 0; lf_t = 0; lf_w = SCREEN_W; lf_h = SCREEN_H; fprintf(stderr, "epdbridge: setup: the new page's clean is the deep one, whole screen\n"); }   /* box_flash left out: the ghost can be outside what changed */
         suw_clean_until = 0;
@@ -7662,12 +7775,12 @@ static int light_sys_send(double t, unsigned w, unsigned h, int picture_in) {
     if (tier < 2) {
         int rq = 0;
         light_sending = 1;
-        if (tier == 1) rq = refresh_rect(WAVE_GC16, 1, lf_l, lf_t, lf_w, lf_h);
+        if (tier == 1) rq = refresh_rect(cfg_switch_wave, 1, lf_l, lf_t, lf_w, lf_h);   /* a frame trim does not shorten GC16 (29 frames at cut 0 and 3, measured 2026-12-02) */
         else if (cr > cl && cb > ct) rq = refresh_rect(WAVE_GC16, 0, cl, ct, cr - cl, cb - ct);
         light_sending = 0;
         if (rq == 0) {
             tier_counts[tier]++; light_sys_at = t; light_retries = 0; light_retry_at = 0; want_clean = 0; switch_full_next = 0; light_second_at = 0;
-            busy_until = now() + wave_gate(WAVE_GC16);
+            busy_until = now() + wave_gate(tier == 1 ? cfg_switch_wave : WAVE_GC16);
             if (tier == 1 && cfg_full_absorb && want_full == 1 && lf_whole()) { want_full = 0; full_absorbs++; }
             if (tier == 1 && !lf_whole()) { rest_due = 1; box_flashes++; fprintf(stderr, "epdbridge: box_flash: the GC16 full covered %u,%u %ux%u\n", lf_l, lf_t, lf_w, lf_h); }
             light_ref_take(); light_check_at = now() + wave_gate(WAVE_GC16) + LIGHT_CHECK_S;
@@ -9249,7 +9362,7 @@ static int tap_band_hold(double t, unsigned l, unsigned tp, unsigned w, unsigned
    between keys; while typing, the type_wave DU paints and the one GC16 pass after the keys stop carry the field instead. */
 static int keys_tap(void) { return (kb_file >= 0 ? kb_file : ime_was_up) && type_down_low && type_down_at > 0 && now() - type_down_at < 2.0; }
 static int light_early_ok(void) {
-    return cfg_light_early && cfg_light_sys && !night_theme_now() && !keys_tap() && !in_keyguard && !own_ui && !owned_lock && !selfclean_pkg(fg_pkg) && !owned_pkg(fg_pkg) &&
+    return cfg_light_early && cfg_light_sys && !suw_quiet() && !night_theme_now() && !keys_tap() && !in_keyguard && !own_ui && !owned_lock && !selfclean_pkg(fg_pkg) && !owned_pkg(fg_pkg) &&
         !secure_guard_on() && !pen_down && !screen_off && !sleeping && !wipe_owed && light_second_at == 0 && !ink_owed;
 }
 static void light_early_try(double t) {
@@ -9849,7 +9962,12 @@ static int refresh_rect(int wave, int full, unsigned left, unsigned top, unsigne
     /* wave_dither=1: Onyx's UI_DU_QUALITY_MODE is DU with the 1-bit render flag set, and the
        same flag is valid on every waveform here. Keep it off the keyguard and off our own UI,
        which are the two surfaces where thresholded anti-aliasing is most visible. */
-    if (cfg_wave_dither && !in_keyguard && !own_ui) u.flags |= EPDC_FLAG_USE_DITHERING_Y1;
+    /* wave_dither=2 (2026-12-02): only on in-motion paints (the two-tone live waves, what the send trace counts as
+       "live"), as Onyx 4.3 scrolls in UI_A2_QUALITY_MODE (ANIM | DITHER | DITHER_Y1); the settle after the motion
+       stays in grays, so resting text keeps its anti-aliasing. 1 = every paint, as before. */
+    if (cfg_wave_dither && !in_keyguard && !own_ui &&
+        (cfg_wave_dither != 2 || (send_src < 0 && !cleanup_sending && !settled_send && wave_two_tone(wave) && !full)))
+        u.flags |= EPDC_FLAG_USE_DITHERING_Y1;
     /* type_y1 (2026-10-26, docs/PLAY_RENDERING_FAULT_TREE.md): DU drives a pixel only when its target is pure black or pure
        white (decoded from the installed waveform file, slot 1). Play draws its typed text in dark grey (darkest level 31 of 255),
        so a DU of Play's line drew none of the new letters, and the driver then took the line as done (a GC16 partial after it
@@ -9995,7 +10113,7 @@ static int refresh_rect(int wave, int full, unsigned left, unsigned top, unsigne
     }
     int deep_trim = cfg_deep_cut > 0 && light_sending && (int)u.waveform_mode == WAVE_DEEP_GC && !pen_down && !PLOTTER_OWNS;
     if (deep_trim) { cut_set(cfg_deep_cut); cut_restore_at = now() + wave_ms(WAVE_DEEP_GC) / 1000.0 + 0.25; deep_cuts++; }   /* put back once the pass is driven (the driver reads it as it drives) */
-    else if (cut_restore_at > 0 && !pen_down && !PLOTTER_OWNS) { cut_set(cfg_cut_normal); cut_restore_at = 0; }   /* another update before then: every frame for it */
+    else if (cut_restore_at > 0 && !pen_down && !PLOTTER_OWNS && !cut_live_send) { cut_set(cfg_cut_normal); cut_restore_at = 0; }   /* another update before then: every frame for it */
     double ti0 = now(); int r = eng_ioctl_update(&u); status_forget(); ring_ms[1] = (now() - ti0) * 1000;   /* the driver copies the frame during the ioctl */
     if (r == 0 && glass_ok && !pen_down && !early_sending) glass_from_plane(u.left, u.top, u.width, u.height, u.update_mode != 0, (int)u.waveform_mode);   /* an early paint leaves the reference at the screen before it: its clean measures against that */   /* the glass reference and the residue ledger follow every drive: after the ioctl so no update waits on them, before the dark ring's restore so it reads what was driven */
     last_send_dark = ((int)u.waveform_mode == 7 || (int)u.waveform_mode == 8);
@@ -10011,7 +10129,21 @@ static int refresh_rect(int wave, int full, unsigned left, unsigned top, unsigne
     int src = send_src >= 0 ? send_src : in_keyguard ? SRC_LOCK : cleanup_sending ? SRC_CLEAN : settled_send ? SRC_SETTLE : (wave_two_tone(wave) && !full) ? SRC_LIVE : SRC_RECT;
     long frs = pen_down ? -1 : ebc_frames();   /* one read serves the gate, the verify pass and the supply cut guard; none while writing, as before */
     if (cfg_send_trace) send_trace(u.update_marker, src, (int)u.waveform_mode, full, u.left, u.top, u.width, u.height, r, frs);
+    if (cfg_send_trace && t_moved && (t_down || scroll_up > 0) && ti0 - touch_down_at < 30.0)
+        fprintf(stderr, "epdbridge: scroll send t=%.6f down=%.6f frame=%.6f marker=%u wave=%u flags=%#x rc=%d\n",
+                ti0, touch_down_at, last_frame, u.update_marker, u.waveform_mode, u.flags, r);
     if (r == 0) {
+        if (src == SRC_LIVE && u.waveform_mode == WAVE_A2_REAL && !full && scroll_scope()
+            && (t_down || (scroll_up > 0 && finger_motion(t0)))) {
+            scroll_a2 = 1;
+            if (!t_down) scrolled_since_clean = 1;
+        }
+        if (scroll_a2 && full && gx0 >= 0 && (int)u.left <= gx0 && (int)u.top <= gy0
+            && (int)(u.left + u.width) > gx1 && (int)(u.top + u.height) > gy1) {
+            if (cleanup_sending) scroll_clean_sent = t0;
+            scroll_a2 = 0;
+            if (scroll_up > 0) scrolled_since_clean = 0;
+        }
         last_sent = t0; last_sent_fr = frs; last_sent_fr_at = t0; ls_l = u.left; ls_t = u.top; ls_w = u.width; ls_h = u.height; ls_at = t0;
         last_sent_fb = fb_open() == 0 ? fb_mapped_id : 0;
         /* A change the daemon painted on a dark page of an app that schedules its own cleans (the reader's options bar
@@ -10079,25 +10211,47 @@ static int refresh_rect(int wave, int full, unsigned left, unsigned top, unsigne
    already covers most of it. Anything drawn later lands in a fresh union. */
 static int refresh_union_full_(int only_two_tone);
 static int refresh_union_full(int only_two_tone) { cleanup_sending = 1; int r = refresh_union_full_(only_two_tone); cleanup_sending = 0; return r; }
+static int union_wave = 0;   /* scroll_finish: the finishing clean in scroll_finish_wave, not wave_big (the image sets DEEP_GC, ~533 ms) */
 static int refresh_union_full_(int only_two_tone) {
+    int ub = union_wave > 0 ? union_wave : wave_big;
     /* only_two_tone: the box the fast waveform painted since the last full pass (residue lives there and
        nowhere else); otherwise the union of every partial update as well */
     if (busy_until <= now()) plane_from_compositor("the periodic clean");   /* full mode drives every pixel from the plane: never an older frame (2026-10-12) */
     int x0 = only_two_tone ? -1 : ux0, y0 = uy0, x1 = ux1, y1 = uy1;
     if (gx0 >= 0) { if (x0 < 0) { x0 = gx0; y0 = gy0; x1 = gx1; y1 = gy1; } else { if (gx0 < x0) x0 = gx0; if (gy0 < y0) y0 = gy0; if (gx1 > x1) x1 = gx1; if (gy1 > y1) y1 = gy1; } }
-    if (x0 < 0) return refresh(wave_big, 1);
+    if (x0 < 0) return refresh(ub, 1);
     unsigned l = x0, t = y0, w = x1 - x0 + 1, h = y1 - y0 + 1;
     /* This used to escalate to a WHOLE-SCREEN flash at 70 % of the panel. A scroll's changed box is
        1208x1312 = 74.6 %, so every scroll cleanup crossed the line by four points and flashed the
        entire screen: in a 10 h capture of real use, 960 of 2605 updates (36.8 %) were >= 70 % of the
        panel. Retiming the cleanup three times could never have fixed that, because the escalation
        was structural. At 95 % the cleanup repaints the box it actually dirtied. */
-    if ((long)w * h >= (long)SCREEN_W * SCREEN_H * 19 / 20) return refresh(wave_big, 1);
+    if ((long)w * h >= (long)SCREEN_W * SCREEN_H * 19 / 20) return refresh(ub, 1);
     double t0 = now();
     if (t0 < busy_until) return -2;
-    int r = refresh_rect(wave_big, 1, l, t, w, h);
+    int r = refresh_rect(ub, 1, l, t, w, h);
     if (r == 0) { ux0 = -1; gx0 = -1; qx0 = -1; a2_ghost = 0; a2_first_at = 0; scrolled_since_clean = 0; busy_until = t0 + ((long)w * h < (long)SCREEN_W * SCREEN_H / 4 ? 0.3 : (long)w * h >= (long)SCREEN_W * SCREEN_H / 2 ? 1.3 : 0.48); }
     return r;
+}
+
+static int scroll_scope(void) {
+    return scroll_finish_ms > 0 && idle_clean_s > 0 && !IS_PALMA && fg_mode == MODE_FAST
+        && regions == 2 && live_updates && wave_live == WAVE_A2_REAL && cfg_wave_dither == 1
+        && wave_small == WAVE_GC16 && (wave_big == WAVE_GC16 || wave_big == WAVE_DEEP_GC) && !a2_full && full_every == 0
+        && !sys_dark_on() && !dark_page_mode && cfg_flash_changed != 2
+        && t_moved && (t_vert ? (!t_edge || t_edge == 3) : (cfg_finish_pan && !t_edge)) && !launcher_drag && !strstr(fg_pkg, "launcher")
+        && fg_pkg[0] && !strcmp(scroll_pkg, fg_pkg) && !own_ui && !in_keyguard
+        && !selfclean_pkg(fg_pkg) && !owned_pkg(fg_pkg) && !sysui_front && !shade_open
+        && !screen_off && !sleeping && !STROKING && !pen_down && !pen_hover && !PLOTTER_OWNS;
+}
+
+static int scroll_finishable(double t) {
+    return scroll_a2 && scroll_up > 0 && scrolled_since_clean && gx0 >= 0 && !t_down
+        && scroll_scope() && !touch_contacts() && !want_full && !want_clean && !switch_full_next
+        && t >= switch_quiet_until && t >= hold_until && !boot_hold && !secure_guard_on()
+        && !a2_full && !light_early_at
+        && (pen_up_at <= 0 || t - pen_up_at >= 3.0) && qreq_l < 0 && !dc_stage && dc_l < 0
+        && !ink_owed && !wipe_owed && !sys_dark() && !dark_page_mode && cfg_flash_changed != 2;
 }
 
 static int open_all(void) {
@@ -10928,7 +11082,7 @@ int main(int argc, char **argv) {
         /* Also applies cut_normal ONCE at boot: cut_now starts at -1, so before this the daemon never
            touched the node until after a first stroke and every scroll ran on the driver's trimmed
            default. cut_set() returns early when the value already matches, so this settles immediately. */
-        if ((cut_now >= 0 || booted) && cut_now != cfg_cut_normal && !STROKING && t - plot_last_submit > 0.15) cut_set(cfg_cut_normal);
+        if ((cut_now >= 0 || booted) && cut_now != cfg_cut_normal && !STROKING && t - plot_last_submit > 0.15 && cut_restore_at == 0) cut_set(cfg_cut_normal);   /* a timed trim (cut_live, fling, dark_early) is put back by its own cut_restore_at */
         if (touch_tick(t)) apply_mode(fg_mode);
         plot_flush(t, 0);   /* tiles whose flight ended while the nib kept moving */
         if (STROKING) PLOTTER_OWNS_LAST = PLOTTER_OWNS;
@@ -10943,6 +11097,7 @@ int main(int argc, char **argv) {
             }
         }
         {   /* anim_box: the box's own DU updates, nothing else for its frames */
+            if (abox_pkg_ev && t - abox_ev_at > ABOX_PKG_LIFE) { abox_ev = 0; abox_pkg_ev = 0; cfg_anim_pkg[0] = 0; fprintf(stderr, "epdbridge: anim_box: the package's box lapsed (no off after %.0f s)\n", ABOX_PKG_LIFE); }
             int on = cfg_anim_pkg[0] && !strcmp(fg_pkg, cfg_anim_pkg) && !screen_off && !sleeping && !in_keyguard && !boot_hold;
             if (on != abox_was_on) {
                 if (on) { abox_sends = abox_frames = 0; abox_pending = 0; abox_on_at = t; abox_hist_n = 0; abox_hist_i = 0; fprintf(stderr, "epdbridge: anim_box: %s in front, its box %u,%u %ux%u goes out in DU per frame\n", fg_pkg, abox_l, abox_t, abox_w, abox_h); }
@@ -10951,7 +11106,7 @@ int main(int argc, char **argv) {
             }
             /* the page's first 1.5 s go the usual way, so the whole page reaches the glass first (the box alone took the
                opening frames, and the rest of the screen kept the screen before) */
-            if (on && t - abox_on_at >= 1.5) {
+            if (on && (abox_pkg_ev || t - abox_on_at >= 1.5)) {
                 if (changed && !first) { abox_pending = 1; abox_frames++; changed = 0; }
                 static double abox_sent_at = 0, abox_pend_at = 0; static long abox_busy_n = 0;
                 if (abox_pending && abox_pend_at == 0) abox_pend_at = t;
@@ -11025,6 +11180,9 @@ int main(int argc, char **argv) {
             /* web mode paces itself on the gate instead of burst_ms: the gate is the panel's
                own update time, so this asks for the next frame the moment the last one is done */
             double live_every = (web_mode ? web_gate_ms : live_mode ? live_gate_ms : burst_ms) / 1000.0;
+            int list_motion = (t_down || (scroll_up > 0 && finger_motion(t))) && scroll_scope();
+            if (list_motion && cfg_cut_live > 0 && live_every > wave_ms(WAVE_A2_REAL) / 1000.0)   /* the faster pace only with trimmed passes (cut_live): untrimmed A2 takes ~405 ms */
+                live_every = wave_ms(WAVE_A2_REAL) / 1000.0;
             if (own_live) live_every = 0.05;   /* a slider thumb: the waveform gate is the only pace */
             if (pen_down) {
                 if (!live_now) dbg_livenow++;
@@ -11055,6 +11213,7 @@ int main(int argc, char **argv) {
                        spends a whole quality redraw (~480 ms of gate) mid scroll, which starves
                        the frame rate; the quality pass happens once, when the motion stops. */
                     if (web_mode || live_mode) small = 0;
+                    if (list_motion && cfg_cut_live > 0) small = 0;   /* scroll_finish alone keeps the moving paints as they were (owner, 2026-12-02) */
                     /* The fallback here used to be a bare WAVE_A2, i.e. user mode 1, DU, two-tone.
                        It is reached whenever live_updates is 0 but live_now is true anyway, which the
                        animation assist on the line above does on any burst of anim_frames (10) or more,
@@ -11104,7 +11263,8 @@ int main(int argc, char **argv) {
                         if (lt) { live_trace_at = t; fprintf(stderr, "epdbridge: live: frame %d at +%.0f ms of the burst, held for the settle:%s%s%s (wave %d, rect %u,%u %ux%u)\n", burst, (t - burst_t0) * 1000, light_hold ? " light theme" : "", launcher_fg && !small ? " launcher" : "", wide && !t_down && t - burst_t0 < 1.0 ? " wide, finger off" : "", wave, rx, ry, rw, rh); } }
                     else {
                     pen_pump();   /* refresh() enters the driver; drain first so nothing waits behind it */
-                    int lrc = refresh(wave, 0);
+                    if (cfg_cut_live > 0 && list_motion && wave == WAVE_A2_REAL && !pen_down) { cut_set(cfg_cut_live); cut_restore_at = now() + 0.3; cut_live_send = 1; }   /* cut_live: see its declaration */
+                    int lrc = refresh(wave, 0); cut_live_send = 0;
                     if (lt) { live_trace_at = t; fprintf(stderr, "epdbridge: live: frame %d at +%.0f ms of the burst, painted wave %d rect %u,%u %ux%u rc %d\n", burst, (t - burst_t0) * 1000, wave, rx, ry, rw, rh, lrc); }
                     if (lrc == 0) { last_live = t; pending = 0;
                         /* How much of a stroke actually reaches the panel. Inferring this from
@@ -11591,11 +11751,17 @@ int main(int argc, char **argv) {
            over the DU frame drove nothing (the driver already held that picture) and gated the clean ~0.5 s; the clean's box takes
            the settle's change in (the clear-text X looked right only "a bit after the fact") */
         coord_typing_scope = keys_now && cfg_coord;
+        int finish_scroll = scroll_finishable(t) && !keys_now && !sc_recheck_now;
+        int finish_ready = finish_scroll && (t - scroll_up) * 1000 >= scroll_finish_ms
+            && (t - last_frame) * 1000 >= scroll_finish_ms;
+        if (finish_ready) dirty = 1;   /* the last frame may have settled under a stationary finger */
+        int finish_retry = 0;
         int sg_coord = 1; if (dirty && !STROKING && !dc_stage && !own_scroll_hold && !writing_now) sg_coord = !(keys_now ? coord_hold_typing(t) : coord_hold(t));
         /* pattern_live: see its declaration. The secure window's name says which page it is (secure_who, from the probe) */
         int pattern_due = cfg_pattern_live && dirty && t_down && t_moved && !pen_down && !STROKING && burst_t0 > 0 && t - burst_t0 >= cfg_pattern_ms / 1000.0
             && (in_keyguard || (secure_guard_on() && strstr(secure_who, "Pattern")));
         int sg_quiet = t - last_frame > (in_keyguard ? 100 : dark_settle_ms()) / 1000.0 || never_settles || typing_due || pattern_due;
+        if (finish_scroll && !never_settles) sg_quiet = finish_ready && sg_quiet;
         if (kg_clean_at > 0 && t >= kg_clean_at) {   /* kg_clean: see its declaration */
             if (!in_keyguard || screen_off || sleeping || night_theme_now()) kg_clean_at = 0;
             else if (dirty || t_down || t - last_frame < cfg_kg_clean_s || t < busy_until || driver_busy(t)) kg_clean_at = t + 0.3;
@@ -11610,7 +11776,7 @@ int main(int argc, char **argv) {
         { static double twp = 0; double dt = twp > 0 && t - twp < 0.2 ? t - twp : 0; twp = t;
           if (dirty && keys_now && !STROKING) { if (!sg_coord) tw_ledger += dt; else if (t < busy_until) tw_busy += dt; else if (!sg_quiet) tw_debounce += dt; } }
         if (dirty && !STROKING && !dc_stage && !own_scroll_hold && !writing_now && sg_coord && sg_quiet && t >= busy_until && !driver_busy(t)
-            && !(early_cap_wait(t, last_frame) && !never_settles && !typing_due && !pattern_due && !((cfg_flash_changed == 2 ? cfg_ink_fast : cfg_light_fast) && glass_ok && !ink_owed && !wipe_owed && light_scope_now(t) && !own_ui) && !(cfg_dark_fast && night_theme_now() && !own_ui && !owned_pkg(fg_pkg) && dc_l < 0) && (early_waits++, 1))) {   /* dark_fast: the dark clean goes from the plane, the capture is not waited for */   /* PIN pad: shorter settle, its frames are few and small; early_cap: its capture is nearly in, the settle waits for it (0.45 s at most) */
+            && !(early_cap_wait(t, last_frame) && !(finish_ready && !cfg_finish_cap) && !never_settles && !typing_due && !pattern_due && !((cfg_flash_changed == 2 ? cfg_ink_fast : cfg_light_fast) && glass_ok && !ink_owed && !wipe_owed && light_scope_now(t) && !own_ui) && !(cfg_dark_fast && night_theme_now() && !own_ui && !owned_pkg(fg_pkg) && dc_l < 0) && (early_waits++, 1))) {   /* dark_fast: the dark clean goes from the plane, the capture is not waited for */   /* PIN pad: shorter settle, its frames are few and small; early_cap: its capture is nearly in, the settle waits for it (0.45 s at most) */
             settle_quiet_used = (in_keyguard ? 100 : dark_settle_ms()) / 1000.0; settle_gate_was = busy_until; settle_drv_holds = drv_busy_holds;
             if ((never_settles || typing_due || pattern_due) && t - last_frame <= settle_ms / 1000.0) burst_t0 = t;   /* restart the clock for the next forced paint */
             if (pattern_due) { pattern_paints++; if (verbose || cfg_send_trace) fprintf(stderr, "epdbridge: pattern: painted while drawn (%ld)\n", pattern_paints); }
@@ -11650,6 +11816,24 @@ int main(int argc, char **argv) {
                dark-mode update by 0.4 s on 7 of 12 turns and the page was painted twice). The detector still advances. */
             if (qreq_l >= 0 && ering && ((long)(qreq_r - qreq_l + 1) * (qreq_b - qreq_t + 1) >= (long)SCREEN_W * SCREEN_H * 9 / 10 || app_box_waiting(t))) {   /* keyed on the attached ring, not owned_pkgs (that list is the notes app only) */
                 if (regions) detect_merge(); pending = 0; ring_defers++; if (verbose || cfg_send_trace) fprintf(stderr, "epdbridge: settle stands aside: the app's own %s update is waiting\n", (long)(qreq_r - qreq_l + 1) * (qreq_b - qreq_t + 1) >= (long)SCREEN_W * SCREEN_H * 9 / 10 ? "page" : "turned box's");
+            }
+            else if (finish_ready && !recheck_only) {
+                /* Include the last fling frame, even if it extends beyond every live send. */
+                int changed = detect_merge();
+                if (changed || pending) union_add(rx, ry, rw, rh);
+                union_wave = cfg_finish_wave; pfc_skip = !cfg_finish_cap; int rc = refresh_union_full(0); pfc_skip = 0; union_wave = 0;
+                if (rc == 0 && !cfg_finish_cap) { fc_at = t; fc_frame = last_frame; fc_cap_at = early_cap_at; }
+                if (rc == 0) {
+                    scrolled_since_clean = 0;
+                    scroll_a2 = 0;
+                    pending = 0;
+                    paint_settles = 0;
+                    detect_region();
+                } else {
+                    finish_retry = 1;
+                }
+                if (cfg_send_trace) fprintf(stderr, "epdbridge: scroll finish up=%.6f frame=%.6f rc=%d\n",
+                                            scroll_up, last_frame, rc);
             }
             else if (launcher_drag && (cleanup_due || a2_dirty)) a2_deferred++;   /* ld_clip: no union clean in the middle of a launcher drag (trace 2026-11-28: a 1112x1216 quality pass, 0.45 s, 1.8 s into a drag); the lift's clean takes it */
             else if (cleanup_due && !hands_off && !(a2_first_at > 0 && t - a2_first_at > 4.0)) {
@@ -11806,6 +11990,7 @@ int main(int argc, char **argv) {
             if (verbose) fprintf(stderr, "epdbridge: settled after %d frames (settle #%d) finger=%d moved=%d vert=%d own=%d fg=%s\n", burst, settles, t_down, t_moved, t_vert, own_ui, fg_pkg);
             if (live_updates && burst >= 10 && last_sent < burst_t0 && !in_keyguard) fprintf(stderr, "epdbridge: a %d-frame burst over %.1fs ended with no live update\n", burst, last_frame - burst_t0);
             dirty = 0; burst = 0; last_live = 0; sc_recheck_now = 0; secure_look_now = 0;   /* a look the plane's diff answered is spent too */
+            if (finish_retry) dirty = 1;   /* the dirty union survives a refused send */
             if (keys_now) paint_settles = ps_keep;
         }
         { int steps = 1;
@@ -11934,6 +12119,7 @@ int main(int argc, char **argv) {
                pen has its own cleanup on a longer timer. */
             int idle_clean_due = idle_clean_s > 0 && !ink_recent && !live_mode && scrolled_since_clean
                                  && (a2_ghost || ux0 >= 0) && t - last_frame > idle_clean_s;
+            if (finish_scroll) idle_clean_due = 0;   /* the gated settle owns this request */
             /* A pending whole-screen repaint (a rotation, an unlock, a Refresh press) waited for 0.4 s without frames, and an
                app that keeps committing frames never gives it that: Chrome commits a frame about every second even when
                nothing moves, so after a rotation only its blinking box was painted and the glass kept the old orientation
@@ -11974,11 +12160,45 @@ int main(int argc, char **argv) {
             }
             if (ink_took) { }
             else if (sys_dark()) sys_dark_clean(t, was_full ? "a whole-screen repaint" : want_clean ? "a switch clean" : "a residue clean");   /* dark_sys */
-            else { int r = want_full == 1 ? refresh(wave_big, 1) : refresh_union_full(a2_due && !want_clean);
+            else { int was_wake = wake_now && want_full == 1;
+            int r = want_full == 1 ? refresh(was_wake ? cfg_wake_wave : wave_big, 1) : refresh_union_full(a2_due && !want_clean);
+            if (r == 0 && was_wake) {   /* wake_wave: the clean's picture is the glass now; the switch clean that followed has nothing left */
+                if (sc_pix && plane_snapshot_new(sc_pix)) { sc_pix_ok = 1; sc_pix_at = now(); light_ref_from(sc_pix); }
+                light_sys_at = t; light_second_at = 0; switch_full_next = 0; light_retry_at = 0; busy_until = now() + wave_gate(cfg_wake_wave);
+                fprintf(stderr, "epdbridge: wake: one whole-screen clean in wave %d, the glass reference taken from it\n", cfg_wake_wave);
+                wake2_at = cfg_wake_wave2 ? busy_until : 0;
+            }
             if (r == 0) { if (verbose) fprintf(stderr, "epdbridge: %s clean\n", want_full == 1 ? "whole-screen" : "idle/switch"); want_full = 0; want_clean = 0; scrolled_since_clean = 0; wake_flash = 0;
                 /* a whole-screen repaint of a dark page (a rotation): the dark clean over the whole screen follows, the quick passes if dark_push (2026-10-01, the owner's ask) */
                 if (was_full && cfg_dark_push && dark_page_mode && cfg_dark_clean && dc_l < 0) { dc_l = 0; dc_t = 0; dc_r = SCREEN_W - 1; dc_b = SCREEN_H - 1; dc_at = t; dc_try0 = 0; fprintf(stderr, "epdbridge: dark page repainted whole: the dark clean follows\n"); } } }
         } }
+        /* wake_wave2: the second whole-screen pass, once the first is done; a touch, a stroke or the display going off cancels it */
+        if (wake2_at > 0) {
+            if (t_down || pen_down || STROKING || screen_off || sleeping || t - wake2_at > 3.0) { wake2_at = 0; fprintf(stderr, "epdbridge: wake: second pass dropped (touch, pen or display off)\n"); }
+            else if (t >= wake2_at && t >= busy_until) {
+                wake2_at = 0;
+                if (refresh(cfg_wake_wave2, 1) == 0) {
+                    if (sc_pix && plane_snapshot_new(sc_pix)) { sc_pix_ok = 1; sc_pix_at = now(); light_ref_from(sc_pix); }
+                    light_sys_at = t; busy_until = now() + wave_gate(cfg_wake_wave2);
+                    fprintf(stderr, "epdbridge: wake: second whole-screen pass in wave %d\n", cfg_wake_wave2);
+                }
+            }
+        }
+        /* scroll_finish_cap=0: the screenshot the finishing clean did not wait for, compared once it is in */
+        if (fc_at > 0) {
+            int cap_in = __atomic_load_n(&qcap_state, __ATOMIC_ACQUIRE) == 2 && qcap_at == fc_cap_at;
+            if (t_down || pen_down || t - fc_at > 1.5) fc_at = 0;   /* a new touch: its own settle or finish covers the screen */
+            else if ((cap_in || t - fc_at > 0.6) && t >= busy_until) {   /* the capture taken for the last frame, or a fresh one */
+                fc_at = 0; fc_checks++;
+                plane_from_compositor("scroll finish check");
+                if (pfc_n > 0 && pfc_r > pfc_l && pfc_b > pfc_t) {
+                    unsigned l = pfc_l & ~7u, r = (pfc_r + 7) & ~7u; if (r > (unsigned)SCREEN_W) r = SCREEN_W;
+                    int rc = refresh_rect(cfg_finish_wave, 1, l, pfc_t, r - l, pfc_b - pfc_t);
+                    if (rc == 0) busy_until = now() + 0.3;
+                    fc_fixes++; fprintf(stderr, "epdbridge: scroll finish check: the plane held an older frame, %ld px: %u,%u %ux%u cleaned again rc %d (%ld of %ld)\n", pfc_n, l, pfc_t, r - l, pfc_b - pfc_t, rc, fc_fixes, fc_checks);
+                } else if (cfg_send_trace) fprintf(stderr, "epdbridge: scroll finish check: the plane matched the compositor (%ld of %ld fixed)\n", fc_fixes, fc_checks);
+            }
+        }
         if (cut_restore_at > 0 && t >= cut_restore_at && !pen_down && !PLOTTER_OWNS) { cut_set(cfg_cut_normal); cut_restore_at = 0; }   /* deep_cut: the trimmed pass is driven */
         if (shade_fix_at > 0 && t >= shade_fix_at) {
             shade_fix_at = 0;

@@ -16,6 +16,9 @@ The installer backs up the whole device first, so you can always go back.
   the Go 7's Firehose loader (it belongs to the chip maker; it comes from a public loader collection on GitHub and is
   used only if its checksum matches) and Google's adb tool.
 - The BookedOS installer for your release, from bookedos.dev/install/ (choose Boox Go 7).
+  Each installer names the Boox firmware it installs over: BookedOS 1.1.2 (installer 3.4) is for Boox firmware
+  4.3.1, BookedOS 1.0.1 (installer 3.3) for 4.2. The firmware version is on the device information page of Boox's own
+  Settings. An installer that does not know the device's firmware stops before it writes anything.
 
 ## 1. Start the installer
 
@@ -32,9 +35,11 @@ At every start it checks that every file is complete and that USB works, then sh
 ## 2. Connect the device
 
 1. Plug the device straight into the computer (no hub).
-2. On the device: Settings > About > tap "Build number" 7 times, then Settings > System > Developer options > USB
-   debugging: on.
-3. When the device asks to allow USB debugging from this computer, allow it.
+2. On the device, turn on USB debugging. On Boox's own system: open Apps, tap the menu (three lines) > App
+   Management, and turn on USB debug mode. On BookedOS USB debugging is already on: pull down the notifications,
+   tap "Charging this device via USB" and choose File transfer.
+3. When the device asks to allow USB debugging from this computer, allow it. If it does not ask, pull down its
+   notifications, tap "Charging this device via USB" and choose File transfer; the question then appears.
 
 The installer then restarts the device into EDL mode, the mode it uses to read and write the storage, and says
 "EDL connection detected". The screen goes blank: that is expected. The first time, the installer fetches Google's
@@ -67,7 +72,8 @@ then Upgrade to BookedOS, step by step.)
 
 ## 4. First start
 
-The setup screens ask for language, Wi-Fi and a screen lock. Updates then arrive by themselves; see UPDATES.md.
+With installer 3.4 and later, BookedOS shows a 6-digit check code after its first start; type it into the
+installer when it asks, so it can confirm the install finished as intended. The setup screens ask for language, Wi-Fi and a screen lock. Updates then arrive by themselves; see UPDATES.md.
 
 ## If something goes wrong
 

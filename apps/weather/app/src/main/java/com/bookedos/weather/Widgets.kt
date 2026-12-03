@@ -73,7 +73,7 @@ object Widgets {
             val choose = b.placeId != null
             return RemoteViews(ctx.packageName, R.layout.widget_message).apply {
                 setTextViewText(R.id.message, if (choose) "Choose a place" else "Tap to set up")
-                setOnClickPendingIntent(R.id.root, if (choose) configure(ctx, id) else open(ctx, k, id, null))
+                setOnClickPendingIntent(android.R.id.background, if (choose) configure(ctx, id) else open(ctx, k, id, null))
             }
         }
         val f = Weather.forecast(p.id)
@@ -83,7 +83,7 @@ object Widgets {
         if (f == null || s?.forecastAt == null) return RemoteViews(ctx.packageName, R.layout.widget_message).apply {
             setTextViewText(R.id.message, "Open to update")
             setTextViewText(R.id.place, p.name); setViewVisibility(R.id.place, View.VISIBLE)
-            setOnClickPendingIntent(R.id.root, open(ctx, k, id, p))
+            setOnClickPendingIntent(android.R.id.background, open(ctx, k, id, p))
         }
         val u = Weather.units
         val at = s.forecastAt!!
@@ -96,7 +96,7 @@ object Widgets {
         fun ic(i: Wmo.Icon, dp: Float, stroke: Float = 2f) = WeatherIcons.bitmap(i, (dp * d).toInt(), Color.WHITE, stroke * d)
         val nowIcon = Wmo.icon(c?.code, c?.isDay ?: true)
         val rv = RemoteViews(ctx.packageName, k.layout)
-        rv.setOnClickPendingIntent(R.id.root, open(ctx, k, id, p))
+        rv.setOnClickPendingIntent(android.R.id.background, open(ctx, k, id, p))
         val words = when {
             c == null -> Present.noNumber(head, now)
             head.estimate -> "Forecast for ${Times.hour(c.validAt, f.zone)}"
@@ -109,7 +109,7 @@ object Widgets {
                 rv.setImageViewBitmap(R.id.icon, ic(nowIcon, 36f, 2.5f))
                 rv.setTextViewText(R.id.temp, u.t(c?.temp))
                 rv.setTextViewText(R.id.time, if (c == null || head.estimate) "Saved $time" else time)
-                rv.setContentDescription(R.id.root, "${p.name}, ${u.t(c?.temp)}, $words, $stamp")
+                rv.setContentDescription(android.R.id.background, "${p.name}, ${u.t(c?.temp)}, $words, $stamp")
             }
             Kind.TEMPERATURE -> {
                 rv.setTextViewText(R.id.temp, u.t(c?.temp))

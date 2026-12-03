@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel>
+<title>Pointer Notes</title>
+<link>https://pointernotes.example/</link>
+<description>Links with a few words each</description>
+<item>
+<title>An essay about quiet keyboards</title>
+<link>https://elsewhere.example/essays/quiet-keyboards</link>
+<guid isPermaLink="true">https://pointernotes.example/linked/2026/12/02/quiet-keyboards</guid>
+<description>&lt;p&gt;A fine read on switches.&lt;/p&gt;</description>
+<pubDate>Wed, 02 Dec 2026 15:00:00 EST</pubDate>
+</item>
+<item>
+<title>A post on this site</title>
+<link>https://pointernotes.example/2026/12/01/own-post</link>
+<guid isPermaLink="true">https://pointernotes.example/2026/12/01/own-post</guid>
+<pubDate>Tue, 01 Dec 2026 15:00:00 EST</pubDate>
+</item>
+<item>
+<title>Feedburner style item on the same site</title>
+<link>https://www.pointernotes.example/2026/11/30/www-variant</link>
+<guid isPermaLink="true">https://pointernotes.example/2026/11/30/www-variant</guid>
+<pubDate>Mon, 30 Nov 2026 15:00:00 EST</pubDate>
+</item>
+<item>
+<title>Opaque guid, external link</title>
+<link>https://elsewhere.example/another</link>
+<guid isPermaLink="false">pointer-9001</guid>
+<pubDate>Sun, 29 Nov 2026 15:00:00 EST</pubDate>
+</item>
+</channel>
+</rss>

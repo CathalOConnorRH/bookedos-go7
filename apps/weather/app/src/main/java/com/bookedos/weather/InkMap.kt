@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.bookedos.weather
 
+import android.os.SystemClock
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -47,6 +48,15 @@ class InkMap(ctx: Context) : View(ctx) {
     private var dirty = true
     private var dragX = 0f; private var dragY = 0f
     private var loading = false
+    // What buf shows (2026-12-02, the owner: the map zoom and drag want the scroll treatment). A zoom or a drag's lift no
+    // longer draws at once with half its tiles: the old picture stays up (slid to where the drag left it) until every tile
+    // of the new view is in memory, or HOLD_MS passes, and is then drawn once; tiles that come later are gathered for
+    // BATCH_MS into one more drawing. On e-paper each drawing is a panel update: a zoom from the network was four.
+    private var bLat = 0.0; private var bLon = 0.0; private var bZoom = -1
+    private var holdUntil = 0L
+    private val recheck = Runnable { invalidate() }
+    private fun onTile() { if (!dirty) { dirty = true; holdUntil = SystemClock.uptimeMillis() + BATCH_MS }; invalidate() }
+    private fun hold() { dirty = true; holdUntil = SystemClock.uptimeMillis() + HOLD_MS; invalidate() }
 
     /** The names drawn last time with their spot: what a tap picks and what a pin is described from. */
     private class Named(val name: String, val lat: Double, val lon: Double, val box: RectF)
@@ -56,10 +66,10 @@ class InkMap(ctx: Context) : View(ctx) {
     fun show(lat: Double, lon: Double, name: String, z: Int = 12) {
         mLat = lat; mLon = lon; mName = name; cLat = lat; cLon = lon; zoom = z; pin = null
         contentDescription = "Map round $name. Plus and minus zoom; drag to move; tap a town's name, or a spot to drop a pin."
-        dirty = true; invalidate()
+        dirty = true; holdUntil = 0; invalidate()
     }
 
-    fun moveTo(lat: Double, lon: Double, z: Int) { cLat = lat; cLon = lon; zoom = z.coerceIn(MIN_Z, MAX_Z); dirty = true; invalidate() }
+    fun moveTo(lat: Double, lon: Double, z: Int) { cLat = lat; cLon = lon; zoom = z.coerceIn(MIN_Z, MAX_Z); dirty = true; holdUntil = 0; invalidate() }
     fun dropPin(lat: Double, lon: Double) { pin = lat to lon; invalidate() }
 
     // world pixels at the current zoom
@@ -72,7 +82,7 @@ class InkMap(ctx: Context) : View(ctx) {
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         buf = if (w > 0 && h > 0) Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) else null
-        dirty = true
+        dirty = true; bZoom = -1
     }
 
     // ------------------------------------------------------------------ paints
@@ -91,9 +101,18 @@ class InkMap(ctx: Context) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         val b = buf ?: return
-        if (dirty) { render(Canvas(b)); dirty = false }
+        if (dirty) {
+            val now = SystemClock.uptimeMillis()
+            removeCallbacks(recheck)
+            if (bZoom < 0 || now >= holdUntil || missing() == 0) { render(Canvas(b)); dirty = false; bLat = cLat; bLon = cLon; bZoom = zoom }
+            else postDelayed(recheck, holdUntil - now)
+        }
         c.drawColor(Palette.PAPER)
-        c.drawBitmap(b, dragX, dragY, null)
+        // a held picture of the same zoom slides to the current view; one of another zoom stays as it was, its marks with it
+        val same = bZoom == zoom
+        c.drawBitmap(b, dragX + if (same) (wx(bLon) - wx(cLon)).toFloat() else 0f, dragY + if (same) (wy(bLat) - wy(cLat)).toFloat() else 0f, null)
+        val keep = Triple(cLat, cLon, zoom)
+        if (!same) { cLat = bLat; cLon = bLon; zoom = bZoom }
         c.save(); c.translate(dragX, dragY)
         // the found place: a ring with a dot
         val mx = sx(mLon); val my = sy(mLat)
@@ -109,6 +128,7 @@ class InkMap(ctx: Context) : View(ctx) {
             fill.color = Palette.PAPER; c.drawCircle(px, py - 24 * d, 3 * d, fill)
         }
         c.restore()
+        cLat = keep.first; cLon = keep.second; zoom = keep.third
         // + and -, bottom right, and the frame
         val s = 48 * d; val r = width - 10 * d
         plusBox.set(r - s, height - 10 * d - 2 * s, r, height - 10 * d - s)
@@ -132,6 +152,19 @@ class InkMap(ctx: Context) : View(ctx) {
                         val tone: Float, val lat: Double, val lon: Double, val pick: Boolean, val peak: Boolean = false)
     private class RoadName(val pri: Int, val name: String, val pts: FloatArray)
 
+    /** The tiles of the current view not in memory yet (each asked for, so its arrival calls [onTile]). */
+    private fun missing(): Int {
+        val tz = minOf(zoom, MapTiles.MAX_ZOOM)
+        val span = tile * Math.pow(2.0, (zoom - tz).toDouble()).toFloat()
+        val ox = wx(cLon) - width / 2.0; val oy = wy(cLat) - height / 2.0
+        val n = 1 shl tz
+        var m = 0
+        for (ty in Math.floor(oy / span).toInt().coerceAtLeast(0)..Math.floor((oy + height) / span).toInt().coerceAtMost(n - 1))
+            for (tx in Math.floor(ox / span).toInt()..Math.floor((ox + width) / span).toInt())
+                if (MapTiles.get(context, tz, ((tx % n) + n) % n, ty, ::onTile) == null) m++
+        return m
+    }
+
     private fun render(c: Canvas) {
         c.drawColor(Palette.PAPER)
         named.clear()
@@ -144,7 +177,7 @@ class InkMap(ctx: Context) : View(ctx) {
         val tiles = ArrayList<Triple<Float, Float, Map<String, Mvt.Layer>>>()
         loading = false
         for (ty in y0..y1) for (tx in x0..x1) {
-            val layers = MapTiles.get(context, tz, ((tx % n) + n) % n, ty) { dirty = true; invalidate() }
+            val layers = MapTiles.get(context, tz, ((tx % n) + n) % n, ty, ::onTile)
             if (layers == null) { loading = true; continue }
             tiles += Triple((tx * span - ox).toFloat(), (ty * span - oy).toFloat(), layers)
         }
@@ -333,11 +366,11 @@ class InkMap(ctx: Context) : View(ctx) {
             MotionEvent.ACTION_UP -> {
                 if (dragging) {
                     val la = latAt(height / 2f - dragY); val lo = lonAt(width / 2f - dragX)
-                    cLat = la; cLon = lo; dragX = 0f; dragY = 0f; dragging = false; dirty = true; invalidate(); onView(cLat, cLon, zoom)
+                    cLat = la; cLon = lo; dragX = 0f; dragY = 0f; dragging = false; hold(); onView(cLat, cLon, zoom)
                     return true
                 }
-                if (plusBox.contains(e.x, e.y)) { if (zoom < MAX_Z) { zoom++; dirty = true; invalidate(); onView(cLat, cLon, zoom) }; return true }
-                if (minusBox.contains(e.x, e.y)) { if (zoom > MIN_Z) { zoom--; dirty = true; invalidate(); onView(cLat, cLon, zoom) }; return true }
+                if (plusBox.contains(e.x, e.y)) { if (zoom < MAX_Z) { zoom++; hold(); onView(cLat, cLon, zoom) }; return true }
+                if (minusBox.contains(e.x, e.y)) { if (zoom > MIN_Z) { zoom--; hold(); onView(cLat, cLon, zoom) }; return true }
                 named.firstOrNull { RectF(it.box).apply { inset(-10 * d, -10 * d) }.contains(e.x, e.y) }?.let { onPlace(it.name, it.lat, it.lon); return true }
                 val la = latAt(e.y); val lo = lonAt(e.x)
                 pin = la to lo; invalidate(); onPin(la, lo)
@@ -365,6 +398,10 @@ class InkMap(ctx: Context) : View(ctx) {
 
     companion object {
         const val MIN_Z = 8
+        /** How long a zoom or a drag's lift keeps the old picture while its tiles come; then what is in is drawn. */
+        const val HOLD_MS = 1500L
+        /** Tiles arriving after that are gathered this long into one drawing. */
+        const val BATCH_MS = 350L
         const val MAX_Z = 16
         private val ROAD_ORDER = mapOf("rail" to 0, "service" to 1, "track" to 1, "minor" to 2, "tertiary" to 3, "secondary" to 4, "primary" to 5, "trunk" to 6, "motorway" to 7)
         private fun road(cls: String): RoadStyle? = when (cls) {

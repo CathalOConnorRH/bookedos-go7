@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+<title>Pointer Notes</title>
+<subtitle>Links with a few words each</subtitle>
+<link rel="alternate" type="text/html" href="https://pointernotes.example/"/>
+<link rel="self" type="application/atom+xml" href="https://pointernotes.example/index.xml"/>
+<id>https://pointernotes.example/</id>
+<updated>2026-12-02T20:00:00Z</updated>
+<entry>
+  <link rel="alternate" type="text/html" href="https://elsewhere.example/essays/quiet-keyboards"/>
+  <link rel="shorturl" href="https://pn.example/a1"/>
+  <link rel="related" type="text/html" href="https://pointernotes.example/linked/2026/12/02/quiet-keyboards"/>
+  <id>tag:pointernotes.example,2026:/linked//6.40001</id>
+  <published>2026-12-02T20:00:00Z</published>
+  <updated>2026-12-02T20:05:00Z</updated>
+  <author><name>Pointer Editor</name></author>
+  <title>An essay about quiet keyboards</title>
+  <content type="html" xml:base="https://pointernotes.example/" xml:lang="en"><![CDATA[<p>A fine read on switches.</p>]]></content>
+</entry>
+<entry>
+  <link rel="alternate" type="text/html" href="https://pointernotes.example/2026/12/01/own-post"/>
+  <link rel="related" type="text/html" href="https://elsewhere.example/source"/>
+  <id>tag:pointernotes.example,2026://1.40000</id>
+  <published>2026-12-01T20:00:00Z</published>
+  <title>An own post</title>
+</entry>
+</feed>

@@ -647,6 +647,9 @@ private fun PicturesPage(activity: ComponentActivity, config: Config, update: (C
     PictureRow(activity, "Wallpaper", { UserPictures.wallpaperFile(activity).exists() },
         { UserPictures.setWallpaper(activity, it) }, { UserPictures.clearWallpaper(activity) }) { BooxWallpaper.reload() }
     /* the device's own pictures, light or dark with the theme (2026-10-07); saved synchronously, so the wallpaper reads it now */
+    /* the robot's turn when the home screen shows (2026-12-02); the user's own picture never turns */
+    var turns by remember { mutableStateOf(BooxWallpaper.turns(activity)) }
+    SwitchRow(turns, "Animated wallpaper") { turns = it; BooxWallpaper.setTurns(activity, it) }
     SwitchRow(config.picturesFollowTheme, "Wallpaper follows theme") { update(config.copy(picturesFollowTheme = it)); BooxWallpaper.refresh() }
     PictureRow(activity, "Powered-off picture", { UserPictures.poweredOffFile(activity).exists() },
         { UserPictures.setPoweredOff(activity, it) }, { UserPictures.clearPoweredOff(activity) }) {}
@@ -1025,7 +1028,8 @@ private fun LightSlider(label: String, value: Int, onChange: (Int) -> Unit) {
 /** A picture the user can choose: its row says which shows now; Choose picture opens the photo picker, Use default takes
  *  the built-in one back. The picture is read and kept off the main thread; [changed] runs on it once kept. */
 @Composable
-private fun PictureRow(activity: ComponentActivity, title: String, isSet: () -> Boolean, keep: (android.net.Uri) -> Boolean, reset: () -> Unit, changed: () -> Unit) {
+private fun PictureRow(activity: ComponentActivity, title: String, isSet: () -> Boolean, keep: (android.net.Uri) -> Boolean, reset: () -> Unit,
+                       defaultName: String = "Default", resetName: String = "Use default", changed: () -> Unit) {
     var set by remember { mutableStateOf(isSet()) }
     var busy by remember { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -1040,10 +1044,10 @@ private fun PictureRow(activity: ComponentActivity, title: String, isSet: () -> 
         }.start()
     }
     Section(title)
-    ValueRow("Picture", if (busy) "Saving" else if (set) "Your picture" else "Default")
+    ValueRow("Picture", if (busy) "Saving" else if (set) "Your picture" else defaultName)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)) {
         ActionBox("Choose picture", enabled = !busy) { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-        if (set && !busy) ActionBox("Use default") { reset(); set = isSet(); changed() }
+        if (set && !busy) ActionBox(resetName) { reset(); set = isSet(); changed() }
     }
 }
 

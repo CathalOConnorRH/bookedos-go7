@@ -1,0 +1,3 @@
+{"stories": [
+  {"story_hash": "1003:c0ffee", "story_feed_id": 1003, "story_title": "Ridge loop, muddy", "story_permalink": "https://trails.example/ridge", "story_authors": "Ranger", "story_content": "<p>Boots recommended.</p>", "story_date": "2026-11-29 07:30:00", "story_timestamp": "1764401400", "image_urls": [], "read_status": 0}
+], "result": "ok", "authenticated": true}

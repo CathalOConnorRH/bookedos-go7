@@ -25,8 +25,8 @@ import kotlin.math.ceil
  * every call does nothing and the page draws as any app does. The channel is a 256-slot ring in a file in the app's
  * device-protected directory, created by the app (never by the root daemon, whose SELinux label the app could not open).
  *
- * Requests are Regal (waveform 5), partial: no flash. Never DU or A2 (the pen's tile path) and never flag bit 0 (a
- * flash-clean).
+ * Requests are Regal (waveform 5), partial: no flash, or GC16 (2) through [wave]. Never DU or A2 (the pen's tile path)
+ * and never flag bit 0 (a flash-clean).
  */
 class DaemonRegion(private val activity: Activity, private val inFront: () -> Boolean = { true }) {
 
@@ -87,6 +87,27 @@ class DaemonRegion(private val activity: Activity, private val inFront: () -> Bo
         request(Rect(xy[0] - PAD, xy[1] - PAD, xy[0] + v.width + PAD, xy[1] + v.height + PAD))
     }
 
+    /**
+     * Name [v] as the live picture's box (the Palma camera's finder, 2026-12-02): the daemon paints that box whole in its
+     * fast waveform and everything else in greys. Exact bounds, no padding. Sent again on resume and every few seconds by
+     * the caller, since the daemon forgets it when the screen leaves the front or the daemon restarts.
+     */
+    fun liveBox(v: View) {
+        if (!active || !onGlass(v) || v.width == 0) return
+        val xy = IntArray(2); v.getLocationOnScreen(xy)
+        request(Rect(xy[0], xy[1], xy[0] + v.width, xy[1] + v.height), FLAG_LIVE_BOX)
+    }
+
+    /**
+     * A whole-view pass in another waveform (Feeds' article pages, 2026-12-02: a GC16 quality pass over the page every few
+     * turns, the Feeds design, finding 3). Partial: still never a flash. Exact bounds.
+     */
+    fun wave(v: View, wave: Int) {
+        if (!active || !onGlass(v) || v.width == 0) return
+        val xy = IntArray(2); v.getLocationOnScreen(xy)
+        request(Rect(xy[0], xy[1], xy[0] + v.width, xy[1] + v.height), 0, wave)
+    }
+
     private fun textBox(v: TextView, a: String, b: String): Rect {
         val xy = IntArray(2); v.getLocationOnScreen(xy)
         val w = ceil(maxOf(v.paint.measureText(a), v.paint.measureText(b))).toInt()
@@ -94,15 +115,15 @@ class DaemonRegion(private val activity: Activity, private val inFront: () -> Bo
         return box(cx, w, xy[1], xy[1] + v.height, PAD)
     }
 
-    private fun request(screen: Rect) {
-        sink?.let { it(screen, WAVE_REGAL); return }
+    private fun request(screen: Rect, flags: Int = 0, wave: Int = WAVE_REGAL) {
+        sink?.let { if (flags == 0) it(screen, wave); return }
         val buf = ring ?: return
         val rotation = try { display?.rotation ?: Surface.ROTATION_0 } catch (_: Exception) { Surface.ROTATION_0 }
         val r = toPanel(screen, rotation, panel.first, panel.second)
         if (!r.intersect(0, 0, panel.first, panel.second) || r.isEmpty) return
         try {
             val head = buf.getInt(OFF_HEAD)             // this app is the only writer of head
-            put(buf, head, r, WAVE_REGAL, ++seq)
+            put(buf, head, r, wave, ++seq, flags)
             VarHandle.releaseFence()                     // the slot is whole before the head moves past it
             buf.putInt(OFF_HEAD, head + 1)
         } catch (e: Exception) {
@@ -117,7 +138,10 @@ class DaemonRegion(private val activity: Activity, private val inFront: () -> Bo
         @JvmStatic var sink: ((Rect, Int) -> Unit)? = null
 
         const val WAVE_REGAL = 5
+        /** GC16: the full grey pass (a partial of it cleans without flashing the rest of the screen) */
+        const val WAVE_GC16 = 2
         const val PAD = 12
+        const val FLAG_LIVE_BOX = 128
 
         // struct ering { u32 magic, version; volatile u32 head; u32 tail_seen;
         //                struct { u16 x,y,w,h; u8 wave,flags; u16 seq; } slot[256]; }   (epdbridge.c)
@@ -133,14 +157,14 @@ class DaemonRegion(private val activity: Activity, private val inFront: () -> Bo
         fun box(cx: Int, w: Int, top: Int, bottom: Int, pad: Int): Rect =
             Rect(cx - (w + 1) / 2 - pad, top - pad, cx + (w + 1) / 2 + pad, bottom + pad)
 
-        fun put(buf: ByteBuffer, head: Int, r: Rect, wave: Int, seq: Int) {
+        fun put(buf: ByteBuffer, head: Int, r: Rect, wave: Int, seq: Int, flags: Int = 0) {
             val slot = OFF_SLOTS + (head and (RING_SLOTS - 1)) * SLOT_BYTES
             buf.putShort(slot + 0, r.left.coerceIn(0, 0xFFFF).toShort())
             buf.putShort(slot + 2, r.top.coerceIn(0, 0xFFFF).toShort())
             buf.putShort(slot + 4, r.width().coerceIn(1, 0xFFFF).toShort())
             buf.putShort(slot + 6, r.height().coerceIn(1, 0xFFFF).toShort())
             buf.put(slot + 8, wave.toByte())
-            buf.put(slot + 9, 0)                        // flags: a plain partial; bit 0 would be a flash-clean
+            buf.put(slot + 9, flags.toByte())           // flags: 0 a plain partial; bit 0 would be a flash-clean; 128 the live box
             buf.putShort(slot + 10, seq.toShort())
         }
 

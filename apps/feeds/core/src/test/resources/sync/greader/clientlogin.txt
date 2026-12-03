@@ -1,0 +1,3 @@
+SID=none
+LSID=none
+Auth=reader/8e6845e089457af25303abc6f53356eb60bdb5f8

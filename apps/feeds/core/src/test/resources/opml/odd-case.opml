@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<OPML VERSION="1.1">
+<HEAD><TITLE>Old export</TITLE></HEAD>
+<BODY>
+<OUTLINE TEXT="Blogs">
+<OUTLINE TEXT="Old &amp; Still Running" TYPE="rss" XMLURL="http://oldblog.example/atom.xml" HTMLURL="http://oldblog.example/"/>
+<outline text="Lowercase attrs" xmlurl="https://lower.example/rss" htmlurl="https://lower.example/"/>
+<Outline Text="Mixed &#233;t&#233;" XmlUrl="https://mixed.example/feed" Title="  Mixed   &quot;Summer&quot;  "/>
+</OUTLINE>
+</BODY>
+</OPML>

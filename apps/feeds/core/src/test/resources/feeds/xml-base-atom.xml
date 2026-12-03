@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://relative.example/blog/">
+  <title type="text">Relative Paths</title>
+  <link href="./" rel="alternate"/>
+  <link href="atom.xml" rel="self"/>
+  <id>urn:uuid:60a76c80-d399-11d9-b93C-0003939e0af6</id>
+  <updated>2026-12-01T00:00:00Z</updated>
+  <icon>/favicon.ico</icon>
+  <entry xml:base="posts/">
+    <title type="text">Use &lt;b&gt; for bold</title>
+    <link href="first.html"/>
+    <id>urn:uuid:1225c695-cfb8-4ebb-aaaa-80da344efa6a</id>
+    <updated>2026-12-01T00:00:00Z</updated>
+    <content type="xhtml" xml:base="https://relative.example/blog/posts/first.html">
+      <div xmlns="http://www.w3.org/1999/xhtml"><p>See <a href="../about.html">about</a>.</p><img src="img/first.png" alt="" /></div>
+    </content>
+    <summary type="text">Plain &lt;text&gt; with
+two lines &amp; more</summary>
+  </entry>
+  <entry>
+    <title type="html">&lt;em&gt;Second&lt;/em&gt; post</title>
+    <link rel="alternate" href="/root-relative.html"/>
+    <link rel="enclosure" href="media/clip.mp4" type="video/mp4" length="1000"/>
+    <id>urn:uuid:1225c695-cfb8-4ebb-bbbb-80da344efa6b</id>
+    <published>2026-11-30T00:00:00Z</published>
+    <content type="html">&lt;p&gt;Second body&lt;/p&gt;</content>
+  </entry>
+</feed>

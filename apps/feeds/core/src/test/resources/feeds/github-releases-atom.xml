@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xml:lang="en-US">
+  <id>tag:github.com,2008:https://github.com/example-org/widgetkit/releases</id>
+  <link type="text/html" rel="alternate" href="https://github.com/example-org/widgetkit/releases"/>
+  <link type="application/atom+xml" rel="self" href="https://github.com/example-org/widgetkit/releases.atom"/>
+  <title>Release notes from widgetkit</title>
+  <updated>2026-11-30T16:42:10Z</updated>
+  <entry>
+    <id>tag:github.com,2008:Repository/100000001/v3.2.0</id>
+    <updated>2026-11-30T16:42:10Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/example-org/widgetkit/releases/tag/v3.2.0"/>
+    <title>v3.2.0</title>
+    <content type="html">&lt;h2&gt;What&amp;#39;s new&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;Faster layout for long lists&lt;/li&gt;
+&lt;li&gt;Fixed a crash when the list is empty&lt;/li&gt;
+&lt;/ul&gt;</content>
+    <author>
+      <name>octo-builder</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/100000002?s=60&amp;v=4"/>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/100000001/v3.1.1</id>
+    <updated>2026-11-02T08:00:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/example-org/widgetkit/releases/tag/v3.1.1"/>
+    <title>v3.1.1</title>
+    <content type="html">&lt;p&gt;No changes besides version bumps.&lt;/p&gt;</content>
+    <author>
+      <name>octo-builder</name>
+    </author>
+  </entry>
+</feed>

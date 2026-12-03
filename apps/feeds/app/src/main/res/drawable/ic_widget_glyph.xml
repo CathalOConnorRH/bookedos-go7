@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Feeds sign (a dot and two arcs, the app icon's drawing) for the widgets' heading, in the widgets' ink so it follows
+     Dark theme with them. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="40" android:viewportHeight="40">
+    <group android:translateX="-34" android:translateY="-34">
+        <path android:fillColor="@color/w_ink" android:pathData="M40.5,67.5 A3.5,3.5 0 1,1 40.49,67.5 Z" />
+        <path android:strokeColor="@color/w_ink" android:strokeWidth="4" android:fillColor="#00000000" android:strokeLineCap="round" android:pathData="M37,51 A20,20 0 0,1 57,71" />
+        <path android:strokeColor="@color/w_ink" android:strokeWidth="4" android:fillColor="#00000000" android:strokeLineCap="round" android:pathData="M37,37 A34,34 0 0,1 71,71" />
+    </group>
+</vector>

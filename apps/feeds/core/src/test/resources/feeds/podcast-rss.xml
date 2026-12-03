@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <atom:link href="https://feeds.harbourradio.example/show.xml" rel="self" type="application/rss+xml"/>
+    <title>Harbour Radio Hour</title>
+    <link>https://harbourradio.example</link>
+    <language>en</language>
+    <copyright>All rights reserved</copyright>
+    <description><![CDATA[<p>Weekly talk about boats, tides and the people who fix them.</p>]]></description>
+    <itunes:author>Harbour Radio</itunes:author>
+    <itunes:image href="https://harbourradio.example/art/show-3000.jpg"/>
+    <itunes:category text="Leisure"/>
+    <itunes:explicit>false</itunes:explicit>
+    <item>
+      <title>Episode 42: Rope that lasts</title>
+      <itunes:title>Rope that lasts</itunes:title>
+      <itunes:episode>42</itunes:episode>
+      <description><![CDATA[<p>Which knots weaken a line, and which do not.</p>]]></description>
+      <itunes:summary>Which knots weaken a line, and which do not.</itunes:summary>
+      <enclosure url="https://cdn.harbourradio.example/audio/ep42.mp3?src=rss" length="34567890" type="audio/mpeg"/>
+      <guid isPermaLink="false">harbour-radio-ep-42</guid>
+      <pubDate>Mon, 30 Nov 2026 05:00:00 -0500</pubDate>
+      <itunes:duration>00:48:12</itunes:duration>
+      <itunes:image href="https://harbourradio.example/art/ep42.jpg"/>
+      <itunes:explicit>false</itunes:explicit>
+    </item>
+    <item>
+      <title>Episode 41: Paint below the waterline</title>
+      <description>Antifouling, plainly.</description>
+      <enclosure url="https://cdn.harbourradio.example/audio/ep41.mp3" length="0" type="audio/mpeg"/>
+      <guid isPermaLink="false">harbour-radio-ep-41</guid>
+      <pubDate>Mon, 23 Nov 2026 05:00:00 EST</pubDate>
+      <itunes:author>Guest Host</itunes:author>
+    </item>
+  </channel>
+</rss>

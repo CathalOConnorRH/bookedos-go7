@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Configuring retries | Tidewater HTTP client docs</title>
+<link rel="stylesheet" href="/assets/docs.css">
+</head>
+<body>
+<div class="docs-layout">
+<header class="docs-topbar"><a class="brand" href="/">Tidewater</a><nav class="topnav"><a href="/docs/">Docs</a><a href="/api/">API</a><a href="/blog/">Blog</a><a href="https://forge.example/tidewater">Source</a></nav><div class="docsearch"><button>Search docs</button></div></header>
+<div class="docs-container">
+<nav class="docs-sidebar" aria-label="Docs navigation">
+<ul>
+<li><a href="/docs/install/">Installation</a></li>
+<li><a href="/docs/quickstart/">Quick start</a></li>
+<li class="active"><a href="/docs/retries/">Configuring retries</a></li>
+<li><a href="/docs/timeouts/">Timeouts</a></li>
+<li><a href="/docs/proxies/">Proxies</a></li>
+<li><a href="/docs/testing/">Testing with fakes</a></li>
+</ul>
+</nav>
+<div class="docs-content" role="main">
+<div class="theme-doc-markdown markdown">
+<h1>Configuring retries</h1>
+<p>Tidewater retries a request when the connection drops or the server answers with a status that usually means try again later. Retries are off by default, because retrying a request that changes data can repeat that change.</p>
+<h2 id="enabling">Enabling retries</h2>
+<p>Pass a retry policy when you build the client. The policy decides how many attempts to make and how long to wait between them:</p>
+<pre><code class="language-kotlin">val client = Tidewater.client {
+    retry {
+        maxAttempts = 4
+        backoff = Backoff.exponential(base = 200.milliseconds, cap = 5.seconds)
+        retryOn(503, 504)
+    }
+}</code></pre>
+<p>With these settings a failing request is tried up to four times, waiting about two hundred milliseconds, then four hundred, then eight hundred, with a little random jitter added so that many clients do not retry in lockstep.</p>
+<h2 id="idempotent">Only idempotent methods</h2>
+<p>By default only GET, HEAD, OPTIONS, PUT and DELETE are retried. To retry a POST you must mark the call as safe to repeat, which tells Tidewater you have made the server side tolerate duplicates:</p>
+<pre><code>client.post("/orders") {
+    idempotencyKey = order.id
+    allowRetry = true
+}</code></pre>
+<div class="admonition admonition-warning alert alert--warning"><div class="admonition-heading"><h5>Warning</h5></div><div class="admonition-content"><p>Never set <code>allowRetry</code> on a POST without an idempotency key. A payment retried after a timeout may be charged twice.</p></div></div>
+<h2 id="observing">Observing retries</h2>
+<p>Every retry emits an event with the attempt number and the reason, so you can count them in your metrics. A sudden rise in retries is often the first visible sign that a dependency is struggling, long before requests start failing outright.</p>
+</div>
+<div class="pagination-nav"><a class="pagination-nav__link--prev" href="/docs/quickstart/">Previous: Quick start</a><a class="pagination-nav__link--next" href="/docs/timeouts/">Next: Timeouts</a></div>
+<div class="theme-doc-footer"><a href="https://forge.example/tidewater/edit/main/docs/retries.md" class="edit-this-page">Edit this page</a><span class="last-updated">Last updated on Mar 2, 2026</span></div>
+</div>
+<aside class="table-of-contents"><div class="toc-title">On this page</div><ul><li><a href="#enabling">Enabling retries</a></li><li><a href="#idempotent">Only idempotent methods</a></li><li><a href="#observing">Observing retries</a></li></ul></aside>
+</div>
+<footer class="docs-footer"><div>Docs licensed under a permissive licence. Built with a static site generator.</div></footer>
+</div>
+</body>
+</html>

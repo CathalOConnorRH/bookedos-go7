@@ -1,0 +1,5 @@
+{"subscriptions": [
+  {"id": "feed/https://paperscreens.example/feed.xml", "title": "Paper Screens Weekly", "categories": [{"id": "user/-/label/Tech", "label": "Tech"}], "url": "https://paperscreens.example/feed.xml", "htmlUrl": "https://paperscreens.example/", "iconUrl": ""},
+  {"id": "feed/2", "title": "Slow Cooking Notes", "categories": [{"id": "user/1005921515/label/Food"}], "url": "https://slowcooking.example/rss", "htmlUrl": "https://slowcooking.example", "iconUrl": "https://slowcooking.example/favicon.ico"},
+  {"id": "feed/https://trails.example/atom.xml", "title": "Trail Reports", "categories": [], "htmlUrl": "https://trails.example/"}
+]}

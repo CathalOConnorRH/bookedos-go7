@@ -1,0 +1,4 @@
+[
+  {"id": 42, "user_id": 1, "feed_url": "https://paperscreens.example/feed.xml", "site_url": "https://paperscreens.example/", "title": "Paper Screens Weekly", "checked_at": "2026-12-01T09:10:00Z", "parsing_error_count": 0, "category": {"id": 2, "user_id": 1, "title": "Tech"}, "icon": {"feed_id": 42, "icon_id": 7}},
+  {"id": 43, "user_id": 1, "feed_url": "https://slowcooking.example/rss", "site_url": "https://slowcooking.example", "title": "Slow Cooking Notes", "checked_at": "2026-12-01T09:10:00Z", "parsing_error_count": 0, "category": {"id": 1, "user_id": 1, "title": "All"}, "icon": null}
+]

@@ -38,6 +38,7 @@ class WallpaperReceiver : BroadcastReceiver() {
             // 1264 columns, landscape its middle 1264 rows, both at 1:1. Passing the whole square as
             // the visible crop stops the service from cropping it to the portrait screen at set time
             // (which then had to be scaled up, clipped, in landscape).
+            // 2026-12-02: the built-in picture is the BookedOS robot wireframe (tools/illustrations/wallpaper-robot)
             val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.resources.openRawResource(R.raw.wallpaper).use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
             val full = android.graphics.Rect(0, 0, opts.outWidth, opts.outHeight)

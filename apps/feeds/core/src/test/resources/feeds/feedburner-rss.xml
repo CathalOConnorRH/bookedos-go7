@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:feedburner="http://rssnamespace.org/feedburner/ext/1.0" xmlns:a10="http://www.w3.org/2005/Atom" xmlns:dcterms="http://purl.org/dc/terms/" version="2.0">
+<channel>
+<title>Pocket Science</title>
+<link>https://pocketscience.example/</link>
+<description>Experiments you can run at a kitchen table</description>
+<a10:link rel="self" type="application/rss+xml" href="https://feeds.feedburner.com/PocketScience"/>
+<item>
+<title>Floating eggs in salt water</title>
+<link>https://feedproxy.google.com/~r/PocketScience/~3/abc123/floating-eggs.html</link>
+<guid isPermaLink="false">pocket-science-504</guid>
+<description>&lt;p&gt;How much salt does it take?&lt;/p&gt;&lt;img src="https://feeds.feedburner.com/~r/PocketScience/~4/abc123" height="1" width="1" alt=""/&gt;&lt;img src="//stats.wordpress.com/b.gif?x=1" /&gt;&lt;img src="/images/egg.jpg" /&gt;</description>
+<dcterms:creator>Kitchen Lab</dcterms:creator>
+<dcterms:date>2026-12-02T07:00:00Z</dcterms:date>
+<feedburner:origLink>https://pocketscience.example/2026/12/floating-eggs.html</feedburner:origLink>
+</item>
+</channel>
+</rss>

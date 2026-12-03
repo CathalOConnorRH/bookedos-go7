@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Feeds</string>
+    <string name="w_unread">Unread count</string>
+    <string name="w_headlines">Headlines</string>
+    <string name="w_unread_about">How many unread articles a list has</string>
+    <string name="w_headlines_about">The newest unread titles of a list</string>
+</resources>

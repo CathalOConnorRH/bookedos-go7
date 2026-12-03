@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:webfeeds="http://webfeeds.org/rss/1.0" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>Birdwatch Bot</title>
+    <description>Public posts from @birdwatch@social.example</description>
+    <link>https://social.example/@birdwatch</link>
+    <image>
+      <url>https://files.social.example/accounts/avatars/000/000/001/original/avatar.png</url>
+      <title>Birdwatch Bot</title>
+      <link>https://social.example/@birdwatch</link>
+    </image>
+    <lastBuildDate>Wed, 02 Dec 2026 06:31:00 +0000</lastBuildDate>
+    <webfeeds:icon>https://files.social.example/accounts/avatars/000/000/001/original/avatar.png</webfeeds:icon>
+    <generator>Mastodon v4.5.0</generator>
+    <item>
+      <guid isPermaLink="true">https://social.example/@birdwatch/113000000000000001</guid>
+      <link>https://social.example/@birdwatch/113000000000000001</link>
+      <pubDate>Wed, 02 Dec 2026 06:31:00 +0000</pubDate>
+      <description>&lt;p&gt;Three robins on the feeder this morning. One of them is clearly in charge.&lt;/p&gt;</description>
+      <media:content url="https://files.social.example/media_attachments/files/113/000/000/original/robins.jpg" type="image/jpeg" fileSize="182311" medium="image">
+        <media:rating scheme="urn:simple">nonadult</media:rating>
+        <media:description type="plain">Three small birds on a wooden feeder</media:description>
+      </media:content>
+      <category>birds</category>
+    </item>
+    <item>
+      <guid isPermaLink="true">https://social.example/@birdwatch/112999999999999999</guid>
+      <link>https://social.example/@birdwatch/112999999999999999</link>
+      <pubDate>Tue, 01 Dec 2026 19:02:00 +0000</pubDate>
+      <description>&lt;p&gt;Quiet day.&lt;/p&gt;</description>
+    </item>
+  </channel>
+</rss>

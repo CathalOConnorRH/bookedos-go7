@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<html>
+<head><title>Sign in | Brightfold Account</title></head>
+<body>
+<header><a href="/">Brightfold</a></header>
+<main class="auth-page">
+<div class="auth-card">
+<h1>Sign in to your account</h1>
+<p>Welcome back. Sign in to continue to Brightfold and pick up where you left off.</p>
+<form method="post" action="/session">
+<label for="email">Email address</label><input id="email" type="email" name="email">
+<label for="password">Password</label><input id="password" type="password" name="password">
+<label><input type="checkbox" name="remember"> Remember me</label>
+<button type="submit">Sign in</button>
+</form>
+<p><a href="/forgot">Forgot your password?</a></p>
+<p>New to Brightfold? <a href="/signup">Create an account</a> and get started in less than a minute. Signing up is free and you can log in with the same details on every device you own.</p>
+<p class="legal">By signing in you agree to our terms of service and acknowledge our privacy notice, including how we use cookies to keep you logged in between visits.</p>
+</div>
+</main>
+<footer><a href="/help">Help</a> <a href="/privacy">Privacy</a></footer>
+</body>
+</html>

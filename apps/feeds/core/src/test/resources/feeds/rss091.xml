@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<!DOCTYPE rss PUBLIC "-//Netscape Communications//DTD RSS 0.91//EN" "http://my.netscape.com/publish/formats/rss-0.91.dtd">
+<rss version="0.91">
+<channel>
+<title>Weather Desk</title>
+<link>http://weatherdesk.example/</link>
+<description>Forecasts, briefly.</description>
+<language>en-us</language>
+<image>
+<title>Weather Desk</title>
+<url>http://weatherdesk.example/sun.gif</url>
+<link>http://weatherdesk.example/</link>
+</image>
+<item>
+<title>Clear skies through Friday</title>
+<link>http://weatherdesk.example/forecast/clear-friday.html</link>
+<description>High pressure holds.</description>
+</item>
+<item>
+<title>Wind advisory</title>
+<link>forecast/wind.html</link>
+</item>
+</channel>
+</rss>

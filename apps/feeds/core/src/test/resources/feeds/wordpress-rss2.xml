@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	>
+
+<channel>
+	<title>Garden Notebook</title>
+	<atom:link href="https://gardennotebook.example/feed/" rel="self" type="application/rss+xml" />
+	<link>https://gardennotebook.example</link>
+	<description>Small experiments with soil, seeds &amp; patience</description>
+	<lastBuildDate>Tue, 01 Dec 2026 18:20:11 +0000</lastBuildDate>
+	<language>en-US</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	<generator>https://wordpress.org/?v=6.9</generator>
+
+<image>
+	<url>https://gardennotebook.example/wp-content/uploads/2026/01/cropped-leaf-32x32.png</url>
+	<title>Garden Notebook</title>
+	<link>https://gardennotebook.example</link>
+	<width>32</width>
+	<height>32</height>
+</image>
+	<item>
+		<title>Why the tomatoes split after rain &#8211; and what helped</title>
+		<link>https://gardennotebook.example/2026/12/01/tomatoes-split/</link>
+					<comments>https://gardennotebook.example/2026/12/01/tomatoes-split/#respond</comments>
+
+		<dc:creator><![CDATA[Pat Fieldmouse]]></dc:creator>
+		<pubDate>Tue, 01 Dec 2026 18:20:09 +0000</pubDate>
+				<category><![CDATA[Vegetables]]></category>
+		<category><![CDATA[Watering]]></category>
+		<guid isPermaLink="false">https://gardennotebook.example/?p=1042</guid>
+
+					<description><![CDATA[After a dry week, one heavy shower cracked half the fruit. Here is what changed the second time. &#8230; <a href="https://gardennotebook.example/2026/12/01/tomatoes-split/" class="more-link">Continue reading<span class="screen-reader-text"> "Why the tomatoes split after rain"</span></a>]]></description>
+										<content:encoded><![CDATA[<p><img src="https://pixel.wp.com/b.gif?host=gardennotebook.example" alt="" width="1" height="1" /></p>
+<figure class="wp-block-image size-large"><img decoding="async" src="https://gardennotebook.example/wp-content/uploads/2026/12/split-tomato-1024x683.jpg" alt="A cracked red tomato" class="wp-image-1043"/></figure>
+<p>After a dry week, one heavy shower cracked half the fruit.</p>
+<p>The second time, deeper watering every third day kept the skins steady.</p>]]></content:encoded>
+					<wfw:commentRss>https://gardennotebook.example/2026/12/01/tomatoes-split/feed/</wfw:commentRss>
+			<slash:comments>3</slash:comments>
+		</item>
+		<item>
+		<title>Saving bean seeds for next spring</title>
+		<link>https://gardennotebook.example/2026/11/20/saving-bean-seeds/</link>
+		<dc:creator><![CDATA[Pat Fieldmouse]]></dc:creator>
+		<pubDate>Fri, 20 Nov 2026 09:05:00 +0000</pubDate>
+				<category><![CDATA[Seeds]]></category>
+		<guid isPermaLink="false">https://gardennotebook.example/?p=1031</guid>
+					<description><![CDATA[Let the pods dry on the vine until they rattle.]]></description>
+										<content:encoded><![CDATA[<p>Let the pods dry on the vine until they rattle.</p>]]></content:encoded>
+		</item>
+	</channel>
+</rss>

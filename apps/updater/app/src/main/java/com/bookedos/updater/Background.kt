@@ -63,40 +63,60 @@ class CheckJob : JobService() {
     override fun onStopJob(params: JobParameters): Boolean = false
 
     companion object {
-        private const val JOB = 1
-        private const val DAY_MS = 24L * 60 * 60 * 1000
+            private const val JOB = 1
+            private const val DAY_MS = 24L * 60 * 60 * 1000
 
-        fun schedule(context: Context) {
-            val js = context.getSystemService(JobScheduler::class.java) ?: return
-            if (js.getPendingJob(JOB) != null) return
-            js.schedule(JobInfo.Builder(JOB, ComponentName(context, CheckJob::class.java))
-                .setPeriodic(DAY_MS)
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
-                .setPersisted(true)
-                .build())
+            fun schedule(context: Context) {
+                val js = context.getSystemService(JobScheduler::class.java) ?: return
+                if (js.getPendingJob(JOB) != null) return
+                js.schedule(JobInfo.Builder(JOB, ComponentName(context, CheckJob::class.java))
+                    .setPeriodic(DAY_MS)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
+                    .setPersisted(true)
+                    .build())
+            }
         }
     }
-}
 
-class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) CheckJob.schedule(context)
+    class BootReceiver : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+            CheckJob.schedule(context)
+            // The engine's own word at a start often comes before this app may start, and is then dropped (2026-12-02:
+            // the first-start check code never showed); what it published is read here too. Told once either way.
+            EngineReceiver.tell(context)
+        }
     }
-}
 
-/** The engine finished its work after a restart: say what became of the update, once. */
-class EngineReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        CheckJob.schedule(context)
-        val updates = Updates(context)
-        val last = (updates.status()?.get("history") as? List<*>)?.lastOrNull() as? Map<*, *> ?: return
-        val at = last["at"] as? String ?: return
-        if (at == updates.toldHistoryAt) return
-        updates.toldHistoryAt = at
-        val name = last["name"] as? String ?: return
-        when (last["result"]) {
-            "installed" -> Notices.show(context, "BookedOS $name is installed", "Open System update to see what is new.")
-            "undone" -> Notices.show(context, "The update to BookedOS $name was undone", "The device could not start on it and went back to ${last["from_name"]}.")
+    /** The engine finished its work after a restart: say what became of the update, once. */
+    class EngineReceiver : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            CheckJob.schedule(context)
+            tell(context)
+        }
+
+        companion object {
+        /** What the engine last published that the person has not been told: the install check code, an update's result. */
+        fun tell(context: Context) {
+            val updates = Updates(context)
+            // the installer's first-start check: the code the person types into the installer on the computer, told once
+            (updates.status()?.get("install_check") as? Map<*, *>)?.let { ic ->
+                val code = ic["code"] as? String
+                if (code != null && code.length == 6 && code != updates.toldInstallCode) {
+                    updates.toldInstallCode = code
+                    Notices.show(context, "BookedOS started. Check code: ${code.substring(0, 3)} ${code.substring(3)}",
+                        "Type this code into the installer on your computer.")
+                }
+            }
+            val last = (updates.status()?.get("history") as? List<*>)?.lastOrNull() as? Map<*, *> ?: return
+            val at = last["at"] as? String ?: return
+            if (at == updates.toldHistoryAt) return
+            updates.toldHistoryAt = at
+            val name = last["name"] as? String ?: return
+            when (last["result"]) {
+                "installed" -> Notices.show(context, "BookedOS $name is installed", "Open System update to see what is new.")
+                "undone" -> Notices.show(context, "The update to BookedOS $name was undone", "The device could not start on it and went back to ${last["from_name"]}.")
+            }
         }
     }
 }

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Temperature, 2 x 1: the temperature, the condition, high and low, the place and the time. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:id="@android:id/background" android:clipToOutline="true" android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="10dp"
     android:background="@drawable/widget_bg">
     <TextView android:id="@+id/temp" android:layout_width="wrap_content" android:layout_height="wrap_content"

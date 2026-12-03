@@ -5,7 +5,7 @@
     android:targetCellWidth="2" android:targetCellHeight="1"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_temperature"
-    android:previewLayout="@layout/widget_temperature"
+    android:previewImage="@drawable/wprev_temperature"
     android:description="@string/w_temperature_d"
     android:configure="com.bookedos.weather.ConfigureActivity"
     android:widgetFeatures="reconfigurable"

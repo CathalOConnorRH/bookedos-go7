@@ -104,11 +104,17 @@ class TabBarView(ctx: Context) : LinearLayout(ctx) {
 
     init {
         orientation = HORIZONTAL
-        setBackgroundColor(Palette.CHROME)
+        // plain paper with the header's hairline on top (2026-12-02, the owner: "why is there a grey background behind the
+        // tabs"): the near-white CHROME fill read as a grey band on e-paper
+        setBackgroundColor(Palette.PAPER)
+        setWillNotDraw(false)
         setPadding(Ui.dp(ctx, 8f), Ui.dp(ctx, 6f), Ui.dp(ctx, 8f), Ui.dp(ctx, 6f))
         // 64 dp in all, its 6 dp padding inside it (the house rule; it was 76 dp until 2026-11-18)
         layoutParams = LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dpText(ctx, Ui.TABS_DP))
     }
+
+    private val line = android.graphics.Paint().apply { color = Palette.HAIRLINE }
+    override fun onDraw(c: android.graphics.Canvas) { super.onDraw(c); c.drawRect(0f, 0f, width.toFloat(), maxOf(1f, resources.displayMetrics.density), line) }
 
     fun setTabs(list: List<Tab>, chosen: Int) { tabs = list; selected = chosen; build() }
 

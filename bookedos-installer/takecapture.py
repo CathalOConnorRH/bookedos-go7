@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""A fresh whole-device capture through one owned session (AGREED.md, Admission 3 and 4): the wholedisk.py archive
+format, so Restore reads it as before, with version-2 coherence evidence: the session witnessed its own loader start
+and stayed unbroken from the first read to the last. Every part is read twice and must agree, compressed, checked by
+decompression, and published durably; the archive is reopened from disk and checked before it can be bound.
+"""
+import gzip
+import hashlib
+import json
+import time
+import uuid
+from pathlib import Path
+
+import gptcheck
+import txlog
+
+KIND = "whole-device"
+CHUNK = 1 << 30
+STEP = 64 << 20
+MARKER = "INCOMPLETE-do-not-restore.txt"
+
+
+class CaptureError(Exception):
+    pass
+
+
+def part_name(i):
+    return "disk.%03d.img.gz" % i
+
+
+def _read_part(session, start, length, gz_path, level):
+    h1 = hashlib.sha256()
+    with open(gz_path, "wb") as raw:
+        with gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=level, mtime=0) as gz:
+            for pos in range(0, length, STEP):
+                data = session.read(start + pos, min(STEP, length - pos))
+                h1.update(data)
+                gz.write(data)
+        raw.flush()
+    h2 = hashlib.sha256()
+    for pos in range(0, length, STEP):
+        h2.update(session.read(start + pos, min(STEP, length - pos)))
+    if h1.digest() != h2.digest():
+        raise CaptureError("two reads of the same part differ")
+    return h1.hexdigest()
+
+
+def _gz_content_sha(path):
+    h = hashlib.sha256()
+    with gzip.open(path, "rb") as f:
+        for block in iter(lambda: f.read(STEP), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _file_sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(STEP), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def take(session, dest, disk_bytes, tool, level=1, progress=lambda *_: None, chunk=CHUNK) -> Path:
+    """Capture every byte of the device into a new folder dest. Raises on any failure (the folder keeps its marker
+    and is never offered as a capture). Returns dest when complete, published and reopened."""
+    dest = Path(dest)
+    if dest.exists() and any(dest.iterdir()):
+        raise CaptureError(f"{dest} is not empty; a capture always starts fresh")
+    txlog.make_dir(dest)
+    txlog.require_qualified(dest, "the backup folder")
+    txlog.publish(dest / MARKER, b"This capture did not finish. Do not restore from it.\n")
+    session_id = str(uuid.uuid4())
+    first_ops = session.ops
+    gpt = gptcheck.read_gpt(session.read, disk_bytes)
+    bc = gptcheck.boot_control(gpt)
+    manifest = {"tool": tool, "kind": KIND, "device": "Boox Go 7", "disk_bytes": disk_bytes, "chunk": chunk,
+                "device_id": {"emmc": session.unit}, "loader_sha256": session.loader_sha,
+                "gpt": {e["name"]: {"offset": e["offset"], "size": e["size"],
+                                    "active": gptcheck.ab_bits(e["attrs"])["active"]} for e in gpt["entries"]},
+                "active_slot": bc["suffix"][1:], "userdata_included": True,
+                "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "created_local": time.strftime("%Y-%m-%d %H:%M"), "parts": {}}
+    n = (disk_bytes + chunk - 1) // chunk
+    t0 = time.time()
+    for i in range(n):
+        start, length = i * chunk, min(chunk, disk_bytes - i * chunk)
+        gz = dest / part_name(i)
+        raw_sha = _read_part(session, start, length, gz, level)
+        if _gz_content_sha(gz) != raw_sha:
+            raise CaptureError(f"part {i}: the archive does not decompress to what was read")
+        txlog.flush_existing(gz)
+        manifest["parts"][str(i)] = {"index": i, "offset": start, "size": length, "sha256": raw_sha,
+                                     "gz_file": gz.name, "gz_size": gz.stat().st_size, "gz_sha256": _file_sha(gz),
+                                     "verified": "read twice", "entry": session_id}
+        txlog.publish(dest / "manifest.json", json.dumps(manifest, indent=1, sort_keys=True).encode())
+        left = n - i - 1
+        progress(i + 1, n, round((time.time() - t0) / (i + 1) * left / 60) if left else 0)
+    if session.lost:
+        raise CaptureError("the connection was lost during the capture")
+    manifest["capture"] = {"coherence": 2, "session": session_id, "sahara_witnessed": session.first_mode == "sahara",
+                           "operations": session.ops - first_ops, "unbroken": not session.lost}
+    manifest["finished_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    txlog.publish(dest / "manifest.json", json.dumps(manifest, indent=1, sort_keys=True).encode())
+    (dest / MARKER).unlink()
+    txlog.flush_existing(dest / "manifest.json")      # also flushes the folder after the marker's removal
+    reopen_check(dest)
+    return dest
+
+
+def reopen_check(dest) -> dict:
+    """A fresh reader from disk: the manifest, every bound file a regular file on this volume, every part's archive
+    hash and content hash. Returns the manifest."""
+    dest = Path(dest)
+    if (dest / MARKER).exists():
+        raise CaptureError("the capture is marked unfinished")
+    m = json.loads((dest / "manifest.json").read_text())
+    if m.get("kind") != KIND or "finished_utc" not in m:
+        raise CaptureError("the manifest is not a finished whole-device capture")
+    names = ["manifest.json"] + [p["gz_file"] for p in m["parts"].values()]
+    txlog.check_bound(dest, names)
+    n = (m["disk_bytes"] + m["chunk"] - 1) // m["chunk"]
+    if sorted(int(k) for k in m["parts"]) != list(range(n)):
+        raise CaptureError("the capture is missing parts")
+    for p in m["parts"].values():
+        f = dest / p["gz_file"]
+        if _file_sha(f) != p["gz_sha256"] or _gz_content_sha(f) != p["sha256"]:
+            raise CaptureError(f"{p['gz_file']} does not match its record")
+    return m

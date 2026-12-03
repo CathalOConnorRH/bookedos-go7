@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The "Item removed / Undo" bar (Snackbar) and the widget error card (2026-12-02: "item removed pop up isn't in our
+     styling for home screen"): the launcher filled them with colorPrimary and lifted the bar on a 3dp shadow. Now the
+     long-press menu's box: white inside, 2dp black outline (drawable-night: black inside, white outline);
+     snackbar_elevation 0 drops the shadow (dimens.xml). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#ffffffff" />
+    <corners android:radius="?android:attr/dialogCornerRadius" />
+    <stroke android:width="2dp" android:color="#ff000000" />
+</shape>

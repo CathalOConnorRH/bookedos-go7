@@ -132,11 +132,16 @@ BOOKED_APPS = ((READER_APK, "BookedReader"), (NOTES_APK, "BookedNotes"), (KEYBOA
 # redesign); engine and protocol unchanged
 # 1.4.0 (2026-11-19): the v2 protocol (signed envelope feeds, root-signed key list, per-feed serial floors, zstd system
 # images, USB staging), reproduced from source by assembleDebug; was 1.3.1 0c8a4089ea51 (About), 1.3.0 86b5e5df03cc
-UPDATER_APK = f"{BASE}/apps/updater/dist/bookedupdater-1.4.0.apk"
+# 1.4.1 (2026-12-01): whole-system updates swap the table of the slot the device starts from (_a or _b: a tablet Onyx
+# updated to 4.3 runs from _b), and the engine answers the installer's first-start check in misc (build, slot, health,
+# a 6-digit code the app shows); was 1.4.0 edfd9919396b
+# 1.4.2 (2026-12-02): the check code (and an update's result) is also told at Android's own boot signal, since the
+# engine's word at a start comes before the app may start and was dropped; was 1.4.1 800c2bea8464
+UPDATER_APK = f"{BASE}/apps/updater/dist/bookedupdater-1.4.2.apk"
 # 1.2.0 was 5da143b8: (system updates, module guard,
 # Settings' Google Play system update row), on the unit since 17.0.10; the 1.0 the June rebake had (d068f88e) is
 # superseded (2026-11-11); the frozen 1.0 in the rebake folder keeps its own pin in PINNED
-UPDATER_PIN = "edfd9919396b"
+UPDATER_PIN = "28465b0f7f72"
 UPDATER_SYS = f"{BASE}/apps/updater/system"
 EARLYGUARD = f"{UPDATER_SYS}/earlyguard/bookedos-earlyguard"     # static, built by tools/gsi/build-earlyguard.sh
 BOOXCHARGER_SH = f"{BASE}/tools/epdbridge/booxcharger.sh"            # off-mode charging frame, called by booxboot.rc
@@ -232,14 +237,17 @@ OVERLAYS_LINEAGE = OVERLAYS + [
 # whose resources are the source's): the long-press menu gets the search pill's 2dp black outline (white at night) and no shadow
 # (drawable/popup_background, deep_shortcuts_elevation 0, popup_arrow_vertical_offset 3dp); also carries launcher_scrim_color
 # (white by day, black at night), written 2026-11-13 for the Pixel launcher
+# 2026-12-02: BooxOsLineageJellyOverlay 660d9a263336 (versionCode 2): the Browser's icon is a globe (was Jelly's sparkle, 385fa9cdcfeb).
 LINEAGE_OVERLAY_PINS = {"BooxOsLineageSetupWizardOverlay.apk": "b9b2e50cc394", "BooxOsLineageFrameworkOverlay.apk": "b8527abcb32a",
                         "BooxOsLineageSystemUiOverlay.apk": "486ca07ddc7b", "BooxOsLineagePlatformOverlay.apk": "e2ace6333161",
-                        "BooxOsSettingsOverlay.apk": "3fb1e911b5d6", "BooxOsLineageJellyOverlay.apk": "385fa9cdcfeb",
+                        "BooxOsSettingsOverlay.apk": "3fb1e911b5d6", "BooxOsLineageJellyOverlay.apk": "660d9a263336",
                         "BooxOsLineageDocumentsUiOverlay.apk": "dc6c40b269b3", "BooxOsLineageCellBroadcastOverlay.apk": "5b72145d0612",
                         "BooxOsLineageLauncherOverlay.apk": "2ee36c938fa1", "BooxOsLineageA11yMenuOverlay.apk": "900d19eaa06c",
                         "BooxOsLineagePartsOverlay.apk": "bbb7ce93ef89",
                         "BooxOsLineageSetupWizardWelcome.apk": "c43c7ecf4353", "BooxOsLineageSettingsBackButton.apk": "8562ddfb4d78",
-                        "BooxOsLauncherOverlay.apk": "95c7b2502dac"}
+                        "BooxOsLauncherOverlay.apk": "2256b2fff9ca"}   # 2026-12-02: overlay 13, the fresh-install dock: Feeds, Reader, Browser (was ccfc396f1631)
+# BooxOsLauncherOverlay 12 (2026-12-02): the Widgets sheet in paper and ink (values/widget_picker_colors.xml); 11 was bea4eec0d4aa
+# BooxOsLauncherOverlay 11 (2026-12-02): the "Item removed / Undo" bar and the widget error card in the long-press menu's outlined box, no shadow; 10 was 95c7b2502dac
 # BooxOsLauncherOverlay 10 (2026-11-25): the drag mode's page card plain (cell_layout_bg_color white, black at night); 9 was cd6ecfccc152
 # built from another overlay's source plus its own few values: the Settings overlay with the setup screen lock's
 # dialog-button colour and "device" wording for LineageOS's Settings (2026-11-15)
@@ -304,7 +312,33 @@ CP4A_INPUTS = f"{BASE}/downloads/gsi/cp4a-inputs-20261114"
 # rollback launcher_drag=0). Was ed98b790b296, kept beside it.
 # 2026-11-29 (image 1.0.1, the owner: "make this the official image"): epdbridge 4bc5c514643f, launcher drags painted only near the
 # finger (ld_clip) and in Regal (ld_regal), both confirmed on the Go 7 glass 2026-11-28. Was aff34c6552da, kept beside it.
-CP4A_INPUT_PINS = {"epdbridge": "4bc5c514643f", "EpdSettings.apk": "6828574f6fbe", "BookedKeyboard.apk": "66033a20157d",
+# 2026-12-02 (4.3.1 kernel scrolling, checked by eye on the device): epdbridge a6f8aadbe500, a list scroll finished by one
+# regional Regal clean ~0.12 s after the last frame (scroll_finish_ms, scroll_finish_wave, scroll_finish_cap: the screenshot
+# guard checks after the send instead of before), plus cut_live (off) and wave_dither=2 (off). Was 4bc5c514643f, kept beside it.
+# 2026-12-02b: epdbridge 07611b32e411, the scroll clean may also use GLR16NM (15) or GLR16PLUS (16), and switch_clean_wave picks the
+# app-switch clean's waveform (2 GC16, the owner's pick, default). Was a6f8aadbe500.
+# 2026-12-02c: epdbridge 7d0bfc88b099, setup_deep=1: only the first setup page gets the deep whole-screen clean, later pages one GC16
+# full of the changed box (the owner: "way too aggressive"). Was 07611b32e411.
+# 2026-12-02d: epdbridge b64e609df65f, setup_quiet=1: after the first page every setup page (Settings' Wi-Fi and screen lock pages
+# while setup runs too) is one plain GC16 partial: no DU preview, no GC16 full, no rest pass. Was 7d0bfc88b099.
+# 2026-12-02e: epdbridge 11c3d0d750b3, wake_wave=12: one whole-screen DEEP_GC16 clean as the woken screen draws (~0.45 s after the
+# press), its picture the glass reference, so the two switch-clean flashes that followed are gone. Was b64e609df65f.
+# 2026-12-02f: epdbridge 051ca144e0ef, scroll_finish_pan=1: a drag in any direction away from the edges (the Weather map's pan) gets
+# the scroll finish, one regional Regal clean ~0.15 s after the last frame, instead of a GC16 flash a second later; also carries
+# d34dbc3's button slots (power still sleeps and wakes the Go 7). Was 11c3d0d750b3.
+# 2026-12-02g: epdbridge c0e2a2d5d45f, wake_wave2=2: a second whole-screen pass (GC16) right after the wake's deep pass; the sleep
+# picture, held for hours, still ghosted through one (the owner). 12 = deep again, 0 = one pass as before. Was 051ca144e0ef.
+# 2026-12-02h: EpdSettings 615ccc99932e (0.1.7): the home wallpaper is plain paper unless a picture is chosen (the book artwork gone;
+# "Remove picture" goes back to none); carries 0.1.5-0.1.6 (Buttons page). Was 6828574f6fbe (0.1.4).
+# 2026-12-02i: epdbridge 996d39ee6a84, EpdSettings 2762b5d200fe (0.1.8): the Palma's left and power button slots taken out (revert of d34dbc3;
+# the Palma keeps them in its own daemon patch 01 and pinned E-Ink Settings). Were c0e2a2d5d45f, 615ccc99932e.
+# 2026-12-02j: EpdSettings bec76a077b9e (0.1.9): the built-in home wallpaper is the BookedOS robot as a light grey wireframe on white
+# (tools/illustrations/wallpaper-robot); a fresh install starts with it. Was 2762b5d200fe (0.1.8).
+# 2026-12-02k: epdbridge d64f1acce05c, EpdSettings d65ee481a0ea (0.1.10): the home wallpaper's robot makes one eased full turn 2.4 s after the
+# home screen shows, drawn as plain ink lines and sent by the daemon as fast updates of its box ("ANIM_BOX l t r b <pkg>", lapses
+# after 8 s), then the grey picture again with a quality pass. E-Ink Settings > Wallpaper > Animated wallpaper turns it off.
+# 2026-12-02l: EpdSettings 4028c42d1568 (0.1.11): in Dark theme the built-in robot rests as its own picture (res/raw/wallpaper_dark.png, mid greys on black) in place of the light one inverted, which was too faint. Was d65ee481a0ea (0.1.10).
+CP4A_INPUT_PINS = {"epdbridge": "d64f1acce05c", "EpdSettings.apk": "4028c42d1568", "BookedKeyboard.apk": "66033a20157d",
                    "BookedReader.apk": "9004003255e5",   # 2026-11-18: Status Line Options rebuilt (was 4300cc186578).   # 2026-11-17b: the contents show a bookmark on the chapter holding it, Libby and local books (was d5370cc315f7). 2026-11-17: Libby contents list the chapters inside a file (The Curious Incident), chapter numbers told from numbered lists by their markup (was 2a1a57f86316). 2026-11-16: Libby covers fetched after linking, Jump to bookmark from the first look (was bd3e202a75fc). 2026-11-14: Libby footnotes, menu X, Text sheet X, menu paint then clean, shelf return + open end on the dark table, covers deep-cleaned row by row
                    "BookedNotes.apk": "459d75fd1129",   # 2026-11-14: dark notes, finished-stroke picture, undo/erase pictures; lasso pen-down fast update, dotted lasso icon
                    "BookedClock.apk": "d030a415f399",   # 2026-11-14: the themed (dock) icon without its box, as are E-Ink Settings, reader and notes
@@ -692,6 +726,14 @@ LINEAGE_NEW_APPS = [# 1.1.0 (2026-11-18, the owner's notes): no tape; a large an
                     # 2026-11-19, every app below: an About section (calculator 1.1.3 was c0e0f52f78de, files 0.1.1 was b39d3f1c4f4e,
                     # blocker 1.0.4 was e2872374b2c1, weather 1.0.3 was 345b2f0c5ac9)
                     (f"{BASE}/apps/calculator/dist/bookedcalculator-1.1.3.apk", "BookedCalculator", "4c042432117b"),
+                    # 2026-12-02: Feeds (com.bookedos.feeds), an RSS reader made for e-ink after Unread's free and premium
+                    # features (the Feeds design): paged lists and articles laid out by Reader's
+                    # engine, webpage text, the daily Edition, Save to Feeds, widgets, read-later, Feedbin / Reader API /
+                    # Miniflux / NewsBlur sync. Checked on the Go 7 with real feeds (discovery, refresh, webpage text, paging).
+                    # 0.1.1 (same day): widgets that say what they count (2x1 Unread count), real previews, a widget opens its list; the
+                    # first page key after a touch turns the page; site sign-in refetches paywalled text; checked on the Go 7 against
+                    # real FreshRSS and Miniflux servers (both directions), the Edition alarm, Save/Subscribe shares. Was cf51b2d718db.
+                    (f"{BASE}/apps/feeds/dist/bookedfeeds-0.1.1.apk", "BookedFeeds", "5d9621499c81"),
                     # files 0.1.2 (2026-11-19): opens books in com.bookedos.reader after the package rename (was c83d4801db2a)
                     (f"{BASE}/apps/files/dist/bookedfiles-0.1.2.apk", "BookedFiles", "e68c8fbfcaa8"),
                     # 2026-11-17 (his ESP32 ad blocker's app, on this device only, no router, no fingerprint):
@@ -703,7 +745,7 @@ LINEAGE_NEW_APPS = [# 1.1.0 (2026-11-18, the owner's notes): no tape; a large an
                     # search, National Weather Service alerts, ipapi.co only on Find my town. Checked on the Go 7 with a
                     # live ZIP search and forecast.
                     # 1.0.1 (same day): Find my town acts on the tap and says how the town was found; Add a place in the place switcher; ZIP+4; towns round a ZIP; an ink map to tap a town or pin a spot (was 9bbae8778b7b)
-                    (f"{BASE}/apps/weather/dist/bookedweather-1.0.3.apk", "BookedWeather", "728561e341d1")]
+                    (f"{BASE}/apps/weather/dist/bookedweather-1.1.5.apk", "BookedWeather", "9d1c143d32e9")]   # 1.1.5 (2026-12-02): tab bar plain paper (booked-ui); 1.1.4 39f342f24ca3: the map draws once per zoom or pan, when its tiles are in; 1.1.3 263d7aba3043: picker previews drawn from the real widgets; 1.1.2 51754d6a6be8: widget corners no longer clipped by the launcher; 1.1.1 748462c1a856: the 1.1.0 redesign (five widgets) plus a server's other addresses when the usual one does not answer; was 1.0.3 728561e341d1
 NOTES_LIBS_LINEAGE = ("libonnxruntime.so", "libonnxruntime4j_jni.so")
 # No-Google build, 2026-11-16 (microG or GApps easier to install):
 # App stores & microG (com.bookedos.appsetup), Settings > Apps. A priv-app (INSTALL_PACKAGES, DELETE_PACKAGES) that
@@ -741,11 +783,13 @@ CP4A_PIXEL_WHOLE = {PIXEL_LAUNCHER: "NexusLauncherRelease.apk", PIXEL_SYSTEMUI: 
 LAUNCHER_TOOLS = ("patch-launcher-rotation.py", "patch-launcher-drawer.py")
 # LineageOS's Trebuchet only: a dragged icon is drawn as a 2 dp outline box, not its picture, which trailed on the glass
 # (2026-11-25, tools/patch-launcher-dragbox.py)
-LAUNCHER_LINEAGE_TOOLS = LAUNCHER_TOOLS + ("patch-launcher-dragbox.py",)
+LAUNCHER_LINEAGE_TOOLS = LAUNCHER_TOOLS + ("patch-launcher-dragbox.py", "patch-launcher-widgetsheet.py", "patch-launcher-noshadow.py")   # widgetsheet 2026-12-02: the Widgets sheet's bar outlined, no shadow; search box outlined
 SYSTEMUI_TOOLS = ("patch-systemui-battery.py",)
 # LineageOS's SystemUI only: the lock screen status bar in the theme's ink, re-tinted at every Dark theme switch
 # (2026-11-20; needs the booxos-lineage-systemui overlay's material_dynamic_primary90)
-SYSTEMUI_LINEAGE_TOOLS = SYSTEMUI_TOOLS + ("patch-systemui-keyguardbar.py",)
+# 2026-12-02: no "Viewing full screen" notice over BookedOS and preinstalled apps; apps the person installs still get it
+# (tools/patch-systemui-immersive.py; build its helper first: sh tools/systemui-immersivefix/build.sh)
+SYSTEMUI_LINEAGE_TOOLS = SYSTEMUI_TOOLS + ("patch-systemui-keyguardbar.py", "patch-systemui-immersive.py")
 
 
 def run_patch_tools(local, tools, check=False):

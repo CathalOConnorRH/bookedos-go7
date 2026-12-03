@@ -139,7 +139,7 @@ class DeviceText(unittest.TestCase):
         self.assertEqual(B.vbmeta_flags(bytes(b)), 2)
         self.assertIsNone(B.vbmeta_flags(b"nope"))
         shipped = B.IMAGE_DIR / "manifest.json"
-        if shipped.exists():   # the real image's vbmeta turns verification off
+        if shipped.exists() and json.loads(shipped.read_text()).get("layout") != "any":   # the real image's vbmeta turns verification off (the any layout carries vbmeta.img.gz, checked in test_anyfw)
             m = json.loads(shipped.read_text())["images"]["vbmeta_a"]
             with tempfile.TemporaryDirectory() as td:
                 B.expand(B.IMAGE_DIR / m["gz_file"], Path(td) / "v", m["size"])
@@ -1393,7 +1393,10 @@ class Milestone0(SmallChunks):
 
     def test_the_known_stock_build_is_the_onyx_42_boot_chain(self):
         build = B.STOCK_BUILDS["Onyx 4.2, 2026-04-21 (Android 13)"]
-        image = json.loads((B.IMAGE_DIR / "manifest.json").read_text())["requires"]
+        manifest = json.loads((B.IMAGE_DIR / "manifest.json").read_text())
+        if manifest.get("layout") == "any":
+            self.skipTest("the any-firmware payload has no pinned boot chain (admission and the signed profile take its place)")
+        image = manifest["requires"]
         self.assertEqual((build["boot_a"], build["dtbo_a"]), (image["boot_a"], image["dtbo_a"]),
                          "the stock build BookedOS is installed over")
 

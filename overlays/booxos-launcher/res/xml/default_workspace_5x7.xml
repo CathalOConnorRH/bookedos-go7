@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The home screen of a fresh install (2026-12-02, the owner: "have the three apps I have docked on home screen as the
+     default for install"): the dock's middle three of five slots hold Feeds, Reader and Browser, as docked on his Go 7 that day; the
+     pages are empty. The same layout for every grid the Go 7 can pick (overlays the launcher's default_workspace_*). -->
+<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto/com.android.launcher3">
+    <favorite launcher:container="-101" launcher:screen="1" launcher:x="1" launcher:y="0"
+        launcher:packageName="com.bookedos.feeds" launcher:className="com.bookedos.feeds.MainActivity" />
+    <favorite launcher:container="-101" launcher:screen="2" launcher:x="2" launcher:y="0"
+        launcher:packageName="com.bookedos.reader" launcher:className="com.bookedos.reader.ui.LibraryActivity" />
+    <favorite launcher:container="-101" launcher:screen="3" launcher:x="3" launcher:y="0"
+        launcher:packageName="org.lineageos.jelly" launcher:className="org.lineageos.jelly.MainActivity" />
+</favorites>

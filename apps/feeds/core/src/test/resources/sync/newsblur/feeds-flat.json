@@ -1,0 +1,8 @@
+{"authenticated": true, "user_id": 123456, "result": "ok",
+ "feeds": {
+  "1001": {"id": 1001, "feed_title": "Paper Screens Weekly", "feed_address": "https://paperscreens.example/feed.xml", "feed_link": "https://paperscreens.example/", "active": true, "ps": 0, "nt": 2, "ng": 0, "subs": 14},
+  "1002": {"id": 1002, "feed_title": "Slow Cooking Notes", "feed_address": "https://slowcooking.example/rss", "feed_link": "https://slowcooking.example", "active": true, "ps": 0, "nt": 1, "ng": 0},
+  "1003": {"id": 1003, "feed_title": "Trail Reports", "feed_address": "https://trails.example/atom.xml", "feed_link": "https://trails.example/", "active": true, "ps": 0, "nt": 0, "ng": 0}
+ },
+ "flat_folders": {" ": [1003], "Tech": [1001], "Home - Food": [1002]}
+}

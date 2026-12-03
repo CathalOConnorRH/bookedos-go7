@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Monochrome, no motion. The views take their colours from com.bookedos.ui.Palette (light or dark, from the
+         system's Dark theme); this theme only sets the window before the first frame. Window animations off: every
+         animated frame is a panel update and leaves a trace. -->
+    <style name="Theme.Feeds" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#0A0A09</item>
+        <item name="android:colorControlActivated">#0A0A09</item>
+        <item name="android:colorControlNormal">#0A0A09</item>
+        <item name="android:textColorPrimary">#0A0A09</item>
+        <item name="android:textColorHighlight">#C6C4BE</item>
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <!-- no grey focus box when the page keys put the window out of touch mode (2026-11-30, seen on the Go 7) -->
+        <item name="android:defaultFocusHighlightEnabled">false</item>
+    </style>
+</resources>

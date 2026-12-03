@@ -27,7 +27,10 @@ SRC = BASE / "bookedos-installer"
 # what a person sees at the kit's top: the three starters and the README (plus empty backups and logs); the rest
 # goes in installer-files, so the folder says plainly what to open
 TOP = ["Start on Mac.command", "Start on Windows.bat", "start-on-linux.sh", "README.md"]
-FILES = ["bookedos.py", "wholedisk.py", "payload", "tests"]
+# kit 3.4: the any-firmware modules (the any-firmware design) beside the installer
+MODULES = ["anyfw.py", "admit.py", "assemble.py", "avbverify.py", "capture.py", "devprofile.py", "devstate.py",
+           "ext4ro.py", "gptcheck.py", "install.py", "lpmeta.py", "session.py", "takecapture.py", "txlog.py"]
+FILES = ["bookedos.py", "wholedisk.py"] + MODULES + ["payload", "tests"]
 SHIP = TOP + FILES
 SKIP_NAMES = {".DS_Store", "__pycache__", ".state"}
 # traces of the build machine (case-insensitive). Names, serials and other personal traces of the development

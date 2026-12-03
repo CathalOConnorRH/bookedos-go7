@@ -268,6 +268,12 @@ class ScreensTest {
             val bmp = Bitmap.createBitmap(w + 40, h + 40, Bitmap.Config.ARGB_8888)
             val cv = Canvas(bmp); cv.drawColor(Color.rgb(128, 128, 128)); cv.translate(20f, 20f); v.draw(cv)
             save(bmp, "$prefix-30-widget-${k.name.lowercase()}")
+            if (prefix == "light" || prefix == "dark") {   // the picker's previews (res/drawable*-nodpi/wprev_*), copied by tools/weather/widget-previews.sh
+                // an 8dp clear margin: the picker rounds each preview with its own, larger corner, which cut the ink edge
+                val m = (8 * d).toInt()
+                val pv = Bitmap.createBitmap(w + 2 * m, h + 2 * m, Bitmap.Config.ARGB_8888); Canvas(pv).let { it.translate(m.toFloat(), m.toFloat()); v.draw(it) }
+                save(pv, "preview-$prefix-${k.name.lowercase()}")
+            }
             colourFree(bmp, "widget ${k.name}")
             for (t in views(v).filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE && it.text.isNotEmpty() }) {
                 val l = t.layout ?: continue

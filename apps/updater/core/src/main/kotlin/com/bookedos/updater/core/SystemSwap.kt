@@ -7,31 +7,39 @@ import java.io.RandomAccessFile
 import java.security.MessageDigest
 
 /**
- * A whole new system on the M3 layout (docs/specs/UPDATES.md): super holds the running system as system_a and a spare
+ * A whole new system on the M3 layout (docs/specs/UPDATES.md): super holds the running system as system<s> and a spare
  * as system_x. The new image is written into the spare's sectors while the device is in use, read back from the device
  * against its SHA-256, the table in force is saved for the boot guard, and then the table is rewritten with the two
  * names traded. The old system's sectors are never written; the saved table is all an undo needs.
  *
- * Only the table of metadata slot 0 (the slot of suffix _a, the one this device starts from) is changed, primary copy
- * first, then the backup (LpIo). [dropCaches] makes the read-back come from the medium, not the page cache.
+ * Only the table of the metadata slot the device starts from is changed (slot 0 for suffix _a, slot 1 for _b: a tablet
+ * Onyx updated to 4.3 runs from _b), primary copy first, then the backup (LpIo). [suffix] is ro.boot.slot_suffix; an
+ * unknown one has no spare. [dropCaches] makes the read-back come from the medium, not the page cache.
  */
 class SystemSwap(
     private val superPath: String,
     private val metaDir: File,
     private val dropCaches: () -> Unit = {},
+    suffix: String = "_a",
 ) {
+    /** The running system's name in the table of the slot this device starts from. */
+    val running = "system$suffix"
+    private val slot: Int? = slotOf(suffix)
+
     private fun <T> dev(mode: String, f: (RandomAccessFile) -> T): T = RandomAccessFile(superPath, mode).use(f)
 
-    fun table(): LpTable = dev("r") { LpIo.readSlot(it, LpIo.readGeometry(it), SLOT) }
+    private fun slot(): Int = slot ?: throw Refused("This device starts from a slot this updater does not know")
+
+    fun table(): LpTable = dev("r") { LpIo.readSlot(it, LpIo.readGeometry(it), slot()) }
 
     /** True when super has the running system and a spare. */
     fun hasSpare(): Boolean = try {
-        val t = table(); t.partition(RUNNING) != null && t.partition(SPARE) != null
+        val t = table(); t.partition(running) != null && t.partition(SPARE) != null
     } catch (_: Exception) { false }
 
     private fun spare(t: LpTable = table()): LpPartition {
         val p = t.partition(SPARE) ?: throw Refused("This device has no spare system partition")
-        if (t.partition(RUNNING) == null) throw Refused("This device's table has no $RUNNING")
+        if (t.partition(running) == null) throw Refused("This device's table has no $running")
         if (p.extents.any { it.type != LpTable.LINEAR || it.source != 0 }) throw Refused("The spare system partition is not plain sectors of super")
         return p
     }
@@ -89,31 +97,31 @@ class SystemSwap(
     }
 
     /** Saves the table in force where the boot guard finds it (rollback-lp.bin + rollback-lp.env). */
-    fun saveTable() = dev("r") { d -> LpIo.saveRollback(d, LpIo.readGeometry(d), SLOT, metaDir, superPath) }
+    fun saveTable() = dev("r") { d -> LpIo.saveRollback(d, LpIo.readGeometry(d), slot(), metaDir, superPath) }
 
     /** The saved table's bytes, put back (primary, then backup). */
     fun restoreSavedTable() = dev("rw") { d ->
         val raw = File(metaDir, LpIo.ROLLBACK_BIN).readBytes()
-        LpIo.writeSlotRaw(d, LpIo.readGeometry(d), SLOT, raw)
+        LpIo.writeSlotRaw(d, LpIo.readGeometry(d), slot(), raw)
     }
 
-    /** Writes the table with system_a and system_x traded, then reads it back. */
+    /** Writes the table with the running system and system_x traded, then reads it back. */
     fun swap() = dev("rw") { d ->
         val g = LpIo.readGeometry(d)
-        val now = LpIo.readSlot(d, g, SLOT)
+        val n = slot()
+        val now = LpIo.readSlot(d, g, n)
         spare(now)
-        val next = now.swapNames(RUNNING, SPARE)
+        val next = now.swapNames(running, SPARE)
         next.validate()
-        LpIo.writeSlot(d, g, SLOT, next)
+        LpIo.writeSlot(d, g, n, next)
         dropCaches()
-        val back = LpIo.readSlot(d, g, SLOT)
+        val back = LpIo.readSlot(d, g, n)
         if (back != next) throw IllegalStateException("the new table did not read back")
     }
 
     companion object {
-        const val RUNNING = "system_a"
         const val SPARE = "system_x"
-        const val SLOT = 0
+        fun slotOf(suffix: String): Int? = when (suffix) { "_a" -> 0; "_b" -> 1; else -> null }
         const val SUPER = "/dev/block/by-name/super"
     }
 }

@@ -25,4 +25,6 @@
          2dp and -1dp (tucked 1dp into the box). -->
     <dimen name="deep_shortcuts_elevation">0dp</dimen>
     <dimen name="popup_arrow_vertical_offset">3dp</dimen>
+    <!-- The "Item removed / Undo" bar (2026-12-02): no shadow, the outline of drawable/round_rect_primary instead. Was 3dp. -->
+    <dimen name="snackbar_elevation">0dp</dimen>
 </resources>

@@ -297,6 +297,38 @@ def stage_image(display: str, flash: Path):
     say(f"image staged: {display}")
 
 
+def stage_any(display: str, build: str, system: Path, placeholders: Path):
+    """Kit 3.4 and later (the any-firmware design): the payload carries only BookedOS's own
+    parts; super is assembled on the computer with the tablet's own vendor and odm. Layout "any": system (the
+    2700 MiB slot image), the 4 MiB product and system_ext placeholders, vbmeta with verification off, and a fresh
+    metadata, each gzipped with its SHA-256. payload_id names the release and the system image: the signed profile
+    lists identities for exactly this payload."""
+    out = PAY / "bookedos-image"
+    legacy = json.loads((FLASH / "manifest.json").read_text())["images"]
+    srcs = {"system": system, "product": placeholders / "product_a.img", "system_ext": placeholders / "system_ext_a.img",
+            "vbmeta": FLASH / Path(legacy["vbmeta_a"]["file"]).name, "metadata": FLASH / Path(legacy["metadata"]["file"]).name}
+    for name in ("vbmeta", "metadata"):
+        want = legacy["vbmeta_a" if name == "vbmeta" else "metadata"]["sha256"]
+        if sha(srcs[name]) != want:
+            sys.exit(f"!! {srcs[name]} does not match its record")
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    sys_sha = sha(system)
+    rel = release_of(version_of(display))
+    new = {"built": __import__("time").strftime("%Y-%m-%d %H:%M"), "display": display, "layout": "any", "build": build,
+           "release": rel, "system_sha256": sys_sha, "payload_id": f"{rel}:{sys_sha[:16]}", "images": {}}
+    for name, src in srcs.items():
+        dst = out / (name + ".img.gz")
+        raw_sha = B.gzip_file(src, dst, B.GZ_LEVEL_IMAGE)
+        assert B.gz_content_sha(dst) == raw_sha, f"{name}: the archive does not decompress to the image"
+        new["images"][name] = {"gz_file": dst.name, "size": src.stat().st_size, "sha256": raw_sha,
+                               "gz_size": dst.stat().st_size, "gz_sha256": sha(dst)}
+        say(f"{name}: {src.stat().st_size:,} bytes -> {dst.stat().st_size:,}")
+    (out / "manifest.json").write_text(json.dumps(new, indent=2))
+    say(f"image staged (layout any): {display}, payload {new['payload_id']}")
+
+
 def restate_image():
     """Rewrite the staged image's manifest (requirements, per-GiB hashes), each archive checked against its record."""
     out = PAY / "bookedos-image"
@@ -365,6 +397,10 @@ def main():
     ap.add_argument("--sums-only", action="store_true", help="only rewrite payload.sha256 (nothing restaged or re-expanded)")
     ap.add_argument("--keep-runtime", action="store_true", help="keep the staged EDL tool, libusb and Python (checked against payload.sha256) instead of restaging them")
     ap.add_argument("--flash", metavar="DIR", default=str(FLASH), help="the flash set folder (default downloads/gsi/flash)")
+    ap.add_argument("--any-system", metavar="IMG", help="stage the any-firmware payload (layout any) from this 2700 MiB system image; --image gives the display name")
+    ap.add_argument("--build", metavar="N", help="with --any-system: the image's build number")
+    ap.add_argument("--placeholders", metavar="DIR", default=str(BASE / "downloads/gsi/release/go7-bookedos-1.0.1/flash"),
+                    help="with --any-system: the folder with product_a.img and system_ext_a.img")
     a = ap.parse_args()
     if a.sums_only:
         write_sums(); return
@@ -375,9 +411,14 @@ def main():
         check_runtime()
     else:
         stage_runtime()
-    if a.image:
+    if a.any_system:
+        if not (a.image and a.build):
+            sys.exit("!! --any-system needs --image (display name) and --build")
+        stage_any(a.image, a.build, Path(a.any_system), Path(a.placeholders))
+    elif a.image:
         stage_image(a.image, Path(a.flash))
-    elif (PAY / "bookedos-image" / "manifest.json").exists():
+    elif (PAY / "bookedos-image" / "manifest.json").exists() and \
+            json.loads((PAY / "bookedos-image" / "manifest.json").read_text()).get("layout") != "any":
         restate_image()
     else:
         say("no image staged yet: run again with --image")

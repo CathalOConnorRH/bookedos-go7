@@ -95,8 +95,9 @@ the same device. Ctrl+C stops a job; the installer says what state the device is
 
 ## The EDL connection
 
-Back up, Restore and Upgrade need the device in EDL mode. With USB debugging on (Settings >
-About > tap Build number 7 times, then Developer options > USB debugging), the installer
+Back up, Restore and Upgrade need the device in EDL mode. With USB debugging on (on Boox's own system:
+Apps > menu (three lines) > App Management > USB debug mode; on BookedOS: Settings > About > tap
+Build number 7 times, then Developer options > USB debugging), the installer
 restarts the device into EDL mode by itself. Without it (the device does not start), use the
 EDL cable; the screen walks you through it:
 

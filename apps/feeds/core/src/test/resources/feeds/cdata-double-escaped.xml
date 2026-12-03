@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+<title><![CDATA[Kettle &amp; Pot]]></title>
+<link>https://kettleandpot.example/</link>
+<description>Tea notes</description>
+<item>
+<title>Green &amp;amp; black: a &lt;b&gt;side&lt;/b&gt; by side</title>
+<link>https://kettleandpot.example/green-and-black</link>
+<description>&amp;lt;p&amp;gt;Two cups, &amp;amp;amp; one timer.&amp;lt;/p&amp;gt;</description>
+<content:encoded><![CDATA[<p>Two cups, &amp; one <a href="/timer">timer</a>.</p><p>Brew   the green cooler.</p>]]></content:encoded>
+<dc:creator>The   Tea
+   Desk</dc:creator>
+<pubDate>Tue, 01 Dec 2026 16:00:00 +0100</pubDate>
+</item>
+<item>
+<title><![CDATA[Why I stopped using <video> in posts]]></title>
+<guid>kettle-video-post</guid>
+<description><![CDATA[Short answer: <i>bandwidth</i>.]]></description>
+</item>
+</channel>
+</rss>

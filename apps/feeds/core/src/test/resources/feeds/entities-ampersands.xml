@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel>
+<title>Fish & Chips&nbsp;Weekly</title>
+<link>https://fishandchips.example/?a=1&b=2</link>
+<description>Batter, salt &amp; vinegar &ndash; no, just batter</description>
+<item>
+<title>Salt&nbsp;&amp;&nbsp;vinegar: a ranking &copy; 2026</title>
+<link>https://fishandchips.example/post?id=7&ref=rss</link>
+<description>Ranked by crunch & by tang. Caf&eacute; style &hellip;</description>
+<author>editor@fishandchips.example (Head Fryer)</author>
+<pubDate>Wed, 2 Dec 2026 9:05:00 GMT</pubDate>
+</item>
+</channel>
+</rss>

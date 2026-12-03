@@ -41,6 +41,11 @@ case "$1" in
         done
         # anything left from before this start
         CLASSPATH=$APK /system/bin/app_process /system/bin com.bookedos.updater.engine.EngineMain requests
+        # The first start after an install has no app folders when "boot" publishes, so the status (and the
+        # installer's check code) never reached the app (2026-12-02, the first 4.3.1 install). Publish again now the
+        # folders exist, and tell the app; it shows a code or result only once, so a repeat says nothing new.
+        CLASSPATH=$APK /system/bin/app_process /system/bin com.bookedos.updater.engine.EngineMain status
+        /system/bin/cmd activity broadcast --user 0 -n $PKG/.EngineReceiver -a $PKG.ENGINE_STATUS >/dev/null 2>&1
         # "m" and "y" are a file moved out and a file moved in; the app only ever moves requests in
         exec /system/bin/inotifyd "$0" "$REQUESTS:my" ;;
     *)

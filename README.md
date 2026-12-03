@@ -23,6 +23,7 @@ itself with signed releases.
 | Display engine | Picks the e-ink waveform for every change, app by app: Auto, Fast, Quality, Page by page. Draws the pen's wet line straight into the panel, clears residue when you pause. |
 | Notes | Handwriting with a predicted tail ahead of the nib, lasso, typed text, dark pages, and handwriting to text on the device. |
 | Reader | Its own EPUB engine, OPDS catalogs and library loans, side-button page turns, a quiet mode while reading. |
+| Feeds | An RSS reader laid out in pages like a book: full article text, a daily Edition, widgets, and sync with Feedbin, FreshRSS, Inoreader, Miniflux and others. |
 | Keyboard | Redraws only the key you pressed and the letters you typed. Next-word suggestions, optional key click. |
 | E-Ink Settings and Quick Panel | Refresh, light, warmth, buttons, pen and sleep, for the device or per app, one swipe from the edge. |
 | Clock, Calculator, Files, Weather, Blocker | Everyday apps drawn for e-ink. |
@@ -33,8 +34,8 @@ itself with signed releases.
 ## Screens
 
 Every screen is drawn for a black and white e-ink page: paging instead of scrolling, outlines instead of grey fills,
-nothing that moves unless it has to. Most are screenshots from a Go 7 running BookedOS 1.0.1; Weather, Calculator,
-Clock and Blocker are the apps' own screen renders at the Go 7's size.
+nothing that moves unless it has to. Most are screenshots from a Go 7 running BookedOS 1.0.1; Feeds, Weather,
+Calculator, Clock and Blocker are the apps' own screen renders at the Go 7's size.
 
 <table>
   <tr>
@@ -61,6 +62,11 @@ Clock and Blocker are the apps' own screen renders at the Go 7's size.
     <td align="center"><img src="docs/images/calculator-currency.png" width="260" alt="Calculator, Currency: a rate chart drawn in ink"><br><sub>Calculator, Currency</sub></td>
     <td align="center"><img src="docs/images/clock-stopwatch.png" width="260" alt="Clock, Stopwatch with laps"><br><sub>Clock, Stopwatch</sub></td>
     <td align="center"><img src="docs/images/blocker.png" width="260" alt="Blocker: blocked and allowed counts with the names behind them"><br><sub>Blocker</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/feeds-home.png" width="260" alt="Feeds, Home: Edition, Unread, Today, Starred and folders"><br><sub>Feeds</sub></td>
+    <td align="center"><img src="docs/images/feeds-list.png" width="260" alt="Feeds, Unread: a page of articles with summaries, 1 of 3"><br><sub>Feeds, a list</sub></td>
+    <td align="center"><img src="docs/images/feeds-article.png" width="260" alt="Feeds: an article set like a book page"><br><sub>Feeds, an article</sub></td>
   </tr>
 </table>
 

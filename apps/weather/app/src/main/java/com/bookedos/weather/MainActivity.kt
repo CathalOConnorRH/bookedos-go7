@@ -828,6 +828,7 @@ class MainActivity : Activity() {
         blocks += line("weather.gov gets the rounded position of US places.", top = 6f)
         blocks += line("ipapi.co gets your internet address, only when you tap Find my town.", top = 6f)
         blocks += line("openfreemap.org gets which squares of map are shown, only while the map is open.", top = 6f)
+        blocks += line("Only when a server's usual address does not answer: Cloudflare's 1.1.1.1 is asked for its other addresses (it gets the server's name, not your place).", top = 6f)
         blocks += line("No account, no ids, no cookies. Nothing is kept in a backup.", top = 6f)
         if (p != null) {
             blocks += line("Last updates for ${p.name}", 18f, 700, 18f).apply { isAccessibilityHeading = true }

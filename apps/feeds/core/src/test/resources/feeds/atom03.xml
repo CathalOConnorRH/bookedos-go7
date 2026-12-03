@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed version="0.3" xmlns="http://purl.org/atom/ns#" xml:lang="en">
+  <title mode="escaped" type="text/html">Old &amp;amp; Still Running</title>
+  <link rel="alternate" type="text/html" href="http://oldblog.example/"/>
+  <tagline>Posting since the early days</tagline>
+  <modified>2026-11-29T22:10:00Z</modified>
+  <author>
+    <name>Webmaster Jo</name>
+  </author>
+  <entry>
+    <title>Still here</title>
+    <link rel="alternate" type="text/html" href="http://oldblog.example/archives/000123.html"/>
+    <id>tag:oldblog.example,2026:entry-123</id>
+    <issued>2026-11-29T14:10:00-08:00</issued>
+    <modified>2026-11-29T22:10:00Z</modified>
+    <summary type="text/plain">The server in the closet keeps going.</summary>
+    <content type="text/html" mode="escaped">&lt;p&gt;The server in the closet keeps &lt;em&gt;going&lt;/em&gt;.&lt;/p&gt;</content>
+  </entry>
+  <entry>
+    <title>Encoded body</title>
+    <link rel="alternate" type="text/html" href="http://oldblog.example/archives/000122.html"/>
+    <id>tag:oldblog.example,2026:entry-122</id>
+    <issued>2026-11-20T10:00:00Z</issued>
+    <content type="text/html" mode="base64">PHA+SGVsbG8gZnJvbSBiYXNlNjQ8L3A+</content>
+  </entry>
+  <entry>
+    <title>Inline markup</title>
+    <link rel="alternate" type="text/html" href="http://oldblog.example/archives/000121.html"/>
+    <id>tag:oldblog.example,2026:entry-121</id>
+    <issued>2026-11-10T10:00:00Z</issued>
+    <content type="application/xhtml+xml" mode="xml"><div xmlns="http://www.w3.org/1999/xhtml"><p>A <b>bold</b> claim.</p></div></content>
+  </entry>
+</feed>

@@ -1,0 +1,1435 @@
+{
+ "images": {
+  "dirty": {
+   "after_replay": {
+    "/big.bin": {
+     "dumped_size": 307200,
+     "flags": 524288,
+     "ino": 13,
+     "sha256": "b9e7efc899ad4c3795303b2e6ac93c734fd291d428d37124c0e11903010bbb9b",
+     "size": 307200,
+     "type": "regular"
+    }
+   },
+   "files": {
+    "/big.bin": {
+     "dumped_size": 307200,
+     "flags": 524288,
+     "ino": 13,
+     "sha256": "122e71768b077c1314cff10a5102ab14b6fcdf37782f70b71cff3dd41c93d956",
+     "size": 307200,
+     "type": "regular"
+    },
+    "/hello.txt": {
+     "dumped_size": 60,
+     "flags": 268435456,
+     "ino": 18,
+     "sha256": "c7b8febb0dfcb8e3770c04409574ee85b786c74ce354af74fa0f0bafadc996d1",
+     "size": 12,
+     "type": "regular"
+    }
+   },
+   "image_sha256": "b77ea827e7c7f42d162a808b55b06d0cc7577d3d1a37d65708f57467fb0c81e8",
+   "image_size": 8388608,
+   "journaled_block": 151,
+   "journaled_sha256": "14f664a4d69f468f41c708a3953842da25460f2a29d9993b1bd7cf555f4c3092",
+   "superblock": {
+    "block_size": 1024,
+    "blocks": 8192,
+    "desc_size": 64,
+    "features": [
+     "has_journal",
+     "ext_attr",
+     "dir_index",
+     "filetype",
+     "needs_recovery",
+     "extent",
+     "64bit",
+     "flex_bg",
+     "metadata_csum_seed",
+     "inline_data",
+     "sparse_super",
+     "large_file",
+     "huge_file",
+     "dir_nlink",
+     "extra_isize",
+     "metadata_csum"
+    ],
+    "inode_size": 256,
+    "inodes": 512,
+    "state": "clean"
+   }
+  },
+  "ext2": {
+   "dirs": {
+    "/": [
+     [
+      ".",
+      2
+     ],
+     [
+      "..",
+      2
+     ],
+     [
+      "lost+found",
+      11
+     ],
+     [
+      "blockmap.bin",
+      12
+     ],
+     [
+      "holes.bin",
+      13
+     ],
+     [
+      "small.txt",
+      14
+     ],
+     [
+      "sub",
+      15
+     ]
+    ],
+    "/sub": [
+     [
+      ".",
+      15
+     ],
+     [
+      "..",
+      2
+     ],
+     [
+      "dir",
+      16
+     ]
+    ]
+   },
+   "files": {
+    "/blockmap.bin": {
+     "dumped_size": 307200,
+     "flags": 0,
+     "ino": 12,
+     "sha256": "85d00b61974f3701fdef32404af1d0773514cc68d945981728dc8b6ceb185406",
+     "size": 307200,
+     "type": "regular"
+    },
+    "/holes.bin": {
+     "dumped_size": 73401344,
+     "flags": 0,
+     "ino": 13,
+     "sha256": "0446cd83ceb3f9756d4639e17643ff68d72398367e1a42e6d3505e8490fb7a33",
+     "size": 73401344,
+     "type": "regular"
+    },
+    "/small.txt": {
+     "dumped_size": 19,
+     "flags": 0,
+     "ino": 14,
+     "sha256": "86d6f6c80f8b3cefd3691408b8990d5f78a04dfc6c1c8c6d37d358650ef54635",
+     "size": 19,
+     "type": "regular"
+    },
+    "/sub/dir/file.txt": {
+     "dumped_size": 20,
+     "flags": 0,
+     "ino": 17,
+     "sha256": "06e7a282f7aa7356d488734c16a4b28958fc28e95a9e0a599c535d797f27ae04",
+     "size": 20,
+     "type": "regular"
+    }
+   },
+   "holes_blocks": [
+    325,
+    326,
+    327,
+    328,
+    329,
+    330,
+    331,
+    332,
+    333,
+    334
+   ],
+   "image_sha256": "c741a72df703a3befc6a56c03187e482ea364de10b59820e5b369dc9cc1f8ad0",
+   "image_size": 2097152,
+   "superblock": {
+    "block_size": 1024,
+    "blocks": 2048,
+    "desc_size": 32,
+    "features": [
+     "ext_attr",
+     "filetype",
+     "sparse_super",
+     "large_file"
+    ],
+    "inode_size": 128,
+    "inodes": 64,
+    "state": "clean"
+   }
+  },
+  "modern": {
+   "big_blocks": [
+    151,
+    152,
+    153,
+    154,
+    155,
+    156,
+    157,
+    158,
+    159,
+    160,
+    161,
+    162,
+    163,
+    164,
+    165,
+    166,
+    167,
+    168,
+    169,
+    170,
+    171,
+    172,
+    173,
+    174,
+    175,
+    176,
+    177,
+    178,
+    179,
+    180,
+    181,
+    182,
+    183,
+    184,
+    185,
+    186,
+    187,
+    188,
+    189,
+    190,
+    191,
+    192,
+    193,
+    194,
+    195,
+    196,
+    197,
+    198,
+    199,
+    200,
+    201,
+    202,
+    203,
+    204,
+    205,
+    206,
+    207,
+    208,
+    209,
+    210,
+    211,
+    212,
+    213,
+    214,
+    215,
+    216,
+    217,
+    218,
+    219,
+    220,
+    221,
+    222,
+    223,
+    224,
+    225,
+    226,
+    227,
+    228,
+    229,
+    230,
+    231,
+    232,
+    233,
+    234,
+    235,
+    236,
+    237,
+    238,
+    239,
+    240,
+    241,
+    242,
+    243,
+    244,
+    245,
+    246,
+    247,
+    248,
+    249,
+    250,
+    251,
+    252,
+    253,
+    254,
+    255,
+    256,
+    257,
+    258,
+    259,
+    260,
+    261,
+    262,
+    263,
+    264,
+    265,
+    266,
+    267,
+    268,
+    269,
+    270,
+    271,
+    272,
+    273,
+    274,
+    275,
+    276,
+    277,
+    278,
+    279,
+    280,
+    281,
+    282,
+    283,
+    284,
+    285,
+    286,
+    287,
+    288,
+    289,
+    290,
+    291,
+    292,
+    293,
+    294,
+    295,
+    296,
+    297,
+    298,
+    299,
+    300,
+    301,
+    302,
+    303,
+    304,
+    305,
+    306,
+    307,
+    308,
+    309,
+    310,
+    311,
+    312,
+    313,
+    314,
+    315,
+    316,
+    317,
+    318,
+    319,
+    320,
+    321,
+    322,
+    323,
+    324,
+    325,
+    326,
+    327,
+    328,
+    329,
+    330,
+    331,
+    332,
+    333,
+    334,
+    335,
+    336,
+    337,
+    338,
+    339,
+    340,
+    341,
+    342,
+    343,
+    344,
+    345,
+    346,
+    347,
+    348,
+    349,
+    350,
+    351,
+    352,
+    353,
+    354,
+    355,
+    356,
+    357,
+    358,
+    359,
+    360,
+    361,
+    362,
+    363,
+    364,
+    365,
+    366,
+    367,
+    368,
+    369,
+    370,
+    371,
+    372,
+    373,
+    374,
+    375,
+    376,
+    377,
+    378,
+    379,
+    380,
+    381,
+    382,
+    383,
+    384,
+    385,
+    386,
+    387,
+    388,
+    389,
+    390,
+    391,
+    392,
+    393,
+    394,
+    395,
+    396,
+    397,
+    398,
+    399,
+    400,
+    401,
+    402,
+    403,
+    404,
+    405,
+    406,
+    407,
+    408,
+    409,
+    410,
+    411,
+    412,
+    413,
+    414,
+    415,
+    416,
+    417,
+    418,
+    419,
+    420,
+    421,
+    422,
+    423,
+    424,
+    425,
+    426,
+    427,
+    428,
+    429,
+    430,
+    431,
+    432,
+    433,
+    434,
+    435,
+    436,
+    437,
+    438,
+    439,
+    440,
+    441,
+    442,
+    443,
+    444,
+    445,
+    446,
+    447,
+    448,
+    449,
+    450
+   ],
+   "dirs": {
+    "/": [
+     [
+      ".",
+      2
+     ],
+     [
+      "..",
+      2
+     ],
+     [
+      "lost+found",
+      11
+     ],
+     [
+      "abs-link",
+      12
+     ],
+     [
+      "big.bin",
+      13
+     ],
+     [
+      "empty",
+      14
+     ],
+     [
+      "etc",
+      15
+     ],
+     [
+      "fragmented.bin",
+      17
+     ],
+     [
+      "hello.txt",
+      18
+     ],
+     [
+      "link",
+      19
+     ],
+     [
+      "long-link",
+      20
+     ],
+     [
+      "many",
+      21
+     ],
+     [
+      "medium-inline.txt",
+      172
+     ],
+     [
+      "sparse.bin",
+      173
+     ],
+     [
+      "tiny",
+      174
+     ],
+     [
+      "prealloc.bin",
+      180
+     ]
+    ],
+    "/empty": [
+     [
+      ".",
+      14
+     ],
+     [
+      "..",
+      2
+     ]
+    ],
+    "/many": [
+     [
+      ".",
+      21
+     ],
+     [
+      "..",
+      2
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-084.txt",
+      106
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-120.txt",
+      142
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-142.txt",
+      164
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-107.txt",
+      129
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-129.txt",
+      151
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-112.txt",
+      134
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-135.txt",
+      157
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-081.txt",
+      103
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-051.txt",
+      73
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-093.txt",
+      115
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-055.txt",
+      77
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-002.txt",
+      24
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-041.txt",
+      63
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-083.txt",
+      105
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-082.txt",
+      104
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-013.txt",
+      35
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-116.txt",
+      138
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-032.txt",
+      54
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-057.txt",
+      79
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-017.txt",
+      39
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-034.txt",
+      56
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-026.txt",
+      48
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-077.txt",
+      99
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-091.txt",
+      113
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-042.txt",
+      64
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-070.txt",
+      92
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-010.txt",
+      32
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-006.txt",
+      28
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-069.txt",
+      91
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-126.txt",
+      148
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-001.txt",
+      23
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-024.txt",
+      46
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-141.txt",
+      163
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-148.txt",
+      170
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-099.txt",
+      121
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-019.txt",
+      41
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-101.txt",
+      123
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-092.txt",
+      114
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-062.txt",
+      84
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-040.txt",
+      62
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-067.txt",
+      89
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-075.txt",
+      97
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-031.txt",
+      53
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-111.txt",
+      133
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-113.txt",
+      135
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-146.txt",
+      168
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-119.txt",
+      141
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-003.txt",
+      25
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-016.txt",
+      38
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-144.txt",
+      166
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-097.txt",
+      119
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-090.txt",
+      112
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-132.txt",
+      154
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-131.txt",
+      153
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-063.txt",
+      85
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-121.txt",
+      143
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-004.txt",
+      26
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-133.txt",
+      155
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-109.txt",
+      131
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-125.txt",
+      147
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-033.txt",
+      55
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-005.txt",
+      27
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-139.txt",
+      161
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-000.txt",
+      22
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-100.txt",
+      122
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-140.txt",
+      162
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-130.txt",
+      152
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-086.txt",
+      108
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-123.txt",
+      145
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-124.txt",
+      146
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-011.txt",
+      33
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-073.txt",
+      95
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-030.txt",
+      52
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-023.txt",
+      45
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-050.txt",
+      72
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-108.txt",
+      130
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-037.txt",
+      59
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-088.txt",
+      110
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-145.txt",
+      167
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-043.txt",
+      65
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-074.txt",
+      96
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-127.txt",
+      149
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-137.txt",
+      159
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-059.txt",
+      81
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-079.txt",
+      101
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-065.txt",
+      87
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-036.txt",
+      58
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-087.txt",
+      109
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-045.txt",
+      67
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-114.txt",
+      136
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-027.txt",
+      49
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-039.txt",
+      61
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-054.txt",
+      76
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-007.txt",
+      29
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-025.txt",
+      47
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-052.txt",
+      74
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-089.txt",
+      111
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-071.txt",
+      93
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-012.txt",
+      34
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-105.txt",
+      127
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-080.txt",
+      102
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-095.txt",
+      117
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-103.txt",
+      125
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-085.txt",
+      107
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-058.txt",
+      80
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-029.txt",
+      51
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-122.txt",
+      144
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-128.txt",
+      150
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-110.txt",
+      132
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-147.txt",
+      169
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-008.txt",
+      30
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-096.txt",
+      118
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-035.txt",
+      57
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-064.txt",
+      86
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-078.txt",
+      100
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-014.txt",
+      36
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-038.txt",
+      60
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-098.txt",
+      120
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-020.txt",
+      42
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-009.txt",
+      31
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-056.txt",
+      78
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-106.txt",
+      128
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-134.txt",
+      156
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-048.txt",
+      70
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-046.txt",
+      68
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-076.txt",
+      98
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-138.txt",
+      160
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-018.txt",
+      40
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-066.txt",
+      88
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-115.txt",
+      137
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-094.txt",
+      116
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-102.txt",
+      124
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-044.txt",
+      66
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-136.txt",
+      158
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-047.txt",
+      69
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-104.txt",
+      126
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-015.txt",
+      37
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-053.txt",
+      75
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-117.txt",
+      139
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-060.txt",
+      82
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-149.txt",
+      171
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-049.txt",
+      71
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-061.txt",
+      83
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-118.txt",
+      140
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-072.txt",
+      94
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-143.txt",
+      165
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-068.txt",
+      90
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-021.txt",
+      43
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-028.txt",
+      50
+     ],
+     [
+      "entry-with-a-fairly-long-name-to-fill-blocks-022.txt",
+      44
+     ]
+    ],
+    "/tiny": [
+     [
+      ".",
+      174
+     ],
+     [
+      "..",
+      2
+     ],
+     [
+      "a-file-whose-name-is-long-enough-to-make-a-slow-symlink-target-xyz.txt",
+      175
+     ],
+     [
+      "deeper",
+      176
+     ],
+     [
+      "note.txt",
+      178
+     ],
+     [
+      "up-link",
+      179
+     ]
+    ]
+   },
+   "files": {
+    "/abs-link": {
+     "flags": 0,
+     "ino": 12,
+     "size": 21,
+     "target": "/tiny/deeper/leaf.bin",
+     "type": "symlink"
+    },
+    "/big.bin": {
+     "dumped_size": 307200,
+     "flags": 524288,
+     "ino": 13,
+     "sha256": "122e71768b077c1314cff10a5102ab14b6fcdf37782f70b71cff3dd41c93d956",
+     "size": 307200,
+     "type": "regular"
+    },
+    "/empty": {
+     "flags": 268435456,
+     "ino": 14,
+     "size": 60,
+     "type": "directory"
+    },
+    "/etc/fstab.test": {
+     "dumped_size": 90,
+     "flags": 268435456,
+     "ino": 16,
+     "sha256": "183a05e2b2bb83a8dac5537252dd2496d6fb695b2fb356a25d39c7d79b348f39",
+     "size": 90,
+     "type": "regular"
+    },
+    "/fragmented.bin": {
+     "dumped_size": 80896,
+     "flags": 524288,
+     "ino": 17,
+     "sha256": "4d954744d5accae4ec20f442ff1c924f48beb36999b0b2f60cc3a565c6042217",
+     "size": 80896,
+     "type": "regular"
+    },
+    "/hello.txt": {
+     "dumped_size": 60,
+     "flags": 268435456,
+     "ino": 18,
+     "sha256": "c7b8febb0dfcb8e3770c04409574ee85b786c74ce354af74fa0f0bafadc996d1",
+     "size": 12,
+     "type": "regular"
+    },
+    "/link": {
+     "flags": 0,
+     "ino": 19,
+     "size": 13,
+     "target": "tiny/note.txt",
+     "type": "symlink"
+    },
+    "/long-link": {
+     "flags": 268435456,
+     "ino": 20,
+     "size": 76,
+     "target": "/tiny/a-file-whose-name-is-long-enough-to-make-a-slow-symlink-target-xyz.txt",
+     "type": "symlink"
+    },
+    "/many": {
+     "flags": 528384,
+     "ino": 21,
+     "size": 12288,
+     "type": "directory"
+    },
+    "/many/entry-with-a-fairly-long-name-to-fill-blocks-077.txt": {
+     "dumped_size": 60,
+     "flags": 268435456,
+     "ino": 99,
+     "sha256": "94d5a38598be77593d4781b8fbd74cb4e2cd05bb006b1b531988ab2db90de9c9",
+     "size": 3,
+     "type": "regular"
+    },
+    "/medium-inline.txt": {
+     "dumped_size": 100,
+     "flags": 268435456,
+     "ino": 172,
+     "sha256": "3db1b385ac9f3321924c71d8ed9072613229874a2ac815ce5806cc2c9003f59c",
+     "size": 100,
+     "type": "regular"
+    },
+    "/prealloc.bin": {
+     "dumped_size": 16384,
+     "flags": 524288,
+     "ino": 180,
+     "sha256": "a458d7cc2192a8b5c5ef8a3ac99b6dc474588f97b32fda77bd1fe4b2cd57e69d",
+     "size": 16384,
+     "type": "regular"
+    },
+    "/sparse.bin": {
+     "dumped_size": 73728,
+     "flags": 524288,
+     "ino": 173,
+     "sha256": "66ebc7e74532e6d26a1314e4d0d11afc277e41ecc8b1d0d846ca28ace07f6580",
+     "size": 73728,
+     "type": "regular"
+    },
+    "/tiny": {
+     "flags": 524288,
+     "ino": 174,
+     "size": 1024,
+     "type": "directory"
+    },
+    "/tiny/a-file-whose-name-is-long-enough-to-make-a-slow-symlink-target-xyz.txt": {
+     "dumped_size": 60,
+     "flags": 268435456,
+     "ino": 175,
+     "sha256": "b8ba91a4ea4bc7c01353937a9335b5dd4afc77fde42b91e1d76716e5610a032e",
+     "size": 31,
+     "type": "regular"
+    },
+    "/tiny/deeper/leaf.bin": {
+     "dumped_size": 5000,
+     "flags": 524288,
+     "ino": 177,
+     "sha256": "04b91fdf598798d2231e3b35a5fbd8ce039b0eeda130b476ce29f715dd79967f",
+     "size": 5000,
+     "type": "regular"
+    },
+    "/tiny/note.txt": {
+     "dumped_size": 60,
+     "flags": 268435456,
+     "ino": 178,
+     "sha256": "03386c160d0f29ed350b10503dfd9c1534cc5924db76fcb3a4f90d072ae34663",
+     "size": 25,
+     "type": "regular"
+    },
+    "/tiny/up-link": {
+     "flags": 0,
+     "ino": 179,
+     "size": 12,
+     "target": "../hello.txt",
+     "type": "symlink"
+    }
+   },
+   "fragmented_extents": "Level Entries       Logical      Physical Length Flags\n 0/ 1   1/  1     0 -    78   456             79\n 1/ 1   1/ 40     0 -     0   451 -   451      1 \n 1/ 1   2/ 40     2 -     2   452 -   452      1 \n 1/ 1   3/ 40     4 -     4   453 -   453      1 \n 1/ 1   4/ 40     6 -     6   454 -   454      1 \n 1/ 1   5/ 40     8 -     8   455 -   455      1 \n 1/ 1   6/ 40    10 -    10   457 -   457      1 \n 1/ 1   7/ 40    12 -    12   458 -   458      1 \n 1/ 1   8/ 40    14 -    14   459 -   459      1 \n 1/ 1   9/ 40    16 -    16   460 -   460      1 \n 1/ 1  10/ 40    18 -    18   461 -   461      1 \n 1/ 1  11/ 40    20 -    20   462 -   462      1 \n 1/ 1  12/ 40    22 -    22   463 -   463      1 \n 1/ 1  13/ 40    24 -    24   464 -   464      1 \n 1/ 1  14/ 40    26 -    26   465 -   465      1 \n 1/ 1  15/ 40    28 -    28   466 -   466      1 \n 1/ 1  16/ 40    30 -    30   467 -   467      1 \n 1/ 1  17/ 40    32 -    32   468 -   468      1 \n 1/ 1  18/ 40    34 -    34   469 -   469      1 \n 1/ 1  19/ 40    36 -    36   470 -   470      1 \n 1/ 1  20/ 40    38 -    38   471 -   471      1 \n 1/ 1  21/ 40    40 -    40   472 -   472      1 \n 1/ 1  22/ 40    42 -    42   473 -   473      1 \n 1/ 1  23/ 40    44 -    44   474 -   474      1 \n 1/ 1  24/ 40    46 -    46   475 -   475      1 \n 1/ 1  25/ 40    48 -    48   476 -   476      1 \n 1/ 1  26/ 40    50 -    50   477 -   477      1 \n 1/ 1  27/ 40    52 -    52   478 -   478      1 \n 1/ 1  28/ 40    54 -    54   479 -   479      1 \n 1/ 1  29/ 40    56 -    56   480 -   480      1 \n 1/ 1  30/ 40    58 -    58   481 -   481      1 \n 1/ 1  31/ 40    60 -    60   482 -   482      1 \n 1/ 1  32/ 40    62 -    62   483 -   483      1 \n 1/ 1  33/ 40    64 -    64   484 -   484      1 \n 1/ 1  34/ 40    66 -    66   485 -   485      1 \n 1/ 1  35/ 40    68 -    68   486 -   486      1 \n 1/ 1  36/ 40    70 -    70   487 -   487      1 \n 1/ 1  37/ 40    72 -    72   488 -   488      1 \n 1/ 1  38/ 40    74 -    74   489 -   489      1 \n 1/ 1  39/ 40    76 -    76   490 -   490      1 \n 1/ 1  40/ 40    78 -    78   491 -   491      1 \ndebugfs 1.47.0 (5-Feb-2023)\n",
+   "image_sha256": "44fcaeb2b21296f03fd8d9e3e0afdb38f853a45906755a422c6f7e6279387aa9",
+   "image_size": 8388608,
+   "many_htree": "Root node dump:\n\t Reserved zero: 0\n\t Hash Version: 1\n\t Info length: 8\n\t Indirect levels: 0\n\t Flags: 0\nNumber of entries (count): 11\nNumber of entries (limit): 123\nChecksum: 0x344f23eb\nEntry #0: Hash 0x00000000, block 1\nEntry #1: Hash 0x23dcd2e2, block 2\nEntry #2: Hash 0x373bc776, block 3\nEntry #3: Hash 0x46d59bfa, block 4\nEntry #4: Hash 0x5e01c442, block 5\nEntry #5: Hash 0x7bc98036, block 6\nEntry ",
+   "prealloc_extents": "Level Entries       Logical      Physical Length Flags\n 0/ 0   1/  2     0 -     1   516 -   517      2 \n 0/ 0   2/  2     2 -    15   518 -   531     14 Uninit\ndebugfs 1.47.0 (5-Feb-2023)\n",
+   "superblock": {
+    "block_size": 1024,
+    "blocks": 8192,
+    "desc_size": 64,
+    "features": [
+     "has_journal",
+     "ext_attr",
+     "dir_index",
+     "filetype",
+     "extent",
+     "64bit",
+     "flex_bg",
+     "metadata_csum_seed",
+     "inline_data",
+     "sparse_super",
+     "large_file",
+     "huge_file",
+     "dir_nlink",
+     "extra_isize",
+     "metadata_csum"
+    ],
+    "inode_size": 256,
+    "inodes": 512,
+    "state": "clean"
+   }
+  },
+  "shared": {
+   "blocks": {
+    "/dup-a.bin": [
+     13,
+     14,
+     15,
+     16
+    ],
+    "/dup-b.bin": [
+     13,
+     14,
+     15,
+     16
+    ],
+    "/unique.bin": [
+     19,
+     20
+    ]
+   },
+   "files": {
+    "/dup-a.bin": {
+     "dumped_size": 16384,
+     "flags": 524288,
+     "ino": 12,
+     "sha256": "c25d6bb6d9df612d354df51149e507499dc76501108bbc3360e1480f6f8e1543",
+     "size": 16384,
+     "type": "regular"
+    },
+    "/dup-b.bin": {
+     "dumped_size": 16384,
+     "flags": 524288,
+     "ino": 13,
+     "sha256": "c25d6bb6d9df612d354df51149e507499dc76501108bbc3360e1480f6f8e1543",
+     "size": 16384,
+     "type": "regular"
+    },
+    "/etc/hello.txt": {
+     "dumped_size": 33,
+     "flags": 524288,
+     "ino": 15,
+     "sha256": "c4200fdef57e1e15c19a88794128d5115f239af1ce42898d5abb1b617966c51e",
+     "size": 33,
+     "type": "regular"
+    },
+    "/unique.bin": {
+     "dumped_size": 8192,
+     "flags": 524288,
+     "ino": 16,
+     "sha256": "2b3627e7b471ce4c446c86d9ebc82c676d5b9b74e20a0ef3f87f116f1699eb69",
+     "size": 8192,
+     "type": "regular"
+    }
+   },
+   "image_sha256": "b53986a54e25bd31629f0fe79e5cc52506040b4c9db7d3e2f73b151c5381a985",
+   "image_size": 1048576,
+   "superblock": {
+    "block_size": 4096,
+    "blocks": 256,
+    "desc_size": 32,
+    "features": [
+     "ext_attr",
+     "dir_index",
+     "filetype",
+     "extent",
+     "sparse_super",
+     "large_file",
+     "huge_file",
+     "dir_nlink",
+     "extra_isize",
+     "shared_blocks"
+    ],
+    "inode_size": 256,
+    "inodes": 64,
+    "state": "clean"
+   }
+  }
+ },
+ "made_by": "tools/installer-fw-tests/make_ext4_fixtures.py in boox-tools:1 (e2fsprogs 1.47.0)"
+}

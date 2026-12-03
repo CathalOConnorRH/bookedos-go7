@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Headlines widget: the Feeds sign, the list and its unread count, the five newest unread titles each with its feed,
+     and when Feeds last updated. Black on paper. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/widget_bg" android:clipToOutline="true"
+    android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="12dp" android:paddingBottom="10dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+        <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_widget_glyph" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/w_label" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="8dp" android:textColor="@color/w_ink" android:textSize="15sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/w_count" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="@color/w_ink" android:textSize="15sp" android:textStyle="bold" android:fontFeatureSettings="tnum" />
+    </LinearLayout>
+    <ImageView android:importantForAccessibility="no" android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="8dp" android:background="@color/w_ink" />
+    <TextView android:id="@+id/w_h1" style="@style/WidgetHeadline" />
+    <TextView android:id="@+id/w_h2" style="@style/WidgetHeadline" />
+    <TextView android:id="@+id/w_h3" style="@style/WidgetHeadline" />
+    <TextView android:id="@+id/w_h4" style="@style/WidgetHeadline" />
+    <TextView android:id="@+id/w_h5" style="@style/WidgetHeadline" />
+    <TextView android:id="@+id/w_more" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:textColor="@color/w_ink" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+</LinearLayout>

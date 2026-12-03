@@ -1,0 +1,4 @@
+{"stories": [
+  {"story_hash": "1001:6a1f2c", "story_feed_id": 1001, "story_title": "Why grey is hard", "story_permalink": "https://paperscreens.example/grey", "story_authors": "Staff", "story_content": "<p>Sixteen levels of grey.</p>", "story_date": "2026-12-01 09:00:00", "story_timestamp": "1764579600", "image_urls": ["https://paperscreens.example/grey.jpg"], "read_status": 0, "starred": false, "id": "https://paperscreens.example/?p=91"},
+  {"story_hash": "1002:9b7e11", "story_feed_id": 1002, "story_title": "Beans, overnight", "story_permalink": "https://slowcooking.example/beans", "story_authors": "", "story_content": "<p>Soak them first.</p>", "story_date": "2026-11-30 23:00:00", "story_timestamp": "1764543600", "image_urls": [], "read_status": 1, "starred": true, "id": "beans-overnight"}
+], "user_profiles": [], "classifiers": {}, "result": "ok", "authenticated": true}

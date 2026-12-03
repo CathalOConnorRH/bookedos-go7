@@ -8,6 +8,7 @@ import com.bookedos.updater.core.Channel
 import com.bookedos.updater.core.DevSwitch
 import com.bookedos.updater.core.DirFsOps
 import com.bookedos.updater.core.Engine
+import com.bookedos.updater.core.InstallCheck
 import com.bookedos.updater.core.Json
 import com.bookedos.updater.core.MetaSetter
 import com.bookedos.updater.core.Refused
@@ -44,6 +45,7 @@ object EngineMain {
     // under /data: when init cannot set a policy on one (it exists and is not empty), it asks for a factory reset.
     private val STATE = File("/data/misc/bookedos")
     private val DEV = File(STATE, "dev")
+    private const val MISC = "/dev/block/by-name/misc"
     private val ID = Regex("[0-9A-Za-z-]{1,40}")
     private val ACTIONS = setOf("observe", "install", "install-staged", "restart", "ack", "status", "daily")
     private const val GMS = "com.google.android.gms"
@@ -98,7 +100,7 @@ object EngineMain {
             system = SystemSwap(SystemSwap.SUPER, File("/metadata/bookedos"), dropCaches = {
                 exec("/system/bin/sync")
                 try { File("/proc/sys/vm/drop_caches").writeText("3\n") } catch (e: Exception) { log("drop_caches: ${e.message}") }
-            }),
+            }, suffix = exec("/system/bin/getprop", "ro.boot.slot_suffix").second),
             // the image's own first key list; never under the development override, which has its own root
             bakedKeys = if (channel?.dev == true) null else try { File("$ETC/keys.json").readBytes() } catch (_: Exception) { null },
             dataFree = { STATE.usableSpace },
@@ -114,13 +116,50 @@ object EngineMain {
     private fun boot(engine: Engine) {
         val result = engine.boot({ healthy() }, hold = File(DEV, "hold-ok").exists())
         log("boot: ${result.after}, state ${engine.status()["state"]}, version ${engine.version()?.name}, last ${engine.history().lastOrNull()?.let { "${it["result"]} ${it["name"]}" }}")
+        if (result.after == Engine.After.RESTART) { publish(engine); restart(); return }
+        answerInstallCheck(engine)
         publish(engine)
-        if (result.after == Engine.After.RESTART) { restart(); return }
         // tell the app, so it can say what happened without being opened
         exec("/system/bin/cmd", "activity", "broadcast", "--user", "0", "-n", "$PKG/.EngineReceiver", "-a", "$PKG.ENGINE_STATUS")
         for (p in result.compile) log("compile $p: " + exec("/system/bin/cmd", "package", "compile", "-m", "speed", "-f", p).second.lines().lastOrNull())
         googleUpdaterOff()
     }
+
+    /**
+     * The installer's first-start check (core InstallCheck): when the computer left a challenge in misc that this
+     * device has not answered, answer it once with this start's build, slot and health, and keep the 6-digit code for
+     * the app to show. Anything unreadable leaves misc as it is.
+     */
+    private fun answerInstallCheck(engine: Engine) {
+        try {
+            RandomAccessFile(MISC, "rw").use { d ->
+                val region = ByteArray(InstallCheck.REGION)
+                d.seek(InstallCheck.CHALLENGE_AT); d.readFully(region)
+                val c = InstallCheck.parse(region) ?: return
+                val done = InstallCheck.answered(region, c)
+                if (done != null) { keepInstallCode(done.code, done.healthy); return }
+                val build = engine.version()?.build?.toString() ?: ""
+                val suffix = exec("/system/bin/getprop", "ro.boot.slot_suffix").second
+                val well = healthy()
+                val block = InstallCheck.answer(c, build, suffix, well)
+                d.seek(InstallCheck.CHALLENGE_AT + InstallCheck.ANSWER_OFFSET); d.write(block); d.fd.sync()
+                val back = ByteArray(InstallCheck.REGION)
+                d.seek(InstallCheck.CHALLENGE_AT); d.readFully(back)
+                val a = InstallCheck.answered(back, c)
+                log("install check: build $build on $suffix (installed ${c.build} on ${c.suffix}), healthy $well, answer ${if (a != null) "written" else "did not read back"}")
+                if (a != null) keepInstallCode(a.code, a.healthy)
+            }
+        } catch (e: Exception) { log("install check: ${e.message}") }
+    }
+
+    private fun keepInstallCode(code: String, healthy: Boolean) {
+        try { File(STATE, "install-check.json").writeText(Json.write(mapOf("code" to code, "healthy" to healthy))) } catch (_: Exception) {}
+    }
+
+    private fun installCheck(): Map<String, Any?>? = try {
+        @Suppress("UNCHECKED_CAST")
+        File(STATE, "install-check.json").takeIf { it.isFile }?.let { Json.parse(it.readText()) as? Map<String, Any?> }
+    } catch (_: Exception) { null }
 
     /**
      * Google Play services carries an operating-system updater of its own (made for Pixel phones). BookedOS updates
@@ -220,7 +259,9 @@ object EngineMain {
                 Os.fchown(fd, owner.st_uid, owner.st_gid)
                 Os.fchmod(fd, 384)                                                // 0600
                 ParcelFileDescriptor.dup(fd).use { Os.setxattr(path(it), "security.selinux", Os.getxattr(path(home), "security.selinux"), 0) }
-                val bytes = Json.write(engine.status(handled, error)).toByteArray()
+                val status = LinkedHashMap(engine.status(handled, error))
+                installCheck()?.let { status["install_check"] = it }
+                val bytes = Json.write(status).toByteArray()
                 var at = 0
                 while (at < bytes.size) at += Os.write(fd, bytes, at, bytes.size - at)
                 Os.fsync(fd)

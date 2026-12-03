@@ -15,7 +15,7 @@ launcher's own icon outline: the whole visible square, 18..90 of 108, with the c
 Chrome's tile in the drawer: 8 px of 109, 5.3 of 72), drawn just inside it so the cut never takes a piece of it. The
 <monochrome> layer, which the launcher's themed icons draw on the home screen, is the same drawing.
   python3 tools/icons/make_icons.py [preview.html]
-Writes the resources of clock, epdsettings, inknotes, keyboard, reader, calculator, files, adblock and weather, and with an argument a
+Writes the resources of clock, epdsettings, inknotes, keyboard, reader, calculator, files, adblock, weather, camera and feeds, and with an argument a
 preview page; app names after the preview path write only those apps (`make_icons.py preview.html weather`)."""
 import os, struct, subprocess, sys, tempfile, zlib, base64
 
@@ -56,6 +56,11 @@ LOGOS = {
         P('M38,30 L70,30 Q74,30 74,34 L74,78 Q74,82 70,82 L38,82 Q34,82 34,78 L34,34 Q34,30 38,30 Z', stroke=True),
         P('M40,36 L68,36 L68,48 L40,48 Z', fill=True),
         P('M46,57 L46,69 M40,63 L52,63 M58,60 L68,60 M58,67 L68,67', stroke=True, cap='round')]),
+    # BookedOS Camera (2026-12-02, the Palma): the body with its top hump, the lens, the flash
+    'camera': dict(what='a camera: its body with the hump, the lens and the flash', centre=(54, 57.5), scale=GROW * 0.5, paths=[
+        P('M32,44 L44,44 L48,37 L60,37 L64,44 L76,44 Q80,44 80,48 L80,74 Q80,78 76,78 L32,78 Q28,78 28,74 L28,48 Q28,44 32,44 Z', stroke=True, join='round'),
+        P('M44,60 A10,10 0 1,0 64,60 A10,10 0 1,0 44,60 Z', stroke=True),
+        P('M69,51 A2.2,2.2 0 1,0 73.4,51 A2.2,2.2 0 1,0 69,51 Z', fill=True)]),
     # BookedFiles: a folder, its tab and the fold line
     'files': dict(what='a folder with its tab', centre=(54, 56.5), scale=GROW * 0.62, paths=[
         P('M33,41 L33,72 L75,72 L75,46 L54,46 L49,41 Z M33,52 L75,52', stroke=True, join='round')]),
@@ -63,6 +68,11 @@ LOGOS = {
     'adblock': dict(what='a shield with a stroke through it', centre=(54, 55), scale=GROW * 0.6, paths=[
         P('M54,30 L74,37 L74,54 C74,67 65,76 54,80 C43,76 34,67 34,54 L34,37 Z', stroke=True, join='round'),
         P('M45,64 L63,46', stroke=True, cap='round')]),
+    # Feeds (2026-12-02): the web feed sign, a dot and two arcs, as lines
+    'feeds': dict(what='the web feed sign: a dot and two arcs', centre=(54, 54), scale=GROW * 0.6, paths=[
+        P('M40.5,67.5 A3.5,3.5 0 1,1 40.49,67.5 Z', fill=True),
+        P('M37,51 A20,20 0 0,1 57,71', stroke=True, cap='round'),
+        P('M37,37 A34,34 0 0,1 71,71', stroke=True, cap='round')]),
     # BookedWeather (2026-11-18): a sun behind a cloud, line drawings
     'weather': dict(what='a sun behind a cloud', centre=(56, 50), scale=GROW * 0.55, paths=[
         P('M44,34 A8,8 0 1,1 43.99,34 Z', stroke=True),
@@ -205,7 +215,7 @@ def write(path, text):
     open(path, 'wb').write(data); print('wrote', os.path.relpath(path, ROOT))
 
 def main():
-    for app in (sys.argv[2:] if len(sys.argv) > 2 else ['clock', 'epdsettings', 'inknotes', 'keyboard', 'reader', 'calculator', 'files', 'adblock', 'weather']):
+    for app in (sys.argv[2:] if len(sys.argv) > 2 else ['clock', 'epdsettings', 'inknotes', 'keyboard', 'reader', 'calculator', 'files', 'adblock', 'weather', 'camera', 'feeds']):
         r = RES(app)
         write(os.path.join(r, 'values', 'ic_launcher_ink.xml'), INK % ('Black on white by day.', '#FF000000', '#FFFFFFFF'))
         write(os.path.join(r, 'values-night', 'ic_launcher_ink.xml'), INK % ('White on black in Dark theme.', '#FFFFFFFF', '#FF000000'))
@@ -235,7 +245,7 @@ def main():
                 inner = svg_for(LOGOS[app], colour)
             return ('<svg width="%d" height="%d" viewBox="18 18 72 72">%s<g clip-path="url(#c)"><rect x="0" y="0" width="108" height="108" fill="%s"/>%s</g></svg>'
                     % (px, px, clip, bg, inner))
-        names = {'weather': 'Weather', 'adblock': 'Blocker', 'reader': 'BookedReader', 'inknotes': 'BookedNotes', 'keyboard': 'BookedKeyboard', 'epdsettings': 'E-Ink Settings', 'clock': 'Clock', 'calculator': 'Calculator', 'files': 'Files'}
+        names = {'weather': 'Weather', 'adblock': 'Blocker', 'reader': 'BookedReader', 'inknotes': 'BookedNotes', 'keyboard': 'BookedKeyboard', 'epdsettings': 'E-Ink Settings', 'clock': 'Clock', 'calculator': 'Calculator', 'files': 'Files', 'camera': 'Camera', 'feeds': 'Feeds'}
         rows = []
         for bg, fg in [('#000', '#e0e0e0'), ('#fff', '#000')]:
             for px in [56, 140]:

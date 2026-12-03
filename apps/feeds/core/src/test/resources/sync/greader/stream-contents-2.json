@@ -1,0 +1,3 @@
+{"id": "user/-/state/com.google/reading-list", "items": [
+  {"id": "tag:google.com,2005:reader/item/0006283a3c1e4002", "crawlTimeMsec": "1764400000000", "published": 1764399000, "title": "Ridge loop, muddy", "canonical": [{"href": "https://trails.example/ridge"}], "origin": {"streamId": "feed/https://trails.example/atom.xml"}, "summary": {"content": "<p>Boots recommended.</p>"}, "author": "Ranger"}
+]}

@@ -1,0 +1,5 @@
+[
+  {"id": 525, "created_at": "2026-03-01T10:00:00.000000Z", "feed_id": 47, "title": "Paper Screens Weekly", "feed_url": "https://paperscreens.example/feed.xml", "site_url": "https://paperscreens.example/"},
+  {"id": 526, "created_at": "2026-04-11T08:30:12.442193Z", "feed_id": 135, "title": "Slow Cooking Notes", "feed_url": "https://slowcooking.example/rss", "site_url": "https://slowcooking.example", "json_feed": null},
+  {"id": 527, "created_at": "2026-05-20T17:45:00.000000Z", "feed_id": 212, "title": "Trail Reports", "feed_url": "https://trails.example/atom.xml", "site_url": "https://trails.example/"}
+]

@@ -1,0 +1,440 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Install BookedOS over any qualified Onyx firmware, and put a tablet back from the capture taken for it
+(the any-firmware design).
+
+One owned EDL session from the first read to the restart: admission (zero writes unless all pass), a fresh
+whole-device capture (the way back), the capture checked against the live device, super assembled on this computer
+for the slot the tablet runs from with the tablet's own vendor and odm, then the writes in order, each read back,
+the final verification through the device's own new table, the restart, and the first-start check with three
+outcomes (verified, user-confirmed, not observed). Nothing here restarts the tablet after a failed write.
+
+bookedos.py calls Install (menu "Install BookedOS") and Recover (menu "Restore", for captures this module made).
+"""
+import gzip
+import hashlib
+import json
+import time
+from pathlib import Path
+
+import admit
+import assemble
+import capture as capmod
+import devprofile
+import gptcheck
+import install
+import lpmeta
+import session as sessmod
+import takecapture
+import txlog
+
+WRITTEN = ("super", "metadata", "misc", "userdata")          # plus vbmeta_<s>
+PROFILE_FILE = "go7-profile.json"                              # the signed profile, beside the payload manifest
+BOOT_WAIT = 15 * 60
+
+
+class Stop(Exception):
+    """A refusal or failure; the message says what happened and what was (not) written."""
+
+
+def payload(image_dir: Path) -> dict:
+    """The any-firmware payload: system, the two placeholders, vbmeta (verification off) and a fresh metadata, each
+    gzipped with its SHA-256; manifest layout "any"."""
+    m = json.loads((image_dir / "manifest.json").read_text())
+    if m.get("layout") != "any":
+        raise Stop("this installer folder carries an image for the older layout; download the current kit")
+    return m
+
+
+def _gz_reader(path: Path, size: int, sha: str):
+    """A forward reader over a gzipped image (re-opened when asked to go back)."""
+    state = {"f": None, "pos": 0}
+
+    def r(off, n):
+        if state["f"] is None or off < state["pos"]:
+            if state["f"] is not None:
+                state["f"].close()
+            state["f"], state["pos"] = gzip.open(path, "rb"), 0
+        f = state["f"]
+        while state["pos"] < off:
+            skip = f.read(min(64 << 20, off - state["pos"]))
+            if not skip:
+                raise Stop(f"{path.name} ended early")
+            state["pos"] += len(skip)
+        data = f.read(n)
+        state["pos"] += len(data)
+        return data
+    r.size = size
+    return r
+
+
+def _profile(image_dir: Path, keys: dict, maintainer_keys: dict = None, unit: str = "") -> dict:
+    p = image_dir / PROFILE_FILE
+    if not p.is_file():
+        raise Stop("this installer folder has no firmware profile; download the kit again")
+    try:
+        return devprofile.load(p.read_bytes(), keys, maintainer_keys or None, unit={"emmc": unit})
+    except devprofile.ProfileError as e:
+        raise Stop(f"the firmware profile cannot be used: {e}")
+
+
+def first_start(ui, probe, nonce: bytes, build: str, suffix: str, wait=BOOT_WAIT, sleep=time.sleep, clock=time.time):
+    """The three outcomes after the restart. Returns "verified" (the code BookedOS showed proves a healthy start),
+    "started" (BookedOS ran but its own health check failed), or "not observed". Never success by default."""
+    ui.say("\n  The first start takes a few minutes; the screen shows the start picture meanwhile.")
+    ui.info("watching for BookedOS over USB ...")
+    t0, up = clock(), False
+    try:
+        while clock() - t0 < wait:
+            seen = probe()
+            if seen.get("adb"):
+                up = True
+                ui.ok(f"BookedOS answers over USB ({int(clock() - t0)} s)")
+                break
+            if seen.get("dump"):
+                ui.bad("the tablet stopped while starting (it shows up in dump mode)")
+                return "not observed"
+            sleep(3)
+    except KeyboardInterrupt:
+        ui.say("")
+        ui.info("stopped watching USB")
+    if not up:
+        ui.warn("BookedOS did not show up over USB (USB may simply be off on it)")
+    ui.say("\n  When BookedOS has started it shows a notification: \"BookedOS started. Check code: ...\".")
+    for _ in range(3):
+        try:
+            typed = ui.ask("Type the 6-digit check code (or press Enter if the tablet shows none)", "")
+        except KeyboardInterrupt:
+            typed = ""
+        if not (typed or "").strip():
+            break
+        got = install.check_code(typed, nonce, build, suffix)
+        if got == "healthy":
+            ui.ok("the code proves BookedOS started well on this tablet")
+            return "verified"
+        if got == "started":
+            ui.bad("the code says BookedOS started but its own health check failed")
+            return "started"
+        ui.bad("that code does not match; check it and type it again")
+    ui.warn("the first start was not confirmed")
+    ui.info("If the tablet shows BookedOS, all is well. If it shows 'Can't load Android system' or keeps restarting,")
+    ui.info("restore the backup this installer just made (menu: Restore a backup).")
+    return "not observed"
+
+
+class Install:
+    """Menu "Install BookedOS" on a tablet the profile qualifies."""
+
+    def __init__(self, env, ui, edl, image_dir: Path, backups_root: Path, keys: dict, site: Path, loader_sha: str,
+                 vid: int, pid: int, tool: str, session_factory=None, confirmed=False, maintainer_keys=None):
+        self.env, self.ui, self.edl = env, ui, edl
+        self.image_dir, self.backups_root, self.keys = Path(image_dir), Path(backups_root), keys
+        self.site, self.loader_sha, self.vid, self.pid, self.tool = site, loader_sha, vid, pid, tool
+        self.session_factory = session_factory
+        self.confirmed = confirmed
+        self.maintainer_keys = maintainer_keys or {}
+        self.s = None
+        self.wrote = False
+
+    # ------------------------------------------------------------------ the session
+    def _count(self):
+        seen = self.env.usb_probe()
+        return seen.get("edl_count", 1 if seen.get("edl") else 0)
+
+    def _open(self, unit=""):
+        if self.session_factory:
+            return self.session_factory(unit)
+        s = sessmod.Session(self.site, Path(self.env.loader), self.loader_sha, self.vid, self.pid, unit=unit,
+                            log=self.ui.log)
+        try:
+            return s.open(self._count)
+        except sessmod.SessionError as e:
+            if "did not start" in str(e) or "already running" in str(e):
+                raise Stop(f"{e}. Hold the tablet's POWER button about 20 seconds until it restarts, then start again")
+            raise Stop(str(e))
+
+    def _end(self, restart: bool):
+        if self.s is None:
+            return
+        if restart and not self.s.lost:
+            self.ui.info("restarting the tablet" + ("" if self.wrote else " (nothing was written)"))
+            self.s.reset()
+        else:
+            self.s.close()
+        self.s = None
+
+    # ------------------------------------------------------------------ the job
+    def run(self) -> str:
+        """"verified", "started", "not observed", or "" when nothing was installed."""
+        ui = self.ui
+        try:
+            return self._run()
+        except (Stop, sessmod.SessionLost, sessmod.SessionError, txlog.DurabilityError, takecapture.CaptureError,
+                assemble.AssembleError, install.InstallError) as e:
+            ui.bad(str(e))
+            if self.wrote:
+                ui.bad("The tablet was NOT restarted. Leave it connected as it is: Restore the backup this installer made "
+                       "(menu: Restore a backup), or run Install again.")
+                self._end(restart=False)
+            else:
+                ui.info("nothing was written to the tablet")
+                self._end(restart=True)
+            return ""
+        except KeyboardInterrupt:
+            ui.say("")
+            if self.wrote:
+                ui.bad("stopped in the middle of writing. The tablet was NOT restarted: Restore the backup this installer "
+                       "made, or run Install again")
+                self._end(restart=False)
+            else:
+                ui.info("stopped; nothing was written to the tablet")
+                self._end(restart=True)
+            return ""
+
+    def _run(self) -> str:
+        ui = self.ui
+        man = payload(self.image_dir)
+        ui.head(f"Install {man.get('display', 'BookedOS')}")
+        ui.say("  1. The tablet is checked: only firmware this installer knows is changed.")
+        ui.say("  2. The whole tablet is copied to this computer, read twice (about 60 GB, an hour or more).")
+        ui.say("  3. BookedOS is written, every write read back, and checked once more before the restart.")
+        ui.say("  Your personal data is wiped from the tablet; the backup holds it.")
+        if not self.edl.wait():
+            raise Stop("no EDL connection")
+        self.s = self._open()
+        ui.ok(f"connected (unit {self.s.unit})")
+        prof = _profile(self.image_dir, self.keys, self.maintainer_keys, self.s.unit)
+        if prof.get("_maintainer"):
+            ui.warn("using a maintainer profile bound to this tablet (qualification run)")
+        disk = prof["layout"]["disk_bytes"]
+        gpt = gptcheck.read_gpt(self.s.read, disk)
+        dv = gpt["by_name"].get("devinfo")
+        if dv is None or devinfo_unlocked(self.s.read(dv["offset"], 4096)) is not True:
+            raise Stop("this tablet's bootloader is not unlocked: BookedOS cannot be installed on it")
+        ui.ok("bootloader unlocked")
+
+        # admission, zero writes unless all pass
+        payload_id = man["payload_id"]
+        ui.info("checking the firmware (signatures, slots, update state) ...")
+        a = admit.run(self.s.read, disk, prof, payload_id, progress=lambda m: ui.info(m))
+        report = self.backups_root.parent / "logs" / f"firmware-identity-{time.strftime('%Y%m%d-%H%M%S')}.json"
+        try:
+            report.parent.mkdir(parents=True, exist_ok=True)
+            report.write_text(json.dumps({"refusals": a.refusals, "facts": a.facts, "suffix": a.suffix,
+                                          "identity": a.identity, "components": a.components}, indent=1))
+        except OSError:
+            pass
+        if not a.admitted:
+            for why in a.refusals:
+                ui.bad(why)
+            raise Stop(f"this tablet's firmware is not one this installer knows (details saved to {report.name}; "
+                       "sending that file to BookedOS helps add it)")
+        ident = a.matched
+        ui.ok(f"firmware known: {ident.get('name', a.facts.get('release_tag', ''))}, slot {a.suffix[1:].upper()}")
+        if not self.confirmed and not ui.confirm_word("INSTALL", "back up the tablet, then install BookedOS"):
+            raise Stop("not confirmed")
+
+        # the fresh capture: the way back, and the source of the tablet's own vendor and odm
+        dest = self.backups_root / time.strftime("%Y-%m-%d_%H%M%S-go7-whole")
+        need = disk + (1 << 30)
+        free = free_space(self.backups_root)
+        if free is not None and free < need:
+            raise Stop(f"this computer needs {need >> 30} GB free for the backup (it has {free >> 30} GB)")
+        ui.info(f"backing up the whole tablet to {dest} ...")
+        t0 = time.time()
+        takecapture.take(self.s, dest, disk, self.tool,
+                         progress=lambda i, n, left: ui.progress(f"backup: part {i} of {n}, about {left} min left"))
+        ui.progress_end()
+        ui.ok(f"backup complete and checked ({int((time.time() - t0) / 60)} min)")
+        cap = capmod.Capture(dest)
+        b = admit.run(cap.read, disk, prof, payload_id)
+        if b.components != a.components or not b.admitted:
+            raise Stop("the backup does not show the same firmware as the live tablet; nothing was written")
+
+        # assembly on this computer
+        suffix, slot = a.suffix, {"_a": 0, "_b": 1}[a.suffix]
+        so = cap.m["gpt"]["super"]["offset"]
+        rep = lpmeta.parse_and_validate(cap.read(so, 1 << 20))
+        stock = {n: admit.logical_reader(cap.read, so, lpmeta.extents_of(rep, slot, n + suffix)) for n in ("vendor", "odm")}
+        transform = ident.get("transform", "none")
+        vendor = assemble.apply_transform(stock["vendor"], stock["vendor"].size, transform)
+        vsha = transform["output_sha256"] if isinstance(transform, dict) else a.components["vendor"]
+        imgs = man["images"]
+
+        def src(name):
+            e = imgs[name]
+            return (_gz_reader(self.image_dir / e["gz_file"], e["size"], e["sha256"]), e["size"], e["sha256"])
+        plan = assemble.build(suffix, slot, src("system"), src("product"), src("system_ext"),
+                              (vendor, stock["vendor"].size, vsha), (stock["odm"], stock["odm"].size, a.components["odm"]))
+        expected = {n: plan.sources[n][2] for n in assemble.order(suffix)}
+        small = {n: gzip.open(self.image_dir / imgs[n]["gz_file"], "rb").read() for n in ("vbmeta", "metadata")}
+        for n, data in small.items():
+            if hashlib.sha256(data).hexdigest() != imgs[n]["sha256"]:
+                raise Stop(f"the installer's {n} image does not match its record; download the kit again")
+
+        # the writes
+        misc_e = gpt["by_name"]["misc"]
+        nonce = install.new_nonce()
+        misc_new = install.compose_misc(self.s.read(misc_e["offset"], misc_e["size"]), nonce, man["build"], suffix)
+        protected = {n: h for n, h in a.hashes.items() if n not in WRITTEN + (f"vbmeta{suffix}",)}
+        log = txlog.Log(dest / f"install-{time.strftime('%Y%m%d-%H%M%S')}.log")
+        txlog.publish(dest / "install-plan.json", json.dumps({"payload": payload_id, "build": man["build"], "suffix": suffix,
+                                                               "expected": expected, "nonce": nonce.hex()}, indent=1).encode())
+        w = install.Writer(self.s, gpt, plan, log, suffix)
+        self.wrote = True
+        ui.info("writing BookedOS (every write is read back) ...")
+        w.write_super(progress=lambda n: ui.progress(f"written: {n}"))
+        ui.progress_end()
+        w.write_partition(f"vbmeta{suffix}", small["vbmeta"])
+        w.write_partition("metadata", small["metadata"])
+        ui.info("wiping the personal data and reading the wipe back ...")
+        w.erase_verified("userdata", progress=lambda done, total: ui.progress(f"wipe checked: {done >> 30} of {total >> 30} GB"))
+        ui.progress_end()
+        w.write_partition("misc", misc_new)
+        ui.info("final check through the tablet's own new table ...")
+        w.verify(expected, protected)
+        log.close()
+        ui.ok("BookedOS written and checked")
+        self._end(restart=True)
+        return first_start(ui, self.env.usb_probe, nonce, man["build"], suffix)
+
+
+class BackupJob:
+    """Menu "Back up the tablet": the whole tablet through one owned session, read twice (the same capture Install
+    takes first), then the restart. Recover puts it back on the same unit, from either slot."""
+
+    def __init__(self, env, ui, edl, backups_root: Path, site: Path, loader_sha: str, vid: int, pid: int, tool: str,
+                 session_factory=None):
+        self.inst = Install(env, ui, edl, backups_root, backups_root, {}, site, loader_sha, vid, pid, tool,
+                            session_factory=session_factory)
+        self.ui, self.edl, self.backups_root, self.tool = ui, edl, Path(backups_root), tool
+
+    def run(self):
+        ui, inst = self.ui, self.inst
+        ui.head("Back up the tablet")
+        ui.say("  Every byte of the tablet is copied to this computer and read twice (about 60 GB, an hour or more).")
+        if not self.edl.wait():
+            return None
+        try:
+            inst.s = inst._open()
+            ui.ok(f"connected (unit {inst.s.unit})")
+            disk = inst.s.disk
+            if not disk:
+                raise Stop("the tablet did not report its storage size")
+            free = free_space(self.backups_root)
+            if free is not None and free < disk + (1 << 30):
+                raise Stop(f"this computer needs {(disk >> 30) + 1} GB free for the backup (it has {free >> 30} GB)")
+            dest = self.backups_root / time.strftime("%Y-%m-%d_%H%M%S-go7-whole")
+            t0 = time.time()
+            takecapture.take(inst.s, dest, disk, self.tool,
+                             progress=lambda i, n, left: ui.progress(f"backup: part {i} of {n}, about {left} min left"))
+            ui.progress_end()
+            ui.ok(f"backup complete and checked: {dest} ({int((time.time() - t0) / 60)} min)")
+            inst._end(restart=True)
+            return dest
+        except (Stop, sessmod.SessionLost, sessmod.SessionError, txlog.DurabilityError, takecapture.CaptureError) as e:
+            ui.bad(str(e))
+            ui.info("nothing was written to the tablet")
+            inst._end(restart=True)
+            return None
+        except KeyboardInterrupt:
+            ui.say("")
+            ui.info("stopped; nothing was written to the tablet (the unfinished backup folder is marked as such)")
+            inst._end(restart=True)
+            return None
+
+
+class Recover:
+    """Put a tablet back from a capture this module made: the five partitions Install writes, each compared with the
+    capture and rewritten where it differs, then every other partition checked unchanged, then the restart."""
+
+    def __init__(self, env, ui, edl, folder: Path, site: Path, loader_sha: str, vid: int, pid: int, session_factory=None):
+        self.env, self.ui, self.edl, self.folder = env, ui, edl, Path(folder)
+        self.site, self.loader_sha, self.vid, self.pid = site, loader_sha, vid, pid
+        self.session_factory = session_factory
+
+    def run(self) -> bool:
+        ui = self.ui
+        cap = capmod.Capture(self.folder)
+        m = cap.m
+        if (m.get("capture") or {}).get("coherence") != 2:
+            ui.bad("this backup was not made by the one-connection installer; use the regular Restore")
+            return False
+        unit = (m.get("device_id") or {}).get("emmc", "")
+        if not self.edl.wait():
+            return False
+        inst = Install(self.env, ui, self.edl, self.folder, self.folder, {}, self.site, self.loader_sha, self.vid, self.pid,
+                       "", session_factory=self.session_factory)
+        try:
+            s = inst._open(unit)
+        except Stop as e:
+            ui.bad(str(e))
+            return False
+        wrote = False
+        try:
+            gpt = gptcheck.read_gpt(s.read, m["disk_bytes"])
+            live = {e["name"]: (e["offset"], e["size"]) for e in gpt["entries"]}
+            if live != {n: (x["offset"], x["size"]) for n, x in m["gpt"].items()}:
+                raise Stop("the tablet's partition table differs from the backup's; nothing was written")
+            suffix = "_" + m["active_slot"]
+            log = txlog.Log(self.folder / f"restore-{time.strftime('%Y%m%d-%H%M%S')}.log")
+            step = 16 << 20
+            for name in ("super", f"vbmeta{suffix}", "metadata", "userdata", "misc"):
+                off, size = live[name]
+                want, got, changed = hashlib.sha256(), hashlib.sha256(), 0
+                for pos in range(0, size, step):
+                    k = min(step, size - pos)
+                    data = cap.read(off + pos, k)
+                    want.update(data)
+                    if s.read(off + pos, k) != data:
+                        log.add(op=f"{name}@{pos}", phase="intent", length=k, sha256=hashlib.sha256(data).hexdigest())
+                        wrote = True
+                        s.program(off + pos, data)
+                        if s.read(off + pos, k) != data:
+                            raise Stop(f"{name} did not read back as written")
+                        log.add(op=f"{name}@{pos}", phase="verified")
+                        changed += k
+                    got.update(data)
+                    ui.progress(f"{name}: {(pos + k) >> 20} of {size >> 20} MB checked")
+                ui.progress_end()
+                if want.digest() != got.digest():
+                    raise Stop(f"{name} does not equal the backup")
+                ui.ok(f"{name}: equal to the backup ({changed >> 20} MB rewritten)")
+            log.close()
+            ui.info("checking every other partition against the backup ...")
+            for name, (off, size) in live.items():
+                if name in ("super", f"vbmeta{suffix}", "metadata", "userdata", "misc"):
+                    continue
+                h1, h2 = hashlib.sha256(), hashlib.sha256()
+                for pos in range(0, size, step):
+                    k = min(step, size - pos)
+                    h1.update(cap.read(off + pos, k))
+                    h2.update(s.read(off + pos, k))
+                if h1.digest() != h2.digest():
+                    raise Stop(f"{name} differs from the backup, though nothing writes it; the tablet was NOT restarted")
+            ui.ok("the tablet equals the backup")
+            s.reset()
+            ui.ok("restarting the tablet")
+            return True
+        except (Stop, sessmod.SessionLost, txlog.DurabilityError) as e:
+            ui.bad(str(e))
+            if not wrote and not s.lost:
+                s.reset()
+            else:
+                s.close()
+                if wrote:
+                    ui.bad("the tablet was NOT restarted: run Restore again")
+            return False
+
+
+# helpers that live in bookedos.py; imported lazily so this module stays importable on its own in tests
+def devinfo_unlocked(blob: bytes):
+    import bookedos
+    return bookedos.devinfo_unlocked(blob)
+
+
+def free_space(path: Path):
+    import bookedos
+    try:
+        return bookedos.free_bytes(path)
+    except OSError:
+        return None

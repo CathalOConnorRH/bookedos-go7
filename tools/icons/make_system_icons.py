@@ -18,10 +18,35 @@ import go7_glyphs
 ROOT = mi.ROOT
 # Each glyph: its paths (filled, even-odd; copied from the app's own icon), the centre of its drawing and the scale
 # that makes it about 41 of 108 across (the themed glyph size). The boxed one is BOXED times larger.
+
+def _ellipse(cx, cy, rx, ry, cw):
+    s = 1 if cw else 0   # sweep 1 = clockwise on screen
+    return 'M%g,%g A%g,%g 0 1,%d %g,%g A%g,%g 0 1,%d %g,%gZ' % (cx - rx, cy, rx, ry, s, cx + rx, cy, rx, ry, s, cx - rx, cy)
+
+
+def _bar(x0, y0, x1, y1):
+    return 'M%g,%g H%g V%g H%g Z' % (x0, y0, x1, y1, x0)
+
+
+def globe(c=54, r=18.5, w=3):
+    """The web's usual sign: a ring, a meridian, the equator and two parallels; each line w wide, filled non-zero."""
+    h = w / 2
+    d = _ellipse(c, c, r + h, r + h, True) + _ellipse(c, c, r - h, r - h, False)            # rim
+    d += _ellipse(c, c, 8 + h, r + h, True) + _ellipse(c, c, 8 - h, r - h, False)           # meridian
+    d += _bar(c - r, c - h, c + r, c + h)                                                    # equator
+    for dy in (-10, 10):                                                                     # parallels, ends under the rim
+        x = (r * r - dy * dy) ** 0.5
+        d += _bar(c - x, c + dy - h, c + x, c + dy + h)
+    return d
+
+
 BOXED = 1.05
 SYSTEM = {
-    'booxos-lineage-jelly': dict(icon=('mipmap', 'ic_launcher'), what="Browser's sparkle", centre=(54, 54), scale=0.93, d=
-        'M36.913,57.144C43.541,59.265 48.735,64.459 50.856,71.087L51.95,74.503C52.588,76.499 55.412,76.499 56.05,74.503L57.144,71.087C59.265,64.459 64.459,59.265 71.087,57.144L74.503,56.05C76.499,55.412 76.499,52.588 74.503,51.95L71.087,50.856C64.459,48.735 59.265,43.541 57.144,36.913L56.05,33.497C55.412,31.501 52.588,31.501 51.95,33.497L50.856,36.913C48.735,43.541 43.541,48.735 36.913,50.856L33.497,51.95C31.501,52.588 31.501,55.412 33.497,56.05L36.913,57.144ZM46.497,54.771C49.481,56.128 51.872,58.519 53.229,61.503C53.53,62.166 54.47,62.166 54.771,61.503C56.128,58.519 58.519,56.128 61.503,54.771C62.166,54.47 62.166,53.53 61.503,53.229C58.519,51.872 56.128,49.481 54.771,46.497C54.47,45.834 53.53,45.834 53.229,46.497C51.872,49.481 49.481,51.872 46.497,53.229C45.834,53.53 45.834,54.47 46.497,54.771Z'),
+    # Browser: a globe (2026-12-02, the owner: "change the web browser icon to look like a web browser icon"; was Jelly's
+    # sparkle). Drawn here: rim, a meridian, the equator and two parallels, 3 wide like the box; non-zero fill so the
+    # crossings stay solid (outlines clockwise, their holes anticlockwise).
+    'booxos-lineage-jelly': dict(icon=('mipmap', 'ic_launcher'), what="Browser's globe", centre=(54, 54), scale=1.0, fill='nonZero',
+        d=globe()),
     'booxos-lineage-documentsui': dict(icon=('mipmap', 'ic_launcher'), what="the system file picker's folder", centre=(54, 53), scale=0.88, d=
         'M34,38C31.791,38 30,39.791 30,42V68C30,70.209 31.791,72 34,72H74C76.209,72 78,70.209 78,68V42C78,39.791 76.209,38 74,38H58L54.586,34.586C54.211,34.211 53.702,34 53.172,34H38.828C38.298,34 37.789,34.211 37.414,34.586L34,38ZM75,68V51.264C70.891,47.97 65.676,46 60,46C47.08,46 36.545,56.209 36.02,69H74C74.552,69 75,68.552 75,68Z'),
     'booxos-settings-lineage': dict(icon=('drawable', 'ic_launcher_settings'), what="Settings' gear", centre=(54, 54), scale=0.93, d=
@@ -49,7 +74,7 @@ def vector(spec, box):
                 '        android:pathData="%s" />' % mi.BOX]
     out += ['    <group android:pivotX="%g" android:pivotY="%g" android:scaleX="%g" android:scaleY="%g"' % (cx, cy, s, s),
             '        android:translateX="%g" android:translateY="%g">' % (round(54 - cx, 3), round(54 - cy, 3)),
-            '        <path android:fillType="evenOdd" android:fillColor="@color/bookedos_icon_ink" android:pathData="%s" />' % spec['d'],
+            '        <path android:fillType="%s" android:fillColor="@color/bookedos_icon_ink" android:pathData="%s" />' % (spec.get('fill', 'evenOdd'), spec['d']),
             '    </group>', '</vector>', '']
     return '\n'.join(out)
 
@@ -70,8 +95,8 @@ def svg(spec, colour, bg):
     s = spec['scale'] * BOXED; cx, cy = spec['centre']
     return ('<svg width="140" height="140" viewBox="18 18 72 72"><rect x="0" y="0" width="108" height="108" fill="%s"/>'
             '<path d="%s" fill="none" stroke="%s" stroke-width="%g"/>'
-            '<g transform="translate(54 54) scale(%g) translate(%g %g)"><path fill-rule="evenodd" d="%s" fill="%s"/></g></svg>'
-            % (bg, mi.BOX, colour, mi.BOX_STROKE, s, -cx, -cy, spec['d'], colour))
+            '<g transform="translate(54 54) scale(%g) translate(%g %g)"><path fill-rule="%s" d="%s" fill="%s"/></g></svg>'
+            % (bg, mi.BOX, colour, mi.BOX_STROKE, s, -cx, -cy, 'nonzero' if spec.get('fill') == 'nonZero' else 'evenodd', spec['d'], colour))
 
 
 def main():

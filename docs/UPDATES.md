@@ -13,10 +13,11 @@ the device puts the previous one back by itself.
 
 Devices already on BookedOS 1.0.1 or later can be updated from a computer with Chrome or Edge:
 
-1. On the device, turn on USB debugging (Settings > About BookedOS Device, tap Build number seven times, then Settings >
-   System > Developer options > USB debugging).
+1. Plug the device in. USB debugging is already on in BookedOS: pull down the notifications, tap "Charging this device
+   via USB" and choose File transfer.
 2. Open https://ota.bookedos.dev/ on the computer, plug the device in and click Connect.
-3. Approve the computer on the device. The page asks the device which update it qualifies for and shows it.
+3. Approve the computer on the device. If the device does not ask, pull down its notifications, tap "Charging this
+   device via USB" and choose File transfer; the question then appears. The page asks the device which update it qualifies for and shows it.
 4. Click Install. The page copies the update to the device; the device checks the signature and every hash itself
    before installing. A pulled cable resumes where it stopped.
 5. Turn USB debugging off afterwards.

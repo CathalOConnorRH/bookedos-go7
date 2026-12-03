@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?><rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom" version="2.0" xmlns:cc="http://cyber.law.harvard.edu/rss/creativeCommonsRssModule.html">
+    <channel>
+        <title><![CDATA[Stories by Lee Compass on Medium]]></title>
+        <description><![CDATA[Stories by Lee Compass on Medium]]></description>
+        <link>https://medium.com/@leecompass?source=rss-abc123------2</link>
+        <image>
+            <url>https://cdn-images-1.medium.com/fit/c/150/150/1*avatar.png</url>
+            <title>Stories by Lee Compass on Medium</title>
+            <link>https://medium.com/@leecompass?source=rss-abc123------2</link>
+        </image>
+        <generator>Medium</generator>
+        <lastBuildDate>Wed, 02 Dec 2026 10:10:10 GMT</lastBuildDate>
+        <atom:link href="https://medium.com/@leecompass/feed" rel="self" type="application/rss+xml"/>
+        <webMaster><![CDATA[yourfriends@medium.com]]></webMaster>
+        <atom:link href="http://medium.superfeedr.com" rel="hub"/>
+        <item>
+            <title><![CDATA[Maps drawn from memory]]></title>
+            <link>https://medium.com/@leecompass/maps-drawn-from-memory-1a2b3c4d5e6f?source=rss-abc123------2</link>
+            <guid isPermaLink="false">https://medium.com/p/1a2b3c4d5e6f</guid>
+            <category><![CDATA[maps]]></category>
+            <category><![CDATA[memory]]></category>
+            <dc:creator><![CDATA[Lee Compass]]></dc:creator>
+            <pubDate>Wed, 02 Dec 2026 10:09:58 GMT</pubDate>
+            <atom:updated>2026-12-02T10:09:58.123Z</atom:updated>
+            <content:encoded><![CDATA[<figure><img alt="" src="https://cdn-images-1.medium.com/max/1024/1*hand-drawn-map.jpeg" /></figure><p>Ask ten people to draw their street and you get ten streets.</p><img src="https://medium.com/_/stat?event=post.clientViewed&referrerSource=full_rss&postId=1a2b3c4d5e6f" width="1" height="1" alt="">]]></content:encoded>
+        </item>
+    </channel>
+</rss>

@@ -201,6 +201,11 @@ fi
 # keyboard. A fresh /data picked the base's own (AOSP LatinIME on LineageOS), which was up but drew nothing on the glass.
 # Only when the marker is missing, so a later choice of another keyboard stays.
 BK=com.bookedos.keyboard/.ime.KeyboardService
+# Developer options shown from the first start (the owner, 2026-12-02: USB debugging is on by default anyway, so hiding the
+# menu protects nothing); once per /data, so switching them off in Settings stays off
+if [ ! -f /data/local/onyx/.devopts-default ]; then
+  settings put global development_settings_enabled 1 >/dev/null 2>&1 && touch /data/local/onyx/.devopts-default
+fi
 if [ ! -f /data/local/onyx/.ime-default ] && pm path com.bookedos.keyboard >/dev/null 2>&1; then
   ime enable $BK >/dev/null 2>&1 && ime set $BK >/dev/null 2>&1 && touch /data/local/onyx/.ime-default
 fi

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="1.0">
+  <head>
+    <title>Subscriptions</title>
+  </head>
+  <body>
+    <outline text="Garden Notebook" title="Garden Notebook" type="rss" xmlUrl="https://gardennotebook.example/feed/" htmlUrl="https://gardennotebook.example/"/>
+    <outline text="Fish &amp; Chips Weekly" type="rss" xmlUrl="https://fishandchips.example/feed?a=1&amp;b=2"/>
+    <outline type="rss" xmlUrl="https://untitled.example/rss.xml"/>
+  </body>
+</opml>

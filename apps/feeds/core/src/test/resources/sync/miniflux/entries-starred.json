@@ -1,0 +1,4 @@
+{"total": 2, "entries": [
+  {"id": 1001, "user_id": 1, "feed_id": 43, "status": "read", "hash": "c3d4", "title": "Beans, overnight", "url": "https://slowcooking.example/beans", "published_at": "2026-11-30T18:00:00-05:00", "content": "<p>Soak them first.</p>", "author": "", "starred": true, "enclosures": null},
+  {"id": 700, "user_id": 1, "feed_id": 42, "status": "read", "hash": "e5f6", "title": "An old favourite", "url": "https://paperscreens.example/old", "published_at": "2026-01-15T09:00:00Z", "content": "<p>From the archive.</p>", "author": "Staff", "starred": true, "enclosures": []}
+]}

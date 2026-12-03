@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="windows-1252"?>
+<rss version="2.0">
+<channel>
+<title>Café Corner</title>
+<link>https://cafecorner.example/</link>
+<description>Crème, crêpes and “proper” coffee</description>
+<item>
+<title>The naïve barista’s guide – part 2</title>
+<link>https://cafecorner.example/naive-barista-2</link>
+<description>Price: €3 or £2.50</description>
+<pubDate>Wed, 02 Dec 2026 08:00:00 +0100</pubDate>
+</item>
+</channel>
+</rss>

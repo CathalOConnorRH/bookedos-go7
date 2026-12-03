@@ -5,7 +5,7 @@
     android:targetCellWidth="4" android:targetCellHeight="2"
     android:updatePeriodMillis="0"
     android:initialLayout="@layout/widget_today"
-    android:previewLayout="@layout/widget_today"
+    android:previewImage="@drawable/wprev_today"
     android:description="@string/w_today_d"
     android:configure="com.bookedos.weather.ConfigureActivity"
     android:widgetFeatures="reconfigurable"
