@@ -44,6 +44,7 @@ class RingActivity : Activity() {
         }
         Design.insetForSystemBars(box)
         setContentView(box)
+        Design.holdKeyFocus(box)   // the first page button press answers the ring, even right after a touch
         render()
     }
 

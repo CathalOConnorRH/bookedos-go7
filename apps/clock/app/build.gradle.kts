@@ -18,8 +18,8 @@ android {
         // Raise versionCode with any change the launcher shows (name, icon): it keeps its own cache of both and reads
         // them again only when the version or the install time changes, and a priv-app push changes neither (2026-09-23,
         // the rename to "Clock" still showed "BookedClock"). versionName is what the About line reads.
-        versionCode = 8
-        versionName = "1.2.2"
+        versionCode = 9
+        versionName = "1.2.3"
     }
 
     buildTypes {

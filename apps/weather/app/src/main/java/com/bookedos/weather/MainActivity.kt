@@ -140,6 +140,7 @@ class MainActivity : Activity() {
         host = SheetHost(this).apply { setContent(root); onTopChanged = { if (pending) { pending = false; render() } } }
         Ui.insetForSystemBars(host)
         setContentView(host)
+        Ui.holdKeyFocus(host)
         region = DaemonRegion(this) { shown }
         region.attach()
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back)

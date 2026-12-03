@@ -713,8 +713,8 @@ NOTES_LINEAGE_PIN = "e4ecfb24c52b"
 # (1.1.0). Built and screen-tested on the Mac; the device check waits for the Go 7 to be connected.
 # 1.2.1 (2026-11-19): About (was 1.2.0, 035352ca6fd9)
 # 1.2.2 (2026-11-19): package com.bookedos.clock after the rename (1.2.1 was 5e1a47a720f1)
-LINEAGE_CLOCK_APK = f"{BASE}/apps/clock/dist/bookedclock-1.2.2.apk"
-LINEAGE_CLOCK_PIN = "4068307c117a"
+LINEAGE_CLOCK_APK = f"{BASE}/apps/clock/dist/bookedclock-1.2.3.apk"   # 1.2.3 (2026-12-02): the first page button after a touch pages the list and answers a ring (was 1.2.2 4068307c117a)
+LINEAGE_CLOCK_PIN = "fbdb27722a7a"
 LINEAGE_NEW_APPS = [# 1.1.0 (2026-11-18, the owner's notes): no tape; a large answer with Copy; Currency with both amounts editable, no
                     # fee, manual rate or tape, "European Central Bank" in words; Units with search, two editable rows and
                     # the slim page bar. Was 52c8adeacd4f (1.0.0). 1.1.1 (same day, the owner's picture of a web search's
@@ -735,7 +735,7 @@ LINEAGE_NEW_APPS = [# 1.1.0 (2026-11-18, the owner's notes): no tape; a large an
                     # real FreshRSS and Miniflux servers (both directions), the Edition alarm, Save/Subscribe shares. Was cf51b2d718db.
                     (f"{BASE}/apps/feeds/dist/bookedfeeds-0.1.1.apk", "BookedFeeds", "5d9621499c81"),
                     # files 0.1.2 (2026-11-19): opens books in com.bookedos.reader after the package rename (was c83d4801db2a)
-                    (f"{BASE}/apps/files/dist/bookedfiles-0.1.2.apk", "BookedFiles", "e68c8fbfcaa8"),
+                    (f"{BASE}/apps/files/dist/bookedfiles-0.1.3.apk", "BookedFiles", "5013545f0fbf"),   # 0.1.3 (2026-12-02): the first page key after a touch turns the list page (was 0.1.2 e68c8fbfcaa8)
                     # 2026-11-17 (his ESP32 ad blocker's app, on this device only, no router, no fingerprint):
                     # Blocker (com.bookedos.adblock; named Blocker the same day: it blocks more than ads), an on-device DNS filter (VpnService, DNS only); off until the
                     # person turns it on (Android's own VPN OK), lists downloaded from their publishers on this device.
@@ -745,7 +745,7 @@ LINEAGE_NEW_APPS = [# 1.1.0 (2026-11-18, the owner's notes): no tape; a large an
                     # search, National Weather Service alerts, ipapi.co only on Find my town. Checked on the Go 7 with a
                     # live ZIP search and forecast.
                     # 1.0.1 (same day): Find my town acts on the tap and says how the town was found; Add a place in the place switcher; ZIP+4; towns round a ZIP; an ink map to tap a town or pin a spot (was 9bbae8778b7b)
-                    (f"{BASE}/apps/weather/dist/bookedweather-1.1.5.apk", "BookedWeather", "9d1c143d32e9")]   # 1.1.5 (2026-12-02): tab bar plain paper (booked-ui); 1.1.4 39f342f24ca3: the map draws once per zoom or pan, when its tiles are in; 1.1.3 263d7aba3043: picker previews drawn from the real widgets; 1.1.2 51754d6a6be8: widget corners no longer clipped by the launcher; 1.1.1 748462c1a856: the 1.1.0 redesign (five widgets) plus a server's other addresses when the usual one does not answer; was 1.0.3 728561e341d1
+                    (f"{BASE}/apps/weather/dist/bookedweather-1.1.6.apk", "BookedWeather", "f68d7be142c3")]   # 1.1.6 (2026-12-02): the first page key after a touch turns the page; 1.1.5 9d1c143d32e9 (2026-12-02): tab bar plain paper (booked-ui); 1.1.4 39f342f24ca3: the map draws once per zoom or pan, when its tiles are in; 1.1.3 263d7aba3043: picker previews drawn from the real widgets; 1.1.2 51754d6a6be8: widget corners no longer clipped by the launcher; 1.1.1 748462c1a856: the 1.1.0 redesign (five widgets) plus a server's other addresses when the usual one does not answer; was 1.0.3 728561e341d1
 NOTES_LIBS_LINEAGE = ("libonnxruntime.so", "libonnxruntime4j_jni.so")
 # No-Google build, 2026-11-16 (microG or GApps easier to install):
 # App stores & microG (com.bookedos.appsetup), Settings > Apps. A priv-app (INSTALL_PACKAGES, DELETE_PACKAGES) that

@@ -634,6 +634,22 @@ object Design {
         fun follow() { if (!hasFocus()) { moving = true; requestFocus(); moving = false } }
     }
 
+    /**
+     * Keeps key focus on [root] (a screen's outermost view), so the first page key after a touch turns the page. Android
+     * spends the first navigation key after a touch on leaving touch mode, moving focus to the first button it finds,
+     * unless a view that keeps focus in touch mode already holds it. Fields still take focus when tapped; when focus is
+     * lost (a sheet or field closes), it comes back here. No focus outline is drawn on it.
+     */
+    fun holdKeyFocus(root: ViewGroup) {
+        root.isFocusable = true; root.isFocusableInTouchMode = true
+        root.descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        root.defaultFocusHighlightEnabled = false
+        root.requestFocus()
+        root.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
+            if (now == null) root.post { if (root.isAttachedToWindow && root.findFocus() == null) root.requestFocus() }
+        }
+    }
+
     /** Pad [root] clear of the status bar and the gesture bar, whatever size the system says they are. */
     fun insetForSystemBars(root: View) {
         root.setOnApplyWindowInsetsListener { v, insets ->

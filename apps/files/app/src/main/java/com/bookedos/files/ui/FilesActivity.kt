@@ -68,6 +68,7 @@ class FilesActivity : Activity() {
         sheets = SheetHost(root, column).apply { onChange = { hideKeyboard() } }
         Design.insetForSystemBars(root)
         setContentView(root)
+        Design.holdKeyFocus(root)
         push(HomePage(this))
         handle(intent)
     }

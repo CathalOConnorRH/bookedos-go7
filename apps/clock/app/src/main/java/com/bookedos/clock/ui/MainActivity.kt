@@ -99,6 +99,7 @@ class MainActivity : Activity() {
         root.addView(column)
         Design.insetForSystemBars(root)
         setContentView(root)
+        Design.holdKeyFocus(root)
 
         tab = intent.getIntExtra(EXTRA_TAB, getPreferences(MODE_PRIVATE).getInt("tab", TAB_ALARMS)).coerceIn(0, 3)
         show(tab)
