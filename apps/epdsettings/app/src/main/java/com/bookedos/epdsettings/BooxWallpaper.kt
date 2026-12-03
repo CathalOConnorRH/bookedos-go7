@@ -39,8 +39,8 @@ class BooxWallpaper : WallpaperService() {
         fun refresh() { live?.update() }
         /** A picture was chosen (or the built-in one taken back): read again and drawn. */
         fun reload() { live?.reload() }
-        /** The robot's turn on the home screen (2026-12-02, the owner: "make this wallpaper animated ... rotate horizontally"):
-         *  on unless switched off in E-Ink Settings > Wallpaper. Kept in the app's own preferences. */
+        /** The robot's turn on the home screen (2026-12-02, the owner: "make this wallpaper animated ... rotate horizontally"),
+         *  after a wake or a boot only: on unless switched off in E-Ink Settings > Wallpaper. Kept in the app's own preferences. */
         fun turns(c: android.content.Context) = c.getSharedPreferences("wallpaper", 0).getBoolean("turn", true)
         fun setTurns(c: android.content.Context, on: Boolean) { c.getSharedPreferences("wallpaper", 0).edit().putBoolean("turn", on).apply() }
     }
@@ -70,7 +70,23 @@ class BooxWallpaper : WallpaperService() {
             ui.postDelayed(this, FRAME_MS)
         } }
         private val still = Runnable { if (turnStart == 0L) draw(surfaceHolder) }
-        private val begin = Runnable { if (isVisible && !custom && wire != null && turns(this@BooxWallpaper)) { turnStart = SystemClock.uptimeMillis(); box(true); tick.run() } }
+        /* The turn is due only after the screen wakes and on the first home screen after a power-up or restart (2026-12-02,
+           the owner: "only be animated when waking up the device or after power up or reboot"); otherwise coming home shows
+           the still picture. Due until the deadline, so a home screen that shows a little after the wake still gets it. */
+        private var dueUntil = 0L   /* elapsedRealtime the due turn lapses, 0 = none due */
+        private val wake = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+                dueUntil = if (i.action == android.content.Intent.ACTION_SCREEN_ON) SystemClock.elapsedRealtime() + WAKE_WINDOW_MS else 0L
+            }
+        }
+        private fun bootCount() = android.provider.Settings.Global.getInt(contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0)
+        private val begin = Runnable {
+            if (!isVisible || custom || wire == null || !turns(this@BooxWallpaper)) return@Runnable
+            if (dueUntil == 0L || SystemClock.elapsedRealtime() > dueUntil) return@Runnable
+            dueUntil = 0L
+            getSharedPreferences("wallpaper", 0).edit().putInt("turned_boot", bootCount()).apply()
+            turnStart = SystemClock.uptimeMillis(); box(true); tick.run()
+        }
         /* The daemon sends the frames inside this box as fast black-and-white updates, nothing else of the screen, while the
            launcher is in front ("ANIM_BOX l t r b <pkg>"; it lapses by itself after 8 s). Portrait only: the daemon maps
            the box from the portrait screen. "off" hands the still picture back to the usual quality pass. */
@@ -93,6 +109,11 @@ class BooxWallpaper : WallpaperService() {
             shownInverted = ThemePictures.inverted(this@BooxWallpaper, artLight)
             setOffsetNotificationsEnabled(false)
             notifyColorsChanged()   /* the system only asks for colours after this; without it they stay null and the bars/labels go white */
+            registerReceiver(wake, android.content.IntentFilter().apply {
+                addAction(android.content.Intent.ACTION_SCREEN_ON); addAction(android.content.Intent.ACTION_SCREEN_OFF)
+            }, android.content.Context.RECEIVER_NOT_EXPORTED)
+            /* a new boot: due once, kept by boot count so an engine made again later in the same boot does not turn */
+            if (getSharedPreferences("wallpaper", 0).getInt("turned_boot", -1) != bootCount()) dueUntil = SystemClock.elapsedRealtime() + BOOT_WINDOW_MS
         }
 
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) { draw(holder) }
@@ -164,11 +185,13 @@ class BooxWallpaper : WallpaperService() {
                    else WallpaperColors(Color.valueOf(Color.WHITE), null, null, WallpaperColors.HINT_SUPPORTS_DARK_TEXT)
         }
 
-        override fun onDestroy() { ui.removeCallbacks(begin); ui.removeCallbacks(tick); ui.removeCallbacks(still); turnStart = 0L; box(false); if (live === this) live = null; art?.recycle(); art = null; dark?.recycle(); dark = null; super.onDestroy() }
+        override fun onDestroy() { try { unregisterReceiver(wake) } catch (_: Exception) {}; ui.removeCallbacks(begin); ui.removeCallbacks(tick); ui.removeCallbacks(still); turnStart = 0L; box(false); if (live === this) live = null; art?.recycle(); art = null; dark?.recycle(); dark = null; super.onDestroy() }
     }
 }
 
 private const val TURN_MS = 4200L
+private const val WAKE_WINDOW_MS = 15_000L    /* a home screen this soon after the screen wakes gets the turn */
+private const val BOOT_WINDOW_MS = 180_000L   /* the first home screen after a boot, which can take a while to settle */
 private const val FRAME_MS = 120L
 private const val TURN_DELAY_MS = 2400L   /* after the home screen shows, its arrival cleans (a deep pass, then GC16) and the daemon's
                                             look at the screen after them (about 2.3 s): frames sent during them waited 0.8 s each */

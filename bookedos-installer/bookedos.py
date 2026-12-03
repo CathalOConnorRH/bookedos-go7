@@ -57,7 +57,7 @@ if __name__ == "__main__":
     # wholedisk.py imports this module as "bookedos": one module, so its errors are this file's errors
     sys.modules.setdefault("bookedos", sys.modules[__name__])
 
-VERSION = "3.4"
+VERSION = "3.5"
 HERE = Path(__file__).resolve().parent
 # The kit a person downloads shows only the starters, README.md, backups and logs at its top; this file, the tests and
 # the payload sit in its installer-files folder. What the person keeps (backups, logs, the fetched loader, resume
@@ -733,6 +733,16 @@ def _bundled_usb_backend():
         l1.get_backend = get_backend
 
 
+def prepare_usb() -> None:
+    """The install, backup and restore jobs open USB in this process (session.py imports the EDL tool here), not only in
+    the `--usb` and `--edl` helper processes: pyusb is pointed at this folder's libusb before any of them runs. Without
+    it pyusb looked only for a libusb of the computer's own, which many Macs do not have (2026-12-02, a
+    user's 1.1.3 log: "the flashing connection could not be opened (NoBackendError: No backend available)")."""
+    if str(SITE) not in sys.path:
+        sys.path.insert(0, str(SITE))
+    _bundled_usb_backend()
+
+
 def _edl_guards(expect: str, model: str):
     """Rule A inside the tool: before any firehose command, the storage this connection reaches must report the
     expected maker:serial. With a model given, the Sahara answers must match it before any loader byte is sent."""
@@ -786,7 +796,9 @@ def run_bundled_edl(args) -> int:
             return 1
         _edl_guards(expect, model)
     sys.argv = ["edl.py"] + list(args)
-    from edlclient import edl as tool   # reads sys.argv when imported
+    import contextlib, io
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):   # optional-module notices (session.py)
+        from edlclient import edl as tool   # reads sys.argv when imported
     try:
         tool.run()
     except SystemExit as e:
@@ -3134,6 +3146,10 @@ def main(argv=None) -> int:
     banner(ui)
     ui.log(f"BookedOS installer {VERSION}, Python {platform.python_version()} on {platform.platform()}, folder {ROOT}")
     lock = SingleInstance()
+    try:
+        prepare_usb()
+    except Exception as e:   # the USB check below says what is wrong in plain words
+        ui.log(f"the bundled USB library could not be set up: {type(e).__name__}: {e}")
     env = Env(ui, dry_run=args.dry_run)
     if not env.check():
         return 1

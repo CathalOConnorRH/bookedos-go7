@@ -17,3 +17,8 @@ firmware 4.2** use the 1.0.1 kit (installer 3.3).
 - In Clock, the first side-button press on a ringing alarm or timer now snoozes or stops it even right after a touch.
 
 Everything else is as in [BookedOS 1.1.2](BookedOS-1.1.2.md).
+
+## Known issue
+
+Its installer (3.4) stops at "the flashing connection could not be opened (NoBackendError: No backend available)" on a
+computer with no USB library of its own; nothing is written to the tablet. Fixed in BookedOS 1.1.4 (installer 3.5).

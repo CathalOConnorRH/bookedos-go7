@@ -84,7 +84,11 @@ class Session:
         saved = sys.argv
         sys.argv = [saved[0] if saved else "edl.py", "nop"]
         try:
-            from edlclient import edl as edlmod
+            # the tool announces optional modules it does without (Capstone, Keystone, Cryptodome: other makers' devices),
+            # which read like a broken install on the user's screen (2026-12-02); quiet for the import only
+            import contextlib, io
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                from edlclient import edl as edlmod
         finally:
             sys.argv = saved
         from edlclient.Library.api import EDL_ARGS

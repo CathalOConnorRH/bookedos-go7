@@ -338,7 +338,9 @@ CP4A_INPUTS = f"{BASE}/downloads/gsi/cp4a-inputs-20261114"
 # home screen shows, drawn as plain ink lines and sent by the daemon as fast updates of its box ("ANIM_BOX l t r b <pkg>", lapses
 # after 8 s), then the grey picture again with a quality pass. E-Ink Settings > Wallpaper > Animated wallpaper turns it off.
 # 2026-12-02l: EpdSettings 4028c42d1568 (0.1.11): in Dark theme the built-in robot rests as its own picture (res/raw/wallpaper_dark.png, mid greys on black) in place of the light one inverted, which was too faint. Was d65ee481a0ea (0.1.10).
-CP4A_INPUT_PINS = {"epdbridge": "d64f1acce05c", "EpdSettings.apk": "4028c42d1568", "BookedKeyboard.apk": "66033a20157d",
+# 2026-12-02m: EpdSettings dc8e7eb5787e (0.1.12): the robot turns only after the screen wakes (within 15 s) and on the first home
+# screen after a boot (kept by boot count), not every time home shows. Was 4028c42d1568 (0.1.11).
+CP4A_INPUT_PINS = {"epdbridge": "d64f1acce05c", "EpdSettings.apk": "dc8e7eb5787e", "BookedKeyboard.apk": "66033a20157d",
                    "BookedReader.apk": "9004003255e5",   # 2026-11-18: Status Line Options rebuilt (was 4300cc186578).   # 2026-11-17b: the contents show a bookmark on the chapter holding it, Libby and local books (was d5370cc315f7). 2026-11-17: Libby contents list the chapters inside a file (The Curious Incident), chapter numbers told from numbered lists by their markup (was 2a1a57f86316). 2026-11-16: Libby covers fetched after linking, Jump to bookmark from the first look (was bd3e202a75fc). 2026-11-14: Libby footnotes, menu X, Text sheet X, menu paint then clean, shelf return + open end on the dark table, covers deep-cleaned row by row
                    "BookedNotes.apk": "459d75fd1129",   # 2026-11-14: dark notes, finished-stroke picture, undo/erase pictures; lasso pen-down fast update, dotted lasso icon
                    "BookedClock.apk": "d030a415f399",   # 2026-11-14: the themed (dock) icon without its box, as are E-Ink Settings, reader and notes
