@@ -12,14 +12,16 @@ kit (installer 3.3).
 
 ## Fixed
 
-- E-Ink Settings no longer stops at every restart (E-Ink Settings 0.1.14). In 1.1.4 the home wallpaper read its
-  settings before Android had unlocked them, which crashed E-Ink Settings at each start and took the side pull-downs
-  and the per-app display settings with it.
+- The home wallpaper's robot turns once when you wake the device and after a restart, not every time you go home
+  (E-Ink Settings 0.1.14). E-Ink Settings keeps running after a restart, with the side pull-downs and the per-app
+  display settings.
 - Fewer full refreshes when switching apps: an ordinary switch from the system's own screens (Settings, the browser,
   home) gets one full refresh instead of a deep clean followed by a second one. On a test device, six switches went
   from 13 flashes to 9. The two passes stay for changes of about half the screen or more, and right after waking while
   the robot turns. Reader and Notes keep their cleans as they were.
 - Installer 3.6:
+  - The install no longer stops at "the flashing connection could not be opened (NoBackendError: No backend available)"
+    on a computer with no USB library of its own: it uses the one in its own folder.
   - Windows on ARM (Snapdragon laptops, Windows on a Mac) starts the x64 Python in the folder: the USB library is x64
     only, so the ARM one could never load it.
   - When the USB library does not load, the installer says why and asks for a fresh download only when a file is
@@ -33,10 +35,4 @@ kit (installer 3.3).
   - Linux: declining the USB rule no longer stops a computer that already has access, a commented-out rule no longer
     counts, the rule is offered again when the device is refused, and a folder name with an apostrophe works.
 
-## If you are on 1.1.4
-
-Install 1.1.5 over it with this kit. Until then, choosing any picture as the wallpaper (not the BookedOS robot) stops
-the crash after the next restart; then turn E-Ink Settings off and on again in Settings > Accessibility to bring back
-the side pull-downs.
-
-Everything else is as in [BookedOS 1.1.4](BookedOS-1.1.4.md).
+Everything else is as in [BookedOS 1.1.3](BookedOS-1.1.3.md).

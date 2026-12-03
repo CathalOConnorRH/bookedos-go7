@@ -21,4 +21,4 @@ Everything else is as in [BookedOS 1.1.2](BookedOS-1.1.2.md).
 ## Known issue
 
 Its installer (3.4) stops at "the flashing connection could not be opened (NoBackendError: No backend available)" on a
-computer with no USB library of its own; nothing is written to the tablet. Fixed in BookedOS 1.1.4 (installer 3.5).
+computer with no USB library of its own; nothing is written to the tablet. Fixed in BookedOS 1.1.5 (installer 3.6).
