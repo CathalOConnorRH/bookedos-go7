@@ -61,7 +61,7 @@ needs no unlock wipe"); it is now confirmed live.
 * `boot_a`/`boot_b` are `brw------- root root`, so a true pre-change block dump is impossible
   unprivileged — chicken-and-egg: the first root session is what makes it possible. Until then the
   restore asset is `stock/boot.img`, SHA-256 `8eabd804e9a893bdecb9617c79ac181827b6c5818756d6ef3f070b3c50cbc8e8`
-  (re-verified against `stock/SHA256SUMS` this session).
+  (re-verified against `downloads/goc7/SHA256SUMS`).
 
 ### The ladder that was put to the owner
 
