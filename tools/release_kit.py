@@ -39,7 +39,7 @@ FORBIDDEN = [r"/Users/", r"/Volumes/", r"(?-i:\bSSD\b)", r"homebrew", r"\.local/
 DENY_LIST = BASE / "tools" / "public" / "deny.txt"
 if DENY_LIST.exists():
     FORBIDDEN += [l.split("\t", 1)[1].strip() for l in DENY_LIST.read_text().splitlines()
-                  if l.split("\t", 1)[0] in ("owner", "package", "serial", "private-name")]
+                  if l.split("\t", 1)[0] in ("owner", "package", "serial", "private-name", "ai")]
 TEXT_EXT = {".py", ".md", ".txt", ".sh", ".bat", ".command", ".json", ".rules", ".sha256", ".cfg", ".ini", ".toml", ".yml", ".yaml", ""}
 
 

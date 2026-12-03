@@ -2,8 +2,8 @@
 
 Build 2026120203, LineageOS 24 base (Android 17), no Google. Installer 3.4. Released 2026-12-02.
 
-Kit: `go7-bookedos-1.1.2-installer.zip`, 1,188,665,874 bytes,
-sha256 `caec2f4060b076e51ad2d28406572cdf13b43191a0d15c1bd031c05d8b1b35fb`.
+Kit: `go7-bookedos-1.1.2-installer.zip`, 1,188,665,846 bytes,
+sha256 `518b61dfb0c96281b3ea4d1622c1dd62c1364b3277ae4b266e05ced97ea9fbf9`.
 
 ## Which tablets
 
