@@ -83,7 +83,10 @@ D2 is the only level with genuine research risk. Everything else is parameterisa
 was written for. `patch-aosp17.py`'s patches A/B/C/I/H/M therefore carry over for the same reasons; what
 changes are per-device values (partitions, loader, base blobs), not the recipe. **Gate G1a: passed.**
 System side is Android 12 (`qssi-user`, `SP1A.210812.016`), and `ro.boot.flash.locked = 0` /
-`verifiedbootstate = orange`, so a rooted dev environment needs no unlock wipe.
+`verifiedbootstate = orange`, so a rooted dev environment needs no unlock wipe. **Confirmed live** (§18):
+`flash.locked=0`, `vbmeta.device_state=unlocked`, slot `_a`, SoC **SM6225**, storage **eMMC**
+(`bootdevice` → `soc/4744000.sdhci`, so the eMMC-vs-UFS question in Phase 0 step 2 is answered), and
+userdata wiped-empty — someone already unlocked and reset this unit in an earlier session.
 
 **F2 — Colour control.** On the Go 7's driver the daemon's `dither`, `quant_bit` and `alt_buffer_data` fields are
 documented as ignored; everything goes through waveform numbers measured on glass. Kaleido 3 colour on Onyx
@@ -204,7 +207,8 @@ Work only in read mode: never flash, never `mount -o remount,rw`.
 1. **Identity & vendor stack** — `adb shell getprop` full dump: `ro.product.model/device/name/brand`,
    `ro.build.version.release|sdk|sdk_full`, `ro.boot.bootloader`, `ro.hardware`, `ro.board.platform`,
    `ro.vendor.build.fingerprint`, `ro.booxos.build`. → answers **F1/G1a**.
-2. **Kernel & SoC** — `uname -a`, `/proc/cpuinfo`, `/sys/block/mmcblk0` vs `/sys/block/sda` (eMMC vs UFS),
+2. **Kernel & SoC** — *done for the Color 7* (§18): kernel `4.19.157-perf-g9166c6b52b21-dirty`, SoC
+   **SM6225**, storage **eMMC** via `4744000.sdhci`. Remaining here is only `cpuinfo` detail,
    `/proc/mtd`, `cat /proc/device-tree/compatible`.
 3. **Panel & controller** — `ls -l /sys/class/sepdc /sys/class/ebc`, `cat /sys/class/ebc/version`,
    `/sys/class/sepdc/debug/*`, `ls /dev/ebc* /dev/dri/*`, `modetest`/DRM plane dump, `wm size`, `wm density`,
@@ -408,7 +412,8 @@ the PR. No device-facing feature merges without its row.
 | Colour panel cannot be driven well outside the vendor stack (F2) | medium | kills the feature, not the port | was "G1b probe first" — impossible on stock, `/dev/ebc` is 0600 root (§17); now: observe `oec_service` on stock, then probe from a rooted context after G2. Fallback unchanged: mono-only with colour passthrough |
 | No unprivileged route to any panel control (`/dev/ebc` 0600, `/vendor/firmware` denied) | **confirmed** | reorders G1b after the root decision | `GO-COLOR-7.md` §17; decide the unlock question before writing probe code |
 | Color 7 vendor ≠ Android 11 generation, so the A17 recipe does not apply | medium | +1–2 weeks | G1a first; the tree already holds a second profile (`patch-los.py`) to fork |
-| EDL loader for the Color 7 not obtainable / different memory type (UFS) | medium | installer work stalls | Phase 0 step 6; the loader comes from the device's own firmware |
+| EDL loader for the Color 7 not obtainable | **raised: medium-high** | installer work stalls, **and EDL is the last-resort recovery path** | memory type is settled (**eMMC**, §18) but `downloads/edl/loaders_index.txt` has **zero** Onyx/Boox entries and no SM6225 loader — so a destroyed `xbl`/`abl` has no documented route back. Do not treat EDL as a safety net; stay off those partitions |
+| Root is far cheaper than assumed (unlocked unit, RAM-only `fastboot boot`) | confirmed | the "no root" ground rule may be blocking work for no reason | re-verify the unevidenced "`fastboot boot` unsupported" claim with the *stock* image, then decide (§0 of the handoff) |
 | Colour pipeline perf: Kaleido 3 too slow for the Go 7's typing/pen feel | high | degraded UX, feature scoping | text stays monochrome; colour only for images/photos/covers (decided in §7) |
 | Shared-code changes regress the shipping Go 7 product | medium | user-visible | device profile switch with Go 7 byte-for-byte default, L5 image-hash equality check in CI, one device per commit |
 | Tree is missing build inputs (`downloads/`, `reports/`, `build-tethering.py`, rebake folder) | certain | image cannot be built here | Phase 1 §2 `prebake.sh`; document and stage the inputs on the build machine |

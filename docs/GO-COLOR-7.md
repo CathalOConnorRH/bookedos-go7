@@ -881,3 +881,82 @@ So "colour mode" on this machine is not one ioctl: it is (`waveform mode` × `CF
 session. So no new on-device binary could be compiled: whether `shell`'s SELinux domain may
 `ioctl` the world-writable `/dev/dri/card0`, and whether the Onyx controls appear as DRM object
 properties, remain untested. Lesson recorded: probe code gets committed in the same step it is written.
+
+## 18. The bootloader is already unlocked, and the root question is much smaller than recorded (2026-12-03)
+
+Read from `/proc/cmdline` and `getprop` in the same read-only session as §17 — **no writes, no
+reboot, no fastboot command issued.** This materially changes the risk model that §11 and the handoff's
+ground rules were written against.
+
+| property | value | reading |
+|---|---|---|
+| `ro.boot.flash.locked` | `0` | unlocked |
+| `ro.boot.vbmeta.device_state` | `unlocked` | unlocked |
+| `ro.boot.verifiedbootstate` | **`orange`** | locked retail is `green`; someone already unlocked this unit |
+| `ro.boot.veritymode` | `enforcing` | dm-verity still on — unrelated to lock state |
+| `ro.boot.vbmeta.digest` / `hash_alg` / `size` | `a02d1ec86536e22a…` / `sha256` / 7488 | current chained-vbmeta state; worth re-reading before any change |
+| `ro.boot.slot_suffix` | `_a` | active slot |
+| `ro.product.ab_ota_partitions` | `system, system_ext, product, vbmeta_system` | **`boot` and `vendor` are not OTA partitions** → `update_engine` cannot restore a broken boot; the restore asset is `stock/boot.img` |
+| `ro.boot.dynamic_partitions` | `true`, `bootdevice` → `soc/4744000.sdhci` | dynamic partitions on **eMMC, not UFS** — closes the memory-type half of F11 |
+| `ro.soc.model` / `manufacturer` | **SM6225** / QTI | the key for any EDL loader search |
+| userdata | 52 G total, 5.7 G used, `/sdcard` empty | consistent with the unlock having wiped the unit |
+| `ro.boot.bootreason` history | `bootloader` @ epoch 1796251494 = **2026-12-02 22:44:54** | it was entered into fastboot in an earlier session |
+
+**Consequences.** (1) There is no lock state left to change, so "rooting costs an AVB write" is not the
+barrier §11 assumed; and with an unlocked bootloader `fastboot boot <img>` runs an image **from RAM with
+nothing written**, reverting to stock on reboot. (2) The unit carries no owner data to lose, which was the
+other half of that barrier. (3) `CONFIG_MODULE_SIG` is unset (§17), so unsigned out-of-tree probe modules
+are loadable — no signing detour needed.
+
+**What has *not* changed:** nothing has been written to this device in any session; `boot_a`/`boot_b` are
+`brw------- root root`, so a true pre-change block dump is impossible until there is root — the first root
+session is what makes the honest backup possible, and until then the restore asset is
+`stock/boot.img` (SHA-256 `8eabd804e9a893bdecb9617c79ac181827b6c5818756d6ef3f070b3c50cbc8e8`, re-verified
+against `downloads/goc7/SHA256SUMS`).
+
+**Why the caution must stay, even unlocked:** **EDL is not a safety net.** `downloads/edl/loaders_index.txt`
+(54 KB, the `edl` tool's loader index) contains **zero** Onyx/Boox entries and no SM6225 loader we can match,
+so if `xbl`/`abl` were destroyed there is no documented way back. That, not AVB, is the reason to stay off
+`xbl`, `abl`, `persist` (panel/serial calibration), `modem_a/b`, `fsg`, `fsc` (IMEI), `frp`, and `tee`.
+The owner's EDL-cable question keeps its earlier answer: ordinary USB-C data cable for `adb`/`fastboot`;
+EDL would additionally need the BHI test-point short, and it is not the recovery path this project relies on.
+
+**Correction to §13's "why the files were not obtained offline".** That paragraph is wrong in two ways,
+and the honest version is that the offline route is open:
+
+* *"no dumper exists on this host"* — **false**: `/opt/homebrew/bin/payload-dumper-go` is installed, and it
+  is what produced `downloads/goc7/stock/{boot,dtbo,vbmeta,vbmeta_system,recovery}.img`. The command needed
+  is `payload-dumper-go -p vendor -o downloads/goc7/vendorimg downloads/goc7/update.zip`. §7 of this same
+  document already shows that command line — the contradiction was intra-document, which is how it survived
+  a full review pass.
+* *"blobs are compressed per install operation"* therefore unreachable — that only rules out `strings`
+  over the payload; it says nothing about a **dumped** partition, which is the actual plan.
+* What is genuinely missing is any filesystem reader: `debugfs`, `dumpe2fs`, `fuse-ext2`, `mount_erofs` are
+  all absent (`mke2fs` *is* present, e2fsprogs partially installed, which is how the gap got mis-stated).
+  `brew install simg2img erofs-utils` closes it — both formulae exist.
+* `update.zip` is a normal signed A/B OTA with a stored member `payload.bin` (1 824 765 052 B) plus
+  `payload_properties.txt` and `care_map.pb`; `update.upx` is the *encrypted* vendor package. Work from the zip.
+* Decisive, and already recorded in §7's partition list: the OTA **carries `vendor` at 502 MB**. It was
+  simply never dumped — `stock/` holds `boot, dtbo, recovery, vbmeta, vbmeta_system` only. So reading the
+  waveforms offline is not speculative, it is one command plus a filesystem reader.
+
+Also worth pinning down for the boot-patching step, from `stock/boot.img` directly: `header_version` **2**,
+`kernel_size` 36 779 735 (`0x23136d7`), `ramdisk_size` 1 149 707 (**CPIO ramdisk present**), `second_size` 0,
+`page_size` 4096, os_version 11.9, cmdline beginning `115200n8 earlycon=msm_geni_serial,0x4a90000
+androidboot.hardware=qcom androidboot.console=ttyMSM0 …`. Kernel 4.19 **non-GKI with a ramdisk** means
+MagBoot's *Boot Image Patch*, **not** the Pixel-10-era PixelFlasher/AVBClient test-signing flow that
+`docs/boot-patching.md` describes; none of `magboot`, `avbtool`, `simg2img`, `erofs-utils` are installed yet.
+
+One more constraint to keep in view when the GSI step eventually comes (§4): **`super` here is 4 GiB**
+(`mmcblk0p13`, 4 294 967 296 B) against the Go 7's 6 GiB, so the BookedOS image set has ~2 GiB less headroom
+before virtual-A/B COW is even counted.
+
+Two claims in the handoff's ground rules still need re-testing rather than re-believing, because the device
+now contradicts the state they were recorded against (`flash.lock=true`, serial `M2526B3003681`):
+
+* **"`fastboot boot` is unsupported on this unit"** — no evidence for this exists anywhere in this document,
+  and step 1 of the root ladder depends on it. Cheap test with zero writes: `fastboot boot
+  downloads/goc7/stock/boot.img`, the *unpatched* stock image from RAM. If the unit comes up normally the
+  mechanism works; if the subcommand is rejected, RAM-only root is dead and the only route is a flash.
+* **The serial.** Live sessions report `6DE76BF0` (`ro.serialno` agrees, model `Onyx GoColor7`); the older
+  handoff note says `M2526B3003681`. Check `adb devices` before pointing a tool at a serial.

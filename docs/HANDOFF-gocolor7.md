@@ -3,9 +3,142 @@
 Resume point for work on this model. Updated 2026-12-03, after the offline kernel-ABI pass.
 
 Read first: `docs/GO-COLOR-7-PLAN.md` (state, gaps F1–F12, gates G1–G5) and
-`docs/GO-COLOR-7.md` (evidence: firmware §8–9, live device + vendor API §10,
-**`/dev/ebc` ABI §12 — the newest work**). This file only says *where things stand and
-what to do next*.
+`docs/GO-COLOR-7.md` (evidence: restore path §7, stock package §9, live device + vendor API §10,
+`/dev/ebc` ABI §12, firmware files §13, waveform mode space §15–16, **live read-only session §17 and
+bootloader state §18 — the newest work**). This file only says *where things stand and what to do
+next*.
+
+> Bare `§n` means a section of **`docs/GO-COLOR-7.md`**. Sections of this handoff are written
+> "handoff §n". (`GO-COLOR-7.md` has no §8 — it runs 7 → 9; older notes citing "§8" for firmware
+> mean §7/§9.)
+
+State as of the last session: `GoColor7Gen1` @ `69c882a`, **not pushed** (remote is
+`github.com:CathalOConnorRH/bookedos-go7`), working tree clean apart from an untracked
+`pi-session-*.html` export that should not be committed.
+
+---
+
+## 0. RESUME HERE — one decision is pending with the owner
+
+**Nothing destructive has been done to the device in any session.** Last device contact was
+read-only (§17). The next step was presented to the owner as a ladder and **awaiting approval**; do
+not assume any of it was authorised until they say so.
+
+### The fact that reframed it: the unit is already unlocked
+
+Read live, `ro.boot.*`:
+
+| key | value | meaning |
+|---|---|---|
+| `flash.locked` | `0` | bootloader unlocked |
+| `vbmeta.device_state` | `unlocked` | ditto |
+| `verifiedbootstate` | **`orange`** | *not* a locked retail state — someone already unlocked it |
+| `bootreason` | `bootloader`, history entry `1796251494` = **2026-12-02 22:44:54** | it was put into fastboot in an earlier session |
+| `vbmeta.digest` / `hash_alg` / `size` | `a02d1ec86536e22a…` / `sha256` / 7488 | current chained-vbmeta state, worth re-reading before any change |
+| `ro.boot.slot_suffix` | `_a` | active slot |
+| `ro.product.ab_ota_partitions` | `system,system_ext,product,vbmeta_system` | note **boot and vendor are not in the A/B OTA set** → `update_engine` cannot restore a broken boot |
+| `ro.boot.dynamic_partitions` | `true`; `bootdevice` → `soc/4744000.sdhci` | **eMMC, not UFS** — closes half of F11 |
+| `ro.soc.model` | **SM6225** (QTI) | needed for any EDL/loader search |
+| userdata | 52 G, 5.7 G used, `/sdcard` empty | consistent with the unlock already having wiped it |
+
+So the risk that motivated the read-only rule — an AVB state change costing the owner a device or
+their data — is largely already spent: there is no lock state left to change, and nothing on the
+unit to lose. `GO-COLOR-7-PLAN.md` F1 already predicted this ("orange, so a rooted dev environment
+needs no unlock wipe"); it is now confirmed live.
+
+### Also corrected since §17 was written
+
+* **My own §17 framing was too pessimistic** ("an update path is only reachable from a rooted
+  context" is still true; "root costs an AVB write" was not, on an already-unlocked unit).
+* **The offline firmware route is feasible after all.** `brew` has both `simg2img` and
+  **`erofs-utils`** (`dump.erofs`), so "three host tools this machine lacks" is out of date. None are
+  installed yet; `magboot`/`avbtool`/`pixiedust` are also absent, and network is up (github 200).
+* **Root tooling is the ordinary kind, not the Pixel-10 kind.** `stock/boot.img` is
+  `header_version 2`, `kernel_size 36779735`, **CPIO ramdisk present** (`ramdisk_size 1149707`),
+  `page_size 4096`, os_version 11.9, cmdline starts `115200n8 earlycon=msm_geni_serial,0x4a90000
+  androidboot.hardware=qcom …`. Kernel 4.19 **non-GKI** → MagBoot "Boot Image Patch", *not* the
+  PixelFlasher/AVBClient test-signing flow of `docs/boot-patching.md`.
+* `boot_a`/`boot_b` are `brw------- root root`, so a true pre-change block dump is impossible
+  unprivileged — chicken-and-egg: the first root session is what makes it possible. Until then the
+  restore asset is `stock/boot.img`, SHA-256 `8eabd804e9a893bdecb9617c79ac181827b6c5818756d6ef3f070b3c50cbc8e8`
+  (re-verified against `stock/SHA256SUMS` this session).
+
+### The ladder that was put to the owner
+
+| step | writes | gets | worst case |
+|---|---|---|---|
+| **0** offline `vendor.img` extract | none | `.wbf`, `.ied`, TCON fw → G1b's blocker | ~16 min CPU; an image format `dump.erofs` can't read |
+| **1** `fastboot boot <MagBoot-patched stock boot>` | **none** — RAM only | one root session: true dumps of `boot_a`/`vbmeta_a`/`super` metadata, firmware pull if 0 fails, **first `/dev/ebc` + DRM probes** | won't boot → power-cycle → stock, unchanged |
+| **2** flash patched boot to `boot_a` | one partition | persistent root for the dev loop | `fastboot flash boot_a downloads/goc7/stock/boot.img`, or `update.zip` sideload |
+| **3** GSI into `super` | the big one | D2/D3 system side | needs a `super` backup first; **stays deferred** — and `super` here is only **4 GiB** (`mmcblk0p13`) vs the Go 7's 6 GiB (§4), so the image set has to be sized before it is attempted |
+
+Step 0 is not speculative: §7's partition list shows the OTA **carries `vendor` at 502 MB** and it was
+simply never dumped (`stock/` holds `boot, dtbo, recovery, vbmeta, vbmeta_system` only).
+
+**Recommendation given: approve 0 and 1, hold 2 until the dev loop needs persistence, treat 3 as a
+separate later decision.** Step 1 answers the question that sizes the whole port: does colour come
+out of a plain DRM scanout (`SEND_MODE_VIDEO=y` + `TCON_TYPE_LCDIF` suggest it might, and
+`/dev/dri/card0` is 0666), or is the `.wbf`-driven ioctl layer the display path? Until then D2's
+scope is a guess.
+
+### Never touch (the real reason to stay off firmware partitions)
+
+`persist` (panel/serial calibration), `modem_a/b`, `fsg`, `fsc` (IMEI), `frp`, `tee`, and
+`xbl`/`abl`. **EDL is not our safety net**: `downloads/edl/loaders_index.txt` has **zero** Onyx/Boox
+entries and no SM6225 loader matched, so if the bootloader were destroyed there is no documented way
+back. The EDL cable question the owner asked stays answered as before — normal USB-C data cable for
+`fastboot`/`adb`; EDL would need the BHI test-point short and it is *not* the recovery path we rely on.
+
+### Cold-start checklist for the next session
+
+```bash
+export PATH="$HOME/Library/Android/sdk/platform-tools:$PATH"
+adb devices                                   # serial 6DE76BF0, model GoColor7
+adb shell getenforce; adb shell id -u          # expect Enforcing / 2000 until rooted
+fastboot --version                             # 37.0.3 on this host
+```
+
+Then, in order:
+
+**(a) Step 0, offline — no device at all.** `update.zip` is a normal signed A/B OTA whose stored
+member is `payload.bin` (verified: `unzip -l` lists `payload.bin` 1 824 765 052 B plus
+`payload_properties.txt`, `care_map.pb`); `update.upx` is the *encrypted* vendor package that
+`/tmp/decryptBoox/DeBooxUpx.py` decrypted into this zip, so work from `update.zip`, not `.upx`.
+`payload.bin` is **not on disk** but does not need to be — and the dumper is already installed; it is
+what produced `stock/*.img`:
+
+```bash
+command -v payload-dumper-go        # /opt/homebrew/bin/payload-dumper-go  <-- already here
+brew install simg2img erofs-utils   # neither present yet; both exist in brew
+payload-dumper-go -p vendor -o downloads/goc7/vendorimg downloads/goc7/update.zip  # ~16 min
+file downloads/goc7/vendorimg/vendor.img        # sparse? ext4? erofs?
+simg2img vendor.img vendor.raw 2>/dev/null || cp vendor.img vendor.raw
+dump.erofs -e vendor.raw > vendor.list          # or: debugfs -R 'ls -l /vendor/firmware' < vendor.raw
+```
+
+Filenames to look for are known exactly from `CONFIG_EXTRA_FIRMWARE` (§13):
+`waveform/eink_waveform.wbf`, `mxo/mxo1300_nvcm_{81,82,83}.ied`, `mxo/mxo4300_nvcm_{81,82}.ied`,
+`lfcpnx/lfcpnx100_tcon_fw_{91,92,94,97,98,99,9e,a7}.bin`. `-p boot` is a free cross-check: it should
+reproduce `8eabd804…`.
+
+Two corrections to what an earlier session concluded (now amended in `GO-COLOR-7.md` §13): "no dumper
+exists on this host" was **wrong** — `payload-dumper-go` is here and was used for `stock/`; and
+"blobs are compressed per install op so the files are unreachable offline" only rules out `strings`,
+not a dumped partition. What *is* genuinely missing is any filesystem reader: `debugfs`, `dumpe2fs`,
+`fuse-ext2`, `mount_erofs` all absent — hence the `brew install`. `mke2fs` is present (e2fsprogs
+partially installed), which is why the gap is easy to miss.
+
+**(b) Only if (a) fails: re-verify the `fastboot boot` claim before offering step 1.** Rule 4 below
+says "`fastboot boot` unsupported" on this unit, but **that claim has no evidence in
+`GO-COLOR-7.md`** — it exists only as a line in this handoff, and the same rule asserts things the
+device now contradicts (`flash.lock=true`). Cheap safe test, still zero writes: boot to fastboot and
+run `fastboot boot downloads/goc7/stock/boot.img` — the *stock* image, unpatched, from RAM. If the
+unit comes up normally the mechanism works and step 1 is real; if the subcommand is rejected, step 1
+is dead and the only root route is a flash (step 2).
+
+**(c) Device-independent, zero risk, still open:** the §16 waveform whitelist in `epdbridge.c`
+(host-testable, no device), and mapping `oec_service`'s `refresh_mode_3/_4` to driver mode numbers
+out of the APKs already in `downloads/goc7/`.
 
 ---
 
@@ -98,12 +231,24 @@ bytes come from the `.wbf`, so the file is now the critical path, not more disas
 
 ## 3. Device state
 
-GoColor7, serial `M2526B3003681`, `6401G_3.3.3_20251121`, **completely unmodified**
-(`ro.boot.veritymode=enforcing`, `flash.lock=true`, no `bootdevice/blk-sdcard`,
-`id` = `uid=2000(shell)`). It reboots into **recovery** whenever it idles off power — that
-is benign: `adb reboot`, then wait for `sys.boot_completed=1` (1–4 min; the boot animation
-holds SurfaceFlinger so `uiautomator` blocks until it finishes). `adb` needs USB. Battery
-was 100% on AC.
+GoColor7, `6401G_3.3.3_20251121`. Two different serials have been seen across sessions —
+`M2526B3003681` (older note below) and `6DE76BF0` (the live one, `ro.serialno` matches the latter,
+model reported as `Onyx GoColor7`); treat `6DE76BF0` as current and check `adb devices` before
+pointing any tool at a serial.
+
+Live truth (read-only session, §17): **bootloader unlocked** (`flash.locked=0`,
+`vbmeta.device_state=unlocked`, `verifiedbootstate=orange`), `veritymode=enforcing`, SELinux
+`Enforcing`, `id -u` = 2000 (`shell`), slot `_a`, eMMC on `4744000.sdhci`, 52 G userdata with
+`/sdcard` empty, battery 100 % on AC. Display 1264x1680@40 Hz, dpi 300. Firmware shows
+`fw_version 6401G-260519_9661-release-keys`, fingerprint `.../9661`.
+
+**Still no root, nothing written, no partition changed.** It reboots into **recovery** whenever it
+idles off power — benign: `adb reboot`, then wait for `sys.boot_completed=1` (1–4 min; the boot
+animation holds SurfaceFlinger so `uiautomator` blocks until it finishes). `adb` needs USB.
+
+Older note, kept because it was true of a different unit/state and is now **contradicted** by the
+above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
+`bootdevice/blk-sdcard`".
 
 ## 4. Corrections on the record (so they are not re-believed)
 
@@ -119,10 +264,19 @@ was 100% on AC.
 * The `+0x10` mode values **`{1, 2, 4, 0xff}` are not the panel's mode set** — they are one
   code path's shape. Mode numbers go through a per-panel table parsed from `eink_waveform.wbf`
   (`GO-COLOR-7.md` §15). Do not put them in a profile.
-* The extracted OTA payload is **no longer on disk** (`downloads/goc7/` holds only the zip,
-  `update.upx`, `stock/`, `kernel-9661`, `overlay.{dtb,dts}`, `SHA256SUMS`); re-extracting costs
-  ~16 min. Also: `payload.bin` is `Stored` in the zip but its partition blobs are compressed
-  per install operation, so **strings cannot be grepped out of it** (0 hits for `waveform`).
+* The extracted OTA payload is **not on disk** — `payload.bin` has to be re-extracted from
+  `update.upx` (~16 min) before step 0. `payload.bin` is `Stored` in the zip but its partition blobs
+  are compressed per install operation, so **strings cannot be grepped out of it** (0 hits for
+  `waveform`).
+* "`fastboot boot` is unsupported on this unit" (rule 4) is **not evidenced anywhere in
+  `GO-COLOR-7.md`** and sits in the same rule as `flash.lock=true`, which the device now contradicts.
+  Re-test it before treating step 1 as impossible — or as certain.
+* `kernel-9661` (60 547 584 B) was **never truncated**: it is byte-identical to `boot.img`'s kernel
+  once that gunzips (`kernel-full` on disk is the proof). `image_size` in the header is only larger
+  because it counts BSS.
+* `CONFIG_EXTRA_FIRMWARE` **does not mean the blobs are embedded**. `boot.img`'s kernel contains no
+  cpio archive (`070701` appears 0 times in `boot.img`), so §13's filename table is plain strings,
+  not cpio headers. Do not re-attempt to carve waveforms out of the kernel.
 
 ## 5. Ground rules (unchanged; do not re-learn these the hard way)
 
@@ -131,11 +285,12 @@ was 100% on AC.
    read/write `/data/local/*` (`GO-COLOR-7.md` §3).
 3. **No writes to system / boot / dtbo / vbmeta.** Restore images in `downloads/goc7/stock/`
    (+ `downloads/goc7/SHA256SUMS`); flashing is **not** authorised by "go ahead".
-4. **No zero-write root on this unit** (owner, `u4`): `fastboot boot` unsupported, recovery
-   `adbd` comes up `unauthorized` with no e-ink consent UI, `vbmeta` verifies
-   boot+dtbo+recovery so any patch needs AVB off = persistent write. No "Rooted debugging"
-   toggle in this build and no `scripts/gsi/mkbootimg.py`, so `scripts/gsi/enable-root.sh`
-   does not apply.
+4. **No root without a decision from the owner** (owner, `u4`). The reasons originally recorded here
+   were: `fastboot boot` unsupported; recovery `adbd` comes up `unauthorized` with no e-ink consent
+   UI; `vbmeta` verifies boot+dtbo+recovery so a patch needs AVB off. **Re-read §0 first** — the unit
+   is unlocked, which changes the arithmetic, and the `fastboot boot` claim is unevidenced.
+   Specifically still true and useful: no "Rooted debugging" toggle in this build, no
+   `scripts/gsi/mkbootimg.py`, so `scripts/gsi/enable-root.sh` does not apply.
 5. **`shell` writes to `oec_service` are refused** (§10.4): setters return success or
    `Parcel(NULL)` and change nothing.
 6. **Never quote a colour claim from a screenshot** — `screencap` is pre-transform, so
@@ -149,10 +304,18 @@ was 100% on AC.
 * **D2** (GKI AOSP-17 vs stock + GSI) — open, owner's; now to be re-argued on 4.19.157
   rather than 3.18, plus the signed-recovery route (`GO-COLOR-7-PLAN.md` §4).
 * **D3** (waveform policy) — waiting on §2 steps 3–5.
-* **Nothing committed.** Untracked on branch `GoColor7Gen1` (at `e8cc90d`):
-  `docs/GO-COLOR-7.md`, `docs/GO-COLOR-7-PLAN.md`, `docs/HANDOFF-gocolor7.md`,
-  `scripts/gsi/survey-device.sh`, `tools/epdbridge/probe/`. There is also an unrelated
-  untracked `pi-session-*.html` at the repo root worth moving out or ignoring.
+* **D4** (new) — G1b can no longer run "on stock, before any risk": `/dev/ebc` is `06600` root, so a
+  panel-driving probe needs a rooted context and the root decision moved upstream of G1b. Open,
+  owner's; §0 is the ask.
+* **Committed:** `69c882a` on `GoColor7Gen1` — the three docs above, `scripts/gsi/survey-device.sh`,
+  and the probe scripts. **Not pushed.** Snapshot commit `e8cc90d` is its parent, so the whole
+  `docs/` history for this model is local; push before relying on it.
+* Still untracked and should stay that way: `pi-session-*.html` at the repo root (an agent export,
+  move it out or add it to `.gitignore`).
+* **Toolchain gotchas on this host:** the Android NDK at `~/Library/Android/ndk/25.2.9519653`
+  disappeared mid-session *together with* `tools/epdbridge/probe/epdprobe.c`, which was uncommitted
+  and is unrecoverable — so `epdprobe.c` is **gone from disk** (§7 still lists it; it needs rewriting
+  alongside an NDK reinstall). Rule learned: **commit probe code in the same step it compiles.**
 
 ## 7. Artifacts
 
@@ -167,7 +330,10 @@ was 100% on AC.
 | `tools/epdbridge/probe/ioctlmap.py` | annotate a dispatcher: cmd → arm → strings → calls |
 | `tools/epdbridge/probe/ebcdisp.py` | immediate compares in a function range (weak for jump tables — use `ioctlmap`) |
 | `tools/epdbridge/probe/vendor-colour.py` | vendor `oec_service` probe (`get`/`sweep`/`mode`/`sat`/`restore`/`codes`) |
-| `tools/epdbridge/probe/epdprobe.c` | raw `/dev/ebc` probe — **needs root**, unused |
+| `tools/epdbridge/probe/epdprobe.c` | raw `/dev/ebc` probe — **no longer on disk** (uncommitted, lost with the NDK); rewrite when a root session is authorised |
+| `downloads/goc7/device/config-4.19.157-perf-g9166c6b52b21.gz` (+ `config-4.19.157.txt`) | **the vendor's own kernel config**, read off the device via `/proc/config.gz` — largely gate G3 |
+| `downloads/goc7/device/oec_service-eac-appconfigs.txt` | the 42 `EACAppConfig` blobs (§17 knobs) |
+| `downloads/goc7/kernel-full` | gunzip of `boot.img`'s kernel; identical to `kernel-9661`, proves provenance |
 
 Stock-package decryption is `/tmp/decryptBoox/DeBooxUpx.py` (scratch, not in the repo —
 re-clone if the box has been cleaned). `colour-sweep/sweep.json` under the survey dir is
