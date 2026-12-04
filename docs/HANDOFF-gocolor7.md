@@ -1,6 +1,6 @@
 # HANDOFF — Onyx Book Go Color 7, Gen 1
 
-Resume point for work on this model. Updated 2026-12-05 (later session), after the first code of this
+Resume point for work on this model. Updated 2026-12-04 (later session), after the first code of this
 port: the Color 7 is a third `epdbridge` profile and the waveform-mode clamp exists, host-tested
 (`3ea4702`). **Read §0 before anything else** — step 0, its parse and that code task are all done, and
 this file's own claims have been wrong often enough that §4 is the running list (18 bullets when this
@@ -73,7 +73,7 @@ GC16's 335 ms against a requested DEEP_GC's 533 ms. Alongside it, the Settings p
 (`apps/epdsettings/`, Kotlin) were never touched and may still offer refused numbers. Both are host-
 testable, no device, no root, no approval.
 
-**Readiness for a test on a Go Color 7 Gen1, asked on 2026-12-06 — answer: not yet, and the two gates
+**Readiness for a test on a Go Color 7 Gen1, asked on 2026-12-04 — answer: not yet, and the two gates
 left are not code-quality ones.** Closed that day: `test/run.sh` is green (**182 cases, 0 failed**), on
 the host's clang *and* inside the product image under musl gcc 14, and the daemon **builds** (the
 container recipe in §6 — the NDK was never the blocker; `epdbridge.new`, ARM aarch64 static-pie, `gcc`
@@ -378,7 +378,7 @@ what those slots **look like**, which is a measurement on glass and no file can 
 kernel); `/proc/config.gz` captured (gate **G3** largely closed); panel geometry, node permissions,
 `sepdc`/`ebc` sysfs state and the vendor's `oec_service` knob set recorded in §17.
 
-1. ~~**Add a per-profile mode clamp in `epdbridge.c`.**~~ — **DONE 2026-12-05 (`3ea4702`)**; the
+1. ~~**Add a per-profile mode clamp in `epdbridge.c`.**~~ — **DONE 2026-12-04 (`3ea4702`)**; the
    hazard write-up below is kept because it is what the clamp is written against, and the remaining
    halves of this item are at the end of it. One site already exists: `ebc_send()`
    (`:169-188`) is every `0x700c` the daemon issues, and the `IS_PALMA` block inside it is the
@@ -570,7 +570,7 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
   them.
 * **`test/run.sh` was red since the first commit** (`7af2dce`), so its own promise — "exit 0 only
   when every case passes" — was never true of this tree: 4 of its cases failed on a clean checkout,
-  all `sleep_deadline`. **Fixed 2026-12-06**, and the diagnosis holds: the function's `deep_wait`
+  all `sleep_deadline`. **Fixed 2026-12-04**, and the diagnosis holds: the function's `deep_wait`
   parameter is in **seconds** (its only caller passes `deep_wait_s()`, which already multiplies
   `cfg_deep_sleep_min` by 60) while the four cases passed minutes and asserted `×60`. **The product
   code was right and the cases were wrong**, so the fix is 4 numbers in
@@ -586,7 +586,7 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
   because the summary is what the next session inherits, and this is the same disease as every other
   entry in this list: a claim about code, never run.
 * **"There is no payload tool on this machine, so reading the OTA needs a hand-rolled parser" is
-  false** (written into §21.5 and this file's §7 on 2026-12-05, and into §2 step 0's own history):
+  false** (written into §21.5 and this file's §7 on 2026-12-04, and into §2 step 0's own history):
   **`payload-dumper-go` is installed at `/opt/homebrew/bin/payload-dumper-go`** and step 0 already ran
   with it in ~90 s — which is where `downloads/goc7/imgs/system.img` came from, an artifact listed two
   rows below the claim in the same §7 table. So the open thread in §21.3 (SystemUI owns
@@ -649,11 +649,11 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
   The only honest form is the command, run it: `git rev-list --count origin/main..HEAD`.
 * **Where the daemon actually is:** `tools/epdbridge/cleanbuild/epdbridge.c`. Sections of this file
   and of `GO-COLOR-7.md` cite it as bare `epdbridge.c:NNN`, and those line numbers had already drifted
-  once (§2's retired note). The code written 2026-12-05 is at the profile block (`DEV_GOCOLOR7`,
+  once (§2's retired note). The code written 2026-12-04 is at the profile block (`DEV_GOCOLOR7`,
   `wave_c7_*`) and in `wave_ok`; `test/run.sh` runs its `HOSTTEST` blocks on the host.
 * Still untracked and should stay that way: `pi-session-*.html` at the repo root (an agent export,
   move it out or add it to `.gitignore`).
-* **The daemon builds, and it does not need the NDK** (checked 2026-12-06, after §2 step 2 assumed it
+* **The daemon builds, and it does not need the NDK** (checked 2026-12-04, after §2 step 2 assumed it
   did for two sessions). The toolchain is the container in `tools/epdbridge/builder.Dockerfile`:
   ```sh
   podman machine start                                        # the VM was down; libkrun, "default"
@@ -675,9 +675,16 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
   cleaning 76 indentation warnings is a commit of its own, not a side effect of a port.
   The suite also passes inside that image (`podman run … sh test/run.sh`), which is the closer claim:
   the pure blocks now compile and pass under **musl gcc 14**, not only under Apple clang.
-* **`read` truncates at 50 KB, and this file is 56 KB — so "read a doc, rewrite some lines, "
-  "write it back" from a script silently deletes its tail.** Caught on 2026-12-06 only because the
-  script's own `findIndex` missed a line that `grep` could see at line 684; the write never happened.
+* **Every date this work has been dated with has been one or two days in the future.** `date` on
+  this host says **Fri 4 Dec 2026**, yet the clamp's own code comments said `2026-12-05` (written at
+  18:08 today, committed as `3ea4702` at 18:12) and §0, §4 and §21.5 said `2026-12-06` in prose
+  written an hour ago. All of it is now `2026-12-04`, in `epdbridge.c`, both docs and
+  `GO-COLOR-7-PLAN.md`; `git log --format='%h %ad'` is the authority and the commits agree. It gets
+  its own entry for the same reason as everything else in this list: a wrong date is how today's
+  session reads as stale to the next one. Run `date` before dating anything.
+* **`read` truncates at 50 KB and this file is 56 KB, so a scripted read-modify-write of these
+  docs silently deletes their tail.** Caught on 2026-12-04 only because the
+  script's own `findIndex` missed a row that `grep` could see in §7; the write never happened.
   The rule for these three big docs (`HANDOFF` 56 KB, `GO-COLOR-7.md` 97 KB, `PLAN`): edit them with
   in-place tools (`edit`, or python opening the file itself), never through a truncated read. Check
   `wc -l` after any scripted edit of them.
@@ -707,7 +714,7 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
 | `tools/epdbridge/probe/wbf.py` | offline `.wbf` container reader — layout, slot table, sizes, `--table`/`--dump`/`--extract`/`--json`. Prints two structural checks every run (`layout check`: gaps/overlaps/EOF; `trailer`: the `c0 08 40 06` counts) and refuses rather than guesses on non-monotonic offsets |
 | `tools/epdbridge/probe/modemap.py` | framework mode → waveform index, resolved from the kernel's descriptor table + the file's `0x10` byte; `--dt` decides the Regal swap, `--all` dumps all 19 rows |
 | *(no tool, a recipe)* reading the vendor's Java | `apktool`/`baksmali` are **not installed**; use `~/Library/Android/sdk/build-tools/36.0.0/dexdump -d classes.dex`, then `LC_ALL=C grep` and a small script that slices one `Class descriptor` block out of the dump (§21 came out of that). Output is megabytes and contains binary strings, so never `awk` it raw |
-| `downloads/goc7/{imgs,vendorimg}/*.img` | scratch: `system` (2 350 972 928 B), `product`, `system_ext`, `vendor`, re-dumpable from `update.zip` in ~95 s (§19.1) — **do not commit**, ~3.8 GB. **`debugfs` is not on this host**; the container recipe is **verified** 2026-12-06 and two details matter (`e2fsprogs` alone ships no `debugfs` on Alpine, and `/usr/sbin` is not on the container PATH): `cd downloads/goc7 && podman run --rm -v "$PWD":/w -w /w alpine:3.22 sh -c 'apk add --no-cache e2fsprogs-extra >/dev/null && /usr/sbin/debugfs -R "ls /" /w/imgs/system.img'`. It shows a **super-style root**: `system`, `system_ext`, `vendor`, `product`, `res`, `onyxconfig` and **`waveform`** are entries at its root, so paths are `/system/…`, never `/priv-app`; reads clean (`dumpe2fs -h`: state clean, inode size 256). **Still open for §21.3:** `SystemUI` is *not* in `/system/priv-app` (holds `OnyxOtaService`) nor the head of `/system/app` (`OnyxLatinIME-release`) — try `system_ext` / `product`, whose images are on this disk too |
+| `downloads/goc7/{imgs,vendorimg}/*.img` | scratch: `system` (2 350 972 928 B), `product`, `system_ext`, `vendor`, re-dumpable from `update.zip` in ~95 s (§19.1) — **do not commit**, ~3.8 GB. **`debugfs` is not on this host**; the container recipe is **verified** 2026-12-04 and two details matter (`e2fsprogs` alone ships no `debugfs` on Alpine, and `/usr/sbin` is not on the container PATH): `cd downloads/goc7 && podman run --rm -v "$PWD":/w -w /w alpine:3.22 sh -c 'apk add --no-cache e2fsprogs-extra >/dev/null && /usr/sbin/debugfs -R "ls /" /w/imgs/system.img'`. It shows a **super-style root**: `system`, `system_ext`, `vendor`, `product`, `res`, `onyxconfig` and **`waveform`** are entries at its root, so paths are `/system/…`, never `/priv-app`; reads clean (`dumpe2fs -h`: state clean, inode size 256). **Still open for §21.3:** `SystemUI` is *not* in `/system/priv-app` (holds `OnyxOtaService`) nor the head of `/system/app` (`OnyxLatinIME-release`) — try `system_ext` / `product`, whose images are on this disk too |
 
 Stock-package decryption is `/tmp/decryptBoox/DeBooxUpx.py` (scratch, not in the repo —
 re-clone if the box has been cleaned). `colour-sweep/sweep.json` under the survey dir is

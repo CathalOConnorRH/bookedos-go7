@@ -488,7 +488,7 @@ exact tiling, mode map above. It answered **D3**'s structural half and left its 
 slots look like on glass) plus one hazard: the daemon never *pins* a temperature — it assigns the
 `0x1000` "read the sensor" sentinel — so the driver's own auto-read picks the waveform index on a
 14-temperature container (§20.3).
-The clamp that hazard and that map called for is **DONE too** (`3ea4702`, 2026-12-05): profile word
+The clamp that hazard and that map called for is **DONE too** (`3ea4702`, 2026-12-04): profile word
 `gocolor7`, `wave_c7_resolve()` at the file's only `ioctl(CMD_UPDATE)`, `wave_ok()` per-profile, 16
 host cases. Next device-free task is the vendor's own names for these modes — `refresh_mode_3` /
 `refresh_mode_4` in `oec_service`, mappable to driver numbers out of the APKs in `downloads/goc7/`

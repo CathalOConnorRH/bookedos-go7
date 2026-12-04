@@ -34,7 +34,7 @@ sh test/run.sh                              # 182 cases, exit 0 only when all pa
 
 Build it as `epdbridge.new`: `.gitignore` ignores that name, and not `epdbridge`, so the plain name
 leaves a 1.4 MB untracked binary in the tree. `gcc` is expected to be **quiet about errors and not
-quiet otherwise** — the baseline on 2026-12-06 is 0 errors and 95 `-Wall` warnings (76 of them
+quiet otherwise** — the baseline on 2026-12-04 is 0 errors and 95 `-Wall` warnings (76 of them
 `-Wmisleading-indentation`), none in the Color 7 profile block; diff against that rather than
 expecting a clean build. `sh test/run.sh` also runs inside this image (`podman run … sh test/run.sh`),
 which is the run worth trusting: it compiles the same pure blocks with the musl gcc the product gets.

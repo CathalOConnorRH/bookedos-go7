@@ -136,7 +136,7 @@ static int scr_w = 1264, scr_h = 1680;
    (boox-palma docs/research/CPU-BASELINE.md, 2026-11-20): waveforms 1 (DU), 2 (GC16) and 4 (A2), flags 0 (0x10000,
    the TCON's UI mode, paints it white; 0x200000 blanks it), update mode 0 or 1, the rectangle clipped to the panel;
    anything else becomes GC16 with flags 0. The Go 7 path is untouched.
-   The Go Color 7 (2026-12-05) is the third profile: same daemon, same 1264 x 1680 glass, but a
+   The Go Color 7 (2026-12-04) is the third profile: same daemon, same 1264 x 1680 glass, but a
    Moxion MXO1300 controller whose kernel resolves the outgoing waveform number through a table its
    own waveform file selects -- and five of the eleven waveforms this daemon asks for have no entry
    in it. Its rules are wave-only, in wave_c7_resolve below; everything else still follows the Go 7
@@ -318,7 +318,7 @@ static int ebc_scheme(int fd, int v) { if (IS_PALMA) return 0; return ioctl(fd, 
    Widened to 1..12 on 2026-09-17 after wave-probe.sh drove every one of them, 24 unpaced
    updates each, with zero driver errors and update_err still 0. Anything outside that
    measured range is still refused.
-   That measurement was made on a GO 7, and since 2026-12-05 it is per-profile: a Color 7 refuses
+   That measurement was made on a GO 7, and since 2026-12-04 it is per-profile: a Color 7 refuses
    the six numbers in that range that its own panel has no waveform for. Refusing rather than
    quietly remapping is deliberate here -- the config file is the user's statement of intent, and
    this function's log line is how they find out the panel cannot honour it, while ebc_send clamps

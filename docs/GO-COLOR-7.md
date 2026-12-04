@@ -1259,7 +1259,7 @@ why they are unrecoverable offline, and precisely what to dump: the count at `+0
 byte 0 of each `+0x9a8 + i*0xd0`.
 
 The porting consequence is concrete: **`epdbridge.c` never *pins* a temperature.** (Corrected
-2026-12-05, first written here as "never sets a temperature", which is false: the daemon assigns
+2026-12-04, first written here as "never sets a temperature", which is false: the daemon assigns
 `u.temp = 0x1000` at essentially every send site, and the struct's own comment names that sentinel
 — "degrees C, or 0x1000 = read the sensor"; one site does pin a literal 24. See
 `HANDOFF-gocolor7.md` §4.) On a 9 × 14
@@ -1421,7 +1421,7 @@ through `getTurbo()`, so it is not display decoration.
   `framework.jar` it appears only as `EACConfig.useRegalPlusMode` plus its getter and setter, and
   `isUseRegalPlusMode()` has **zero call sites** there. Searched with no hits: `framework.jar`,
   `services.jar`, `Settings.apk`, and `kcb-release.apk` (`com.onyx`, 10 dex). The obvious remaining
-  reader is SystemUI, and reaching it needs no new tooling (corrected 2026-12-06, an hour after this
+  reader is SystemUI, and reaching it needs no new tooling (corrected 2026-12-04, an hour after this
   paragraph claimed a hand-rolled payload parser was required): `payload-dumper-go` is installed at
   `/opt/homebrew/bin` and takes `-p <partition>`, which is how §19.1 dumped `vendor` in ~20 s and
   `system,product,system_ext` in ~75 s — so all three images are already under `downloads/goc7/imgs`.
