@@ -658,13 +658,13 @@ driver identity; waveform storage format and file paths; the true display chain.
 
 Done since that paragraph was written: the mode transform is read (§15) and the numbering
 hazard it exposes is documented (§16).  **And the two items below that were written as
-"needs the device" are now closed offline (§17)** — the `.wbf` was world-readable in
+"needs the device" are now closed offline (§20)** — the `.wbf` was world-readable in
 `/system/waveform/`, and the mode map is statically initialised `.data`, which a raw
 `Image` carries verbatim.  What is left genuinely needs eyes on glass.
 
 Still open, in the order that will pay:
 
-1. ~~the `.wbf`~~ **closed offline, §17**: layout proven by exact tiling, 9 waveform slots
+1. ~~the `.wbf`~~ **closed offline, §20**: layout proven by exact tiling, 9 waveform slots
    × 14 temperatures, and the mode map resolved to descriptor row 17 — no root was needed;
 2. the `w4` TCON sub-mode argument (5 vs 6 on the accepted paths, §16) — if colour mode is
    selected there rather than by LUT index, a probe must set it;
@@ -698,7 +698,7 @@ and the row of that table is chosen by a driver global that is filled in while p
 > these 19 descriptors are statically initialised.  Only the *row selector* (`+0x89c`) is
 > runtime state, and even that we do not have to read, because `get_glr16_mode_index`
 > (**0x551600**) derives the row from a byte of the `.wbf` itself.  The mode list this
-> section said required hardware is in `downloads/goc7/`; see §17.
+> section said required hardware is in `downloads/goc7/`; see §20.
 >
 > The lesson is worth keeping: "this value is computed at boot" is a claim about a
 > symbol, and it needs to be checked against *how* it is initialised before it is used to
@@ -727,7 +727,7 @@ Two corrections to §12 follow, and both matter for the probe:
 
 This closed decision **D3**'s evidence question — which refresh/colour modes are
 *honestly offerable* is a property of the `.wbf` shipped with this build — and the answer
-is now read out of that file rather than awaited from hardware: §17.
+is now read out of that file rather than awaited from hardware: §20.
 
 ## 16. Waveform numbering: two enums that collide (2026-12-03)
 
@@ -1088,21 +1088,22 @@ the `.wbf` is the artifact and is the only one worth committing (or checksumming
 > survives, but `update.zip` itself is 1.8 GB in the same ignored directory. If this box is the only copy,
 > the restore set and the waveforms should get a second home before anything else is attempted.
 
-## 17. The waveform file and the mode map, both offline (2026-12-04)
+## 20. The waveform file and the mode map, both offline (2026-12-04)
 
 Everything in this section came from `downloads/goc7/` with no device attached, and it
 closes §14 items 1 and 4. Two tools now carry the reasoning:
 `tools/epdbridge/probe/wbf.py` (container) and `tools/epdbridge/probe/modemap.py` (mode map).
 
-### 17.1 `eink_waveform.wbf` layout
+### 20.1 `eink_waveform.wbf` layout
 
 | region | bytes | contents |
 |---|---|---|
 | `0x00` | 48 | header; magic `5f ef 75 43 46 26` (`_.uCF&`) |
-| `0x30` | 16 | `00 03 06 09 0c 0f 12 15 18 1b 1e 21 26 2b 30 47` — ascending, step 3 then 5 then a jump to 0x47; **not interpreted**, and not the temperature thresholds (14 of those, and the driver keeps them in a parsed runtime table, §17.3) |
+| `0x30` | 16 | `00 03 06 09 0c 0f 12 15 18 1b 1e 21 26 2b 30 47` — ascending, step 3 then 5 then a jump to 0x47; **not interpreted**, and not the temperature thresholds (14 of those, and the driver keeps them in a parsed runtime table, §20.3) |
 | `0x40` | 43 | `0x2a` = 42, then the material string **`570_VSK012_HV2E01_EC070KC1U3_SC1452-G_ONYX`** |
-| `0x6c` | 36 | mode table: 9 entries, 24-bit file offset + 1 tag byte |
-| `0x90` | 1024 | 9 temperature regions of 14 entries, same encoding |
+| `0x6c` | 36 | mode table: 9 entries of `u24 file offset + u8 tag`, pointing at that mode's temperature table (`0x90, 0x100, 0x170 … 0x410`) |
+| `0x90` | 952 | nine temperature tables, **stride `0x70`**, each `14 × 4 B` of `u24 offset + u8 tag` followed by **`0x38` bytes of zero** — the stride has room for **28** temperatures and this file uses 14 (verified: all nine pads are zero, so the spare half is reserved, not data). Ends `0x448` |
+| `0x448` | 72 | mostly zero, but not all: `… 00 01 00 b0 04 b0 04 c0 08 40 06 00 00 00 00 00 77`. **Uninterpreted** — see the trailer note below |
 | `0x490` | 598 454 | the waveform blobs themselves |
 
 Field names are not guessed. The driver prints them at **0x320aecc** —
@@ -1136,7 +1137,37 @@ Blob *content* comes in two shapes, and only the first is legible:
   uniform and the fields are **not decoded**. Anything in this repo that needs the actual
   phase voltages (rather than the mode index) still needs this decode or a rooted trace.
 
-### 17.2 The mode map, which §15 said needed hardware
+There is a **trailer**, measured across all 121 blobs rather than spotted, and **not decoded**.
+`c0 08 40 06` sits exactly **10 bytes from the end of 119 of 121 blobs**, and everything after it
+is one of exactly two shapes:
+
+| blobs | the bytes after `c0 08 40 06` | the 2 bytes before it |
+|---|---|---|
+| 106 | `00 00 00 00 00 77` | `b0 04` |
+| 13 | `00 00 d0 00 1e 19` | `fb 1e` |
+| 2 | *absent* | — |
+
+The two exceptions are the aliased mode-6 blob (canonical `(6,8)`, shared by temps 8…13) and
+`(8,13)` — and both are blobs whose *extent* is already known to be special: the first is the
+file's only alias, the second is the last blob in the file, so its size is a lower bound against
+EOF rather than a measured delta. A trailer that goes missing in exactly the two blobs whose
+boundaries are least certain is therefore weak evidence of a real absence, which is the main
+reason this is recorded as counts and not as a finding about the format.
+
+Two bounds on how far to trust it. Nothing here says "the frame count is at offset X": the
+two-byte variation (`b0 04` / `fb 1e`) could be a length, a checksum or a mode flag, and the
+size rule above measures **blob start to next distinct blob start**, so a trailer is folded
+into every reported size and the 119/121 split is measured on data whose end is inferred, not
+stated. The flip side is that §20.2's mode map does not depend on the trailer at all, so getting
+it wrong costs a decode, not the mode list.
+
+`wbf.py` prints both of these checks (`layout check`, `trailer`) on every run, and they are the
+reason the tool exists in its present form: the first version's tiling check compared blob bytes
+against `file size − w.modes[0][0]`, but that field is mode 0's **temperature-table** pointer
+(`0x90`) rather than the start of the blob area (`0x490`), so it declared a correctly parsed file
+broken. A self-check that argues against the right answer is worse than no self-check.
+
+### 20.2 The mode map, which §15 said needed hardware
 
 `.wbf` byte **`0x10`** is `waveform_mode_version` (the printf names the offset), and it is
 **22** here. `get_glr16_mode_index` (**0x551600**) walks 19 statically-initialised
@@ -1164,6 +1195,18 @@ So the honest sentence for the UI is: **modes {0, 1, 2, 4, 5, 7, 11, 13, 15, 16}
 waveform on this panel; 3, 6, 8, 9, 10, 12 do not.** §12's `{1, 2, 4, 0xff}` was telemetry
 from one code path and must not be used as the mode list.
 
+What makes this actionable rather than academic is that the bridge numbers its outgoing waves
+`WAVE_*` (`epdbridge.c:207-227`) and writes them straight into `ebc_update.waveform_mode`, so the
+kernel indexes them with this map: `WAVE_GC4`=3, `WAVE_REAGL`=6, `WAVE_DU4`=8,
+`WAVE_REAGL_PLUS`=9 and `WAVE_DEEP_GC`=12 are all refused here, and `WAVE_DEEP_GC` has **25
+references** in the daemon. `wave_ok()` (`:235-243`) is the config-side whitelist and accepts
+**1…12 + 255** on the strength of a measurement made on a *Go 7* — "`wave-probe.sh` drove every
+one of them, 24 unpaced updates each, with zero driver errors" — so six of the numbers it passes
+have no entry on this panel. Its own comment describes what happens outside its range ("resolve to
+whatever row the driver's version-specific transform happens to land on" — that transform is the
+lookup at 0x551530, named in the table above) and it is a global rather than per-profile, which is
+the whole reason §16 asked for a per-profile list. Both sites are in `HANDOFF-gocolor7.md` §2 step 1.
+
 Three details that had to be read rather than assumed:
 
 * **The Regal swap does not fire on this device.** The call site (0x5428ec) has **two**
@@ -1173,9 +1216,13 @@ Three details that had to be read rather than assumed:
   **`waveform_file_format`** (store at 0x55878c), and it is absent from both shipped DTs,
   so it defaults to 0, `b.lt` is taken, and `map[5]`/`map[16]` keep their stored values.
   Applying the swap would have mis-stated exactly two modes. `+0x888` cannot rescue the
-  case either way: it is written through a computed offset (no `strb [x?, #0x888]` exists in
-  the image) so it is unreadable offline, and a first guard can only ever *permit* a swap,
-  never force one past a second guard that already fails.
+  case either way: a first guard can only ever *permit* a swap, never force one past a second
+  guard that already fails — and it is unreadable offline besides. Fields this deep are written
+  through computed offsets (`strb w1, [x0, x9]` with `mov x9, #0x2300`, as `set_temp` does at
+  0x5351ec), so a search for `strb [x?, #0x888]` finds nothing; and the five `mov #0x888` that
+  *do* exist are not offsets at all — 0xbdb388 and 0xf28a6c pass 0x888 as a **source line number**
+  to the printk helper at 0xd0c10, alongside a format string. Checked rather than assumed, because
+  a reader grepping for 0x888 finds those and would reasonably doubt the note.
 * **Two sentinels, not one.** Selector `0xffffffff` means *not yet looked up*
   (`cmn w2, #1`, 0x55161c); `0x7fffffff` means *lookup failed* (0x5517d4). Conflating them
   hides the real failure: if the kernel does not know the panel's `mode_version`, **every**
@@ -1187,7 +1234,7 @@ Corroboration rather than assumption: rows 7 and 11 contain indices 9 and 10, im
 for a 9-slot file, so `mode_version` is doing real selection; a table that could be matched
 by eye would not filter that way.
 
-### 17.3 Temperature: 14 variants per mode, and the bridge never picks one
+### 20.3 Temperature: 14 variants per mode, and the bridge never picks one
 
 Blob size falls steeply with `temp` index — **every** mode's temp-0 blob is larger than its
 temp-13 blob, by factors `1.97, 5.68, 3.80, 3.81, 4.46, 4.44, 1.34, 3.80, 3.30` — but it is
@@ -1217,7 +1264,7 @@ which index that is on this panel. A probe that reads back the chosen `temp` ind
 temperature is a five-minute measurement with real consequences for grey accuracy, and it
 belongs in the first session that has `/dev/ebc`.
 
-### 17.4 What is still not known, and how each one closes
+### 20.4 What is still not known, and how each one closes
 
 * the checksum algorithm — the driver has five distinct checksum faults (`cs1`, `cs2`,
   `temp region`, `mode tab`, `temp region pointer`) and none of sum/xor/crc8-07/0x31/0x8c

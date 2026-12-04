@@ -23,10 +23,13 @@ Layout, as verified against the shipped Color 7 file (sha256 85a613f4...):
 
   0x00  header, 0x30 bytes                     magic 5f ef 75 43 ('_.uCF&')
   0x44  material string, 40 bytes              '..._EC070KC1U3_SC1452-G_ONYX'
-  0x6c  mode table, mode_num x u32             24-bit file offset + 1 tag byte
-        (the table ends exactly where the first mode's region begins)
-  per mode  temp_num x u32, same encoding      temperature -> blob offset
-  blobs   per (mode, temp), sized by the delta to the next offset
+  0x6c  mode table, mode_num x u32             24-bit file offset + 1 tag byte.  The
+        offset points at that mode's TEMP TABLE, not at a blob.
+  per mode  a temp table at stride 0x70, holding temp_num x u32 (blob offset + tag)
+        and zero-padded to the stride: 0x70/4 = 28 slots, and this file fills 14.  The
+        spare half being all zero in all nine tables is what says "reserved", not "we
+        parsed it wrong".
+  blobs   per (mode, temp), sized by the delta to the next distinct offset
 
 NOT claimed: the tag byte is *not* confirmed to be a checksum.  The driver has five
 distinct checksum errors (`cs1`, `cs2`, `temp region`, `mode tab`, `temp region
@@ -131,6 +134,89 @@ class Wbf:
             out[(m, t)] = (o, nxt[o] - o, (m, t) != first_at[o], o == order[-1])
         return out
 
+    def table_shape(self):
+        """Measured stride and capacity of the temperature tables, from the mode-table
+        pointers themselves.  Reported because it is the one number that distinguishes
+        'this container uses 14 temperatures' from 'we misread the table': a stride of
+        0x70 leaves room for 28 entries, and the spare half being zero in every table is
+        what makes 'reserved' a fact rather than a hope."""
+        tabs = sorted(off for off, _ in self.modes if off)
+        strides = sorted({tabs[i + 1] - tabs[i] for i in range(len(tabs) - 1)})
+        pad = [self.data[tabs[i] + self.temp_num * ENT_MS:tabs[i + 1]]
+               for i in range(len(tabs) - 1)]
+        return {
+            "table_count": len(tabs),
+            "stride": [hex(s) for s in strides],
+            "capacity_temps": strides[-1] // ENT_MS if strides else None,
+            "used_temps": self.temp_num,
+            "pad_all_zero": all(p == b"\x00" * len(p) for p in pad) if pad else None,
+        }
+
+    def verify(self):
+        """Prove or refute the layout by interval arithmetic, which is the only offline
+        proof available (the driver never prints a length).
+
+        This exists because the one-line check it replaces was wrong and said so loudly:
+        it compared total blob bytes against 'file size minus w.modes[0][0]', but that
+        field is mode 0's *temperature-table* pointer (0x90), not the start of the blob
+        area (0x490), so a perfectly tiled file reported 'GAP -- the layout above is
+        wrong'.  Wrong self-checks are worse than none: this one argued against a correct
+        parse, and a reader trusting it would go looking for a bug that was not there.
+        """
+        blobs = sorted({(o, o + s) for o, s, _, _ in self._sizes.values()})
+        gaps = [(hex(blobs[i][1]), hex(blobs[i + 1][0]), blobs[i + 1][0] - blobs[i][1])
+                for i in range(len(blobs) - 1) if blobs[i + 1][0] > blobs[i][1]]
+        overlaps = [(hex(blobs[i][1]), hex(blobs[i + 1][0]))
+                    for i in range(len(blobs) - 1) if blobs[i + 1][0] < blobs[i][1]]
+        blob_bytes = sum(b - a for a, b in blobs)
+        head = blobs[0][0] if blobs else 0
+        return {
+            "distinct_blobs": len(blobs),
+            "blob_bytes": blob_bytes,
+            "header_and_tables_bytes": head,
+            "sum": blob_bytes + head,
+            "file_size": len(self.data),
+            "gaps": gaps,
+            "overlaps": len(overlaps),
+            "ends_at_eof": bool(blobs) and blobs[-1][1] == len(self.data),
+            # the mode table must butt up against the first temperature table, and each
+            # temperature table must butt up against the next -- two adjacency facts that
+            # no offset in this format otherwise confirms
+            "mode_table_adjacent": self.tbl + self.mode_num * ENT_MS == min(
+                off for off, _ in self.modes if off),
+        }
+
+    def trailer(self, key=b"\xc0\x08\x40\x06"):
+        """Structure near the end of each blob, reported as counts only.
+
+        Observed on the shipped Color 7 file, not decoded: `c0 08 40 06` sits exactly 10
+        bytes from the end of 119 of 121 blobs, and everything after it is one of exactly
+        two shapes (`00 00 00 00 00 77` x106, `00 00 d0 00 1e 19` x13).  The two blobs with
+        no key at all are (6,8)-(6,13) -- the aliased 94-byte blob -- and (8,13), so the
+        exceptions are the same blobs that are anomalous in every other measurement here.
+        That correlation is why this is reported: a future decode of frame counts should
+        start at the trailer and should explain those two first.  No field is claimed."""
+        out = {"key": key.hex(), "present": 0, "absent_pairs": [], "distance": set(),
+               "tail_shapes": {}, "head_shapes": {}}
+        seen = set()
+        for (m, t), (o, s, al, last) in sorted(self._sizes.items()):
+            if (o, s) in seen:
+                continue
+            seen.add((o, s))
+            body = self.data[o:o + s]
+            i = body.rfind(key)
+            if i < 0:
+                out["absent_pairs"].append((m, t))
+                continue
+            out["present"] += 1
+            out["distance"].add(s - i)
+            out["tail_shapes"][body[i + len(key):].hex(" ")] = \
+                out["tail_shapes"].get(body[i + len(key):].hex(" "), 0) + 1
+            out["head_shapes"][body[max(0, i - 2):i].hex(" ")] = \
+                out["head_shapes"].get(body[max(0, i - 2):i].hex(" "), 0) + 1
+        out["distance"] = sorted(out["distance"])
+        return out
+
     def summary(self):
         pop = [k for k in self._sizes]
         uniq = sorted(set(o for o, _, _, _ in self._sizes.values()))
@@ -152,7 +238,27 @@ class Wbf:
             "blob_size_min": sizes[0],
             "blob_size_max": sizes[-1],
             "blob_size_median": sizes[len(sizes) // 2],
+            "temp_table": self.table_shape(),
         }
+
+    def report(self):
+        """Summary plus the two structural checks, in human form."""
+        for k, v in self.summary().items():
+            print(f"{k:20} {v}")
+        v = self.verify()
+        print(f"\nlayout check   {v['distinct_blobs']} blobs, {v['blob_bytes']} B + "
+              f"{v['header_and_tables_bytes']} B tables = {v['sum']} B, file {v['file_size']} B")
+        ok = (not v["gaps"] and not v["overlaps"] and v["ends_at_eof"]
+              and v["sum"] == v["file_size"])
+        print(f"               gaps={v['gaps']} overlaps={v['overlaps']} "
+              f"ends_at_eof={v['ends_at_eof']} -> {'EXACT TILING' if ok else 'NOT EXACT'}")
+        t = self.trailer()
+        print(f"trailer        {t['key']} at {len(t['head_shapes'])} distance(s) from end "
+              f"{t['distance']}: {t['present']}/{v['distinct_blobs']} blobs")
+        for shape, c in sorted(t["tail_shapes"].items(), key=lambda kv: -kv[1]):
+            print(f"               {c:4d}x  ...{t['key']} {shape}")
+        if t["absent_pairs"]:
+            print(f"               no trailer at all: {t['absent_pairs']}")
 
 
 def main():
@@ -174,16 +280,7 @@ def main():
         return
 
     if not (a.table or a.dump or a.extract):
-        for k, v in w.summary().items():
-            print(f"{k:20} {v}")
-        print("\nmode table ends where the first region begins:",
-              hex(w.tbl + w.mode_num * ENT_MS), "==", hex(w.modes[0][0]),
-              "->", "OK" if w.tbl + w.mode_num * ENT_MS == w.modes[0][0] else "MISMATCH")
-        end = max(o for o, _, _, _ in w._sizes.values())
-        last = w.data[end:]
-        print("blobs tile to EOF:",
-              "OK" if sum(s for _, s, al, _ in w._sizes.values() if not al) == len(w.data) - w.modes[0][0]
-              else "GAP -- the layout above is wrong")
+        w.report()
 
     if a.dump is not None:
         m, t = a.dump
