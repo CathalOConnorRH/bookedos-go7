@@ -95,6 +95,20 @@ below it.
   (`WAVE_*`, `epdbridge.c:207-227`) go straight into the ioctl field that this map indexes, and
   **3, 6, 8, 9 and 12 have no waveform here** — `WAVE_DEEP_GC`=12 among them, with 25 references.
   `wave_ok()` whitelists 1…12 on a probe run on a *Go 7*. §2 step 1.
+* **The vendor's refresh-mode chain is mapped end to end, and it names a second control path.**
+  `refresh_mode_*` is a slot name; `SysUIConfig.refreshConfigMap` resolves it to
+  `Constant.UPDATE_MODE_*` (**0 NORMAL, 1 DU, 2 A2, 3 REGAL, 4 X, 5 REGAL+, -1 UNKNOWN**) — the driver's
+  input space, not ours — and the framework then drives the panel over a **JSON pipe at
+  `/dev/onyx/epdc-listener`** as well as by ioctl. The Color 7 inherits the base map unchanged, and the
+  live `oec_service` dump shows readers on **A2** and everything else on **NORMAL**. §21.
+* **A question for the glass, opened by the same work:** the shipped picker offers `mode 3` (REGAL,
+  via `refresh_mode_2`) and §20.2 says this panel refuses 3. Four sibling colour/tablet overlays delete
+  that slot and promote A2 into it; the Color 7 did not. Either the vendor entry is inert on colour or
+  our read of the on-disk `.wbf` is not the runtime story. §21.4.
+* **`downloads/goc7/update.zip` is a full A/B OTA** (`payload.bin`, 1 824 765 052 B, byte-identical to
+  `update.upx`), so SystemUI and every other partition are available offline — the remaining reader of
+  `useRegalPlusMode` is almost certainly in there. Needs a payload-header parser; no `7z`, `binwalk`,
+  `payload_dumper` or python `protobuf` installed.
 * Two tools carry the reasoning: `tools/epdbridge/probe/wbf.py` (container, sizes, and two structural
   checks it prints every run) and `tools/epdbridge/probe/modemap.py` (mode map, `--dt` settles the
   Regal swap, `--all` dumps all 19 rows). Both offline. Note that `wbf.py`'s first tiling check was
@@ -406,9 +420,20 @@ kernel); `/proc/config.gz` captured (gate **G3** largely closed); panel geometry
    9 waveform slots × 14 temperatures, 32 grey levels, and the mode map in the bullet list above.
    Two things it did *not* answer, both needing glass or root: what slots 3…8 look like, and which
    temperature index the driver chooses at room temperature (§20.3).
-4. **Cross-check the vendor's mode names against the driver's**: `oec_service` speaks `refresh_mode_3` /
-   `refresh_mode_4` (§17) while the kernel speaks numbers (§12/§15/§16). That mapping is framework-side and
-   is probably readable out of the APKs in `downloads/goc7/` without any device.
+4. ~~**Cross-check the vendor's mode names against the driver's**~~ — **DONE offline, no device
+   (§21)**. The answer, in one line: `refresh_mode_*` is a *slot name*, `SysUIConfig.refreshConfigMap`
+   turns it into a `{mode, title, turbo}` and the `mode` inside is
+   `android.onyx.optimization.Constant.UPDATE_MODE_*` (**0 NORMAL, 1 DU, 2 A2, 3 REGAL, 4 X, 5 REGAL+,
+   -1 UNKNOWN**) — the same space §20.2's driver table is keyed by, *not* the bridge's `WAVE_*` space.
+   The Color 7 inherits the base map unchanged (`gocolor7_systemui.json` has three unrelated keys), so
+   slot 1 = REGAL+ (5), slot 2 = REGAL (3), slot 3 = A2 (2), slot 4 = NORMAL (0), and on the live unit
+   readers resolve to **A2** and everything else to **NORMAL**. Two things came out of it that are worth
+   more than the mapping itself, both in §21: the framework drives the panel over a **JSON pipe at
+   `/dev/onyx/epdc-listener`** as well as by ioctl (a second injection point, and a plaintext
+   observation point for G1a), and **mode 3 is in the shipped picker while §20.2 says this panel refuses
+   it** — a question for the glass, not a finding. Also unblocked: `downloads/goc7/update.zip` is a full
+   A/B OTA, so SystemUI and every other partition are readable offline once a payload parser exists
+   (none on this machine yet, and no `7z`/`binwalk`/`payload_dumper`).
 (Retired from this list: "name the five SEND_UPDATE entry points" and "LUT index → panel
 data" — the arms are mapped (§12), and the LUT question was overtaken by §13/§15 when the `.wbf`
 became the thing to read. **The `.wbf` has now been read (§20), so that framing is retired too**:
@@ -600,11 +625,12 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
 | `tools/epdbridge/probe/vendor-colour.py` | vendor `oec_service` probe (`get`/`sweep`/`mode`/`sat`/`restore`/`codes`) |
 | `tools/epdbridge/probe/epdprobe.c` | raw `/dev/ebc` probe — **no longer on disk** (uncommitted, lost with the NDK); rewrite when a root session is authorised |
 | `downloads/goc7/device/config-4.19.157-perf-g9166c6b52b21.gz` (+ `config-4.19.157.txt`) | **the vendor's own kernel config**, read off the device via `/proc/config.gz` — largely gate G3 |
-| `downloads/goc7/device/oec_service-eac-appconfigs.txt` | the 42 `EACAppConfig` blobs (§17 knobs) |
+| `downloads/goc7/device/oec_service-eac-appconfigs.txt` | the 40 `EACAppConfig` blobs (§17 knobs); §21.4 reads `refreshModeIndex` / `updateMode` / `supportRegal` out of them — note it is a **slice**, not the whole app config |
 | `downloads/goc7/kernel-full` | gunzip of `boot.img`'s kernel; identical to `kernel-9661`, proves provenance |
 | **`downloads/goc7/waveform/eink_waveform.wbf`** | **the colour/refresh waveforms**, 599 622 B, sha256 `85a613f40daced2668dc05a45e88d5f0af5ebb018e42d46c4b0d5717c548c08f` — from `/waveform/` inside `system.img`. **Deliberately not committed**: `downloads/` is gitignored by design (`.gitignore:19`, "inputs each builder supplies from their own device or download"), so this is another vendor blob and the sha256 above is the reproducibility contract. Re-derive in ~90 s with the `debugfs` recipe in §2 of this file, then check the hash before trusting §20 |
 | `tools/epdbridge/probe/wbf.py` | offline `.wbf` container reader — layout, slot table, sizes, `--table`/`--dump`/`--extract`/`--json`. Prints two structural checks every run (`layout check`: gaps/overlaps/EOF; `trailer`: the `c0 08 40 06` counts) and refuses rather than guesses on non-monotonic offsets |
 | `tools/epdbridge/probe/modemap.py` | framework mode → waveform index, resolved from the kernel's descriptor table + the file's `0x10` byte; `--dt` decides the Regal swap, `--all` dumps all 19 rows |
+| *(no tool, a recipe)* reading the vendor's Java | `apktool`/`baksmali` are **not installed**; use `~/Library/Android/sdk/build-tools/36.0.0/dexdump -d classes.dex`, then `LC_ALL=C grep` and a small script that slices one `Class descriptor` block out of the dump (§21 came out of that). Output is megabytes and contains binary strings, so never `awk` it raw |
 | `downloads/goc7/{imgs,vendorimg}/*.img` | scratch: `system` (2.35 GB), `product`, `system_ext`, `vendor`, re-dumpable from `update.zip` in ~90 s — **do not commit**, ~3.8 GB |
 
 Stock-package decryption is `/tmp/decryptBoox/DeBooxUpx.py` (scratch, not in the repo —

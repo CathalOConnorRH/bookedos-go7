@@ -1281,3 +1281,157 @@ belongs in the first session that has `/dev/ebc`.
 
 None of these blocks writing the profile. All of them block shipping a mode list as though
 it were measured.
+
+## 21. The refresh-mode chain, end to end, offline (2026-12-04)
+
+§16 stopped at "two enums collide" and §20.4 left open what a JSON `mode` actually *is*. Both are
+closed now from bytecode and shipped JSON, with no device attached. The short version: the numbers in
+`systemui.json` are the vendor's Java enum — the same space §20.2's driver table is keyed by — and the
+framework has a **second, non-ioctl route to the panel** that the bridge has to know exists.
+
+### 21.1 The enum, read off the class rather than inferred
+
+`android.onyx.optimization.Constant`, as static field initialisers in `framework.jar`:
+
+| constant | value | constant | value |
+|---|---|---|---|
+| `UPDATE_MODE_UNKNOWN` | -1 | `UPDATE_MODE_REGAL` | 3 |
+| `UPDATE_MODE_NORMAL` | 0 | `UPDATE_MODE_X` | 4 |
+| `UPDATE_MODE_DEFAULT` | 0 | `UPDATE_MODE_REGAL_PLUS` | 5 |
+| `UPDATE_MODE_DU` | 1 | `APP_UPDATE_MODE_DEFAULT` | 1 |
+| `UPDATE_MODE_A2` | 2 | | |
+
+That table is not an inference, because the vendor ships its own decoder:
+`EACUtils.updateModeToString(int)` is a six-arm switch returning exactly those names, with
+`UPDATE_MODE_UNKNOWN` on the default arm. So *this* is the domain of a `mode` integer, and §20.2's
+left column is the same domain — which is why the two tables matched numbers without either section
+saying so at the time. The kernel is handed a framework update mode and converts it
+(`get_glr16_mode_index`); it is not handed a LUT slot.
+
+Two more numberings live in the same stack and none of them agree:
+
+* `android.onyx.RefreshModeUI` (`<clinit>`, `framework.jar`) is **HD 0, DU 1, REGAL_PLUS 2,
+  SMOOTH 3, NEW_SPEED 4**. Note `RefreshModeUI.REGAL_PLUS` is 2 while `UPDATE_MODE_REGAL_PLUS` is 5.
+* The `title` strings in `systemui.json` are those UI names used as **labels**, attached to modes
+  that are not their ordinals: `{mode 5, title "REGAL_PLUS"}`, `{mode 3, title "HD"}`,
+  `{mode 2, title "NEW_SPEED"}`. A reader who decoded `"HD"` as `HD = 0` would be wrong twice over.
+
+So a bare "mode" in this stack is ambiguous four ways (kernel `WAVE_*`, `UPDATE_MODE_*`,
+`RefreshModeUI` ordinal, JSON `title`) and only the second one is a payload. This is §16's collision
+rule, now with the full cast list.
+
+### 21.2 The chain, and the pipe nobody mentioned
+
+`EACBaseRefreshImpl.caculateRefreshConfig(EACRefreshConfig)` is the decision point, and it is short
+enough to transcribe from the smali:
+
+```java
+RefreshModeIndex idx = RefreshModeIndex.toEnum(cfg.getRefreshModeIndex());
+int mode  = cfg.getUpdateMode();
+int turbo = cfg.getTurbo();
+if (idx != RefreshModeIndex.NONE) {
+    RefreshModeData d = SysUIConfig.getRefreshConfigByIndex(idx.name().toLowerCase());
+    if (d != null) return d;          // the JSON map wins
+}
+RefreshModeData d = new RefreshModeData();
+d.setMode(mode); d.setTurbo(turbo);   // the per-app raw int is only a fallback
+return d;
+```
+
+**The alias wins; the raw int is the fallback.** That matters because both are shipped in the same
+per-app JSON object and only one of them is live. Then `RefreshModeData.getMode()` fans out to:
+
+* `EACUtils.applySFDebouncer(pkg, mode, delay, forceDelay, gcInterval)`;
+* `TabletEACRefreshImpl.applyAppScopeUpdateMode(pkg, mode)`;
+* `PipeMessage.epdcHookUpdateMessage(...)`, whose fields are
+  `{msg, updateMode, pkgName, clsName, pid, viewType, drawCount, eventAction, eventType, keyCode,
+  activityState, screenNoteState}` with `MSG_EPDC_UPDATE = 0` — and
+  `EACUtils.writePipeMsg(PipeMessage)` **serialises it with FastJSON and writes the UTF-8 bytes to
+  `Constant.PIPE_FILE_PATH`, which `<clinit>` initialises to `/dev/onyx/epdc-listener`**
+  (`/dev/onyx/listener` is a different, sibling constant).
+
+So the vendor's refresh mode reaches the display stack as a JSON line on a character device, not only
+through `ioctl(CMD_UPDATE)`. Consequences, in the order that will bite:
+
+1. Our bridge and the stock stack are **two injection points into one panel**. A bridge update and a
+   vendor update are indistinguishable on the glass, which is exactly what a measurement session must
+   not get wrong: "mode 2 did nothing" and "the vendor overwrote my mode 2" look identical in a photo.
+2. The listener is also a **read-only observation point**, and a better one than anything in §14:
+   whatever the stock UI asks for arrives as plaintext JSON. §17 found `/dev/onyx` itself stat-denied,
+   so the node's permissions are unmeasured; note that *writing* it is a write, and rule 1 stands.
+3. `updateMode` in that JSON is in `UPDATE_MODE_*` space. The moment anyone wires the bridge to the
+   same field name, §16's trap is armed.
+
+### 21.3 What the Color 7 actually maps, and how its siblings differ
+
+`ConfigLoader.loadObjectByPartialReplace(cls, overrideName, baseName)` was read to be sure of the
+merge direction, because it is easy to get backwards:
+
+* `if (isEmpty(cfg(override))) return loadObjectByName(cls, base)`;
+* `if (isEmpty(cfg(base)))` logs `"loadObjectByPartialReplace failed, base config is missing"` and
+  returns **null** — a device overlay without its base does not fall back to defaults, it yields no
+  config object at all;
+* otherwise both are parsed and **every top-level key of the override is `put` into the base**, which
+  is then deserialised. Per **top-level key**, not per nested field: an overlay that redefines
+  `refreshConfigMap` replaces the whole map, it cannot add one entry to it.
+
+`gocolor7_systemui.json` contains three keys in total —
+`{activePenType: "optional", hasSideButton: true, systemUIMode: 0}` — none of them refresh-related.
+**So the Color 7 inherits the base map verbatim**, and the base map is:
+
+| slot | `mode` | `title` | name via `updateModeToString` | `turbo` |
+|---|---|---|---|---|
+| `refresh_mode_1` | 5 | REGAL_PLUS | REGAL+ | absent |
+| `refresh_mode_2` | 3 | HD | REGAL | absent |
+| `refresh_mode_3` | 2 | NEW_SPEED | A2 | absent |
+| `refresh_mode_4` | 0 | HD | NORMAL | absent |
+
+with `refreshConfig` (the per-app picker) = `[refresh_mode_1, refresh_mode_2, refresh_mode_3]`,
+`refreshConfigForSystemApp` = `[refresh_mode_4, refresh_mode_3]`,
+`refreshMigrateMap` = `{0:3, 1:2, 2:2, 3:3, 4:2}` and
+`refreshMigrateMapForSystemApp` = `{0:0, 1:2, 2:2, 3:2, 4:2}` (a legacy 0-4 stored setting migrated
+into this same enum).
+
+Of the 16 device overlays shipped in this `framework-res`, 10 override the map, and the split is
+informative:
+
+| devices | slot 2 | slot 3 | slot 5 |
+|---|---|---|---|
+| `go103`, `noteair3`, `notex3`, `notex3pro`, `notex3s`, **`palma2`** | `{3, HD}` | `{2, NEW_SPEED, turbo 2}` | — |
+| `noteair3c`, `notex3c`, `t10c`, `t10cplus` | `{2, NEW_SPEED, **turbo 5**}` | *key absent* | `t10cplus` only: `{2, SMOOTH, turbo 7}` |
+| `gocolor7` | inherited `{3, HD}` | inherited `{2, NEW_SPEED}` | — |
+
+Two readings. `turbo` (0/2/5/7) only ever appears beside `mode 2` = A2, so it is a sub-parameter of
+the A2 path rather than a fourth mode; and the four `c`-suffixed, tablet-leaning devices **drop mode 3
+from the map entirely** and promote A2 into its slot. `turbo` reaches `EInkHelper` and `OECService`
+through `getTurbo()`, so it is not display decoration.
+
+### 21.4 Two tensions this opens, and how each one closes
+
+* **Mode 3 is offered, and §20.2 says this panel refuses it.** The inherited `refreshConfig` picker
+  contains `refresh_mode_2` = mode 3 = REGAL, while §20.2's row for `mode_version 22` refuses 3
+  (`map == -1`, which the caller turns into `0xff` = "keep the waveform you have"). A shipping product
+  that offers a dead picker entry is unlikely, so one of these is not the runtime story: the `.wbf` on
+  disk is not the one loaded, or the colour path converts before `get_glr16_mode_index`, or the picker
+  entry is genuinely inert on colour — which is what the `c`-devices' map edit suggests someone
+  concluded. It is answerable from the glass without root: select that entry, drive an update, and look
+  for `0xff` in the driver's own trace. Until then this is a question, not a finding, and §20.2's mode
+  list stays as written.
+* **`useRegalPlusMode: true` has no reader in anything extracted.** `gocolor7_eac.json` sets it; in
+  `framework.jar` it appears only as `EACConfig.useRegalPlusMode` plus its getter and setter, and
+  `isUseRegalPlusMode()` has **zero call sites** there. Searched with no hits: `framework.jar`,
+  `services.jar`, `Settings.apk`, and `kcb-release.apk` (`com.onyx`, 10 dex). The obvious remaining
+  reader is SystemUI, which is not in the three partition images we hold — **but it is in the OTA**:
+  `downloads/goc7/update.zip` is a full A/B package (`payload.bin`, 1 824 765 052 bytes, identical
+  bytes to `update.upx`), so the whole system is available offline. Extracting it needs a hand-rolled
+  payload-header/protobuf reader: no `7z`, `binwalk`, `payload_dumper` or python `protobuf` on this
+  machine.
+* Runtime corroboration, from the read-only session's `oec_service` dump
+  (`downloads/goc7/device/oec_service-eac-appconfigs.txt`, 40 apps): `refreshModeIndex` is only ever
+  `refresh_mode_3` (10 apps — every `supportEAC: true` reader: weread, weread.eink, kmxs.reader,
+  eudic, mobileqq, kada, offcn, ucmooc, chrome, xmind) or `refresh_mode_4` (30); `supportRegal` is
+  `false` for all 40; `turbo` is 0 for all 40; and the fallback `updateMode` field is 0 for 38 apps
+  and 2 for `org.chromium.chrome` and `net.xmind.doughnut`. So on the unit as shipped the effective
+  modes are **2 (A2) for readers and 0 (NORMAL) for everything else**, mode 3 is not selected by any
+  app in the sample, and the two raw `updateMode: 2`s are dead code while the alias resolves. Note
+  the dump is 40 apps, a slice rather than the whole config.
