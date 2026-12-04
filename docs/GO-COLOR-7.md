@@ -1258,7 +1258,11 @@ thresholds live in a parsed runtime table — 208 bytes per temperature — whic
 why they are unrecoverable offline, and precisely what to dump: the count at `+0x884`, then
 byte 0 of each `+0x9a8 + i*0xd0`.
 
-The porting consequence is concrete: **`epdbridge.c` never sets a temperature.** On a 9 × 14
+The porting consequence is concrete: **`epdbridge.c` never *pins* a temperature.** (Corrected
+2026-12-05, first written here as "never sets a temperature", which is false: the daemon assigns
+`u.temp = 0x1000` at essentially every send site, and the struct's own comment names that sentinel
+— "degrees C, or 0x1000 = read the sensor"; one site does pin a literal 24. See
+`HANDOFF-gocolor7.md` §4.) On a 9 × 14
 container the driver's own auto-read therefore chooses the waveform, and we do not know
 which index that is on this panel. A probe that reads back the chosen `temp` index at room
 temperature is a five-minute measurement with real consequences for grey accuracy, and it

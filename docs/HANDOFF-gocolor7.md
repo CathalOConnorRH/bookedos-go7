@@ -1,10 +1,11 @@
 # HANDOFF — Onyx Book Go Color 7, Gen 1
 
-Resume point for work on this model. Updated 2026-12-04 (later session), after the offline waveform
-parse: §20 of the evidence doc, and the next task is now code rather than reading. **Read §0 before
-anything else** — step 0 and its parse are both done, and this file's own claims have been wrong often
-enough that §4 is the running list (11 corrections and counting, most found by *testing* a claim rather
-than re-reading it).
+Resume point for work on this model. Updated 2026-12-05 (later session), after the first code of this
+port: the Color 7 is a third `epdbridge` profile and the waveform-mode clamp exists, host-tested
+(`3ea4702`). **Read §0 before anything else** — step 0, its parse and that code task are all done, and
+this file's own claims have been wrong often enough that §4 is the running list (18 bullets when this
+was written; count them rather than trusting that, it has been out of date before — most of them found
+by *testing* a claim rather than re-reading it, including two found while writing the clamp).
 
 Read first: `docs/GO-COLOR-7-PLAN.md` (phases, gates G1–G5 with G1a/b/c, and the risk table; its
 numbered "gaps" are only **F1 and F2** — older notes here citing F9–F12 were inventing a range that
@@ -55,12 +56,18 @@ hypotheses until they have been run, **including the self-checks inside our own 
   file, not the device) requiring its own approval.
 * Step **0 has since been run** (see the row).
 
-**Resume from here:** step **0 is DONE** and so is the parse of the artifact it produced.
-The waveform container is decoded and the panel's honest refresh-mode list is known
-(`GO-COLOR-7.md` §20), obtained with **no device, no root and no approval**. The next task is
-therefore code, not reading: a per-profile mode clamp in `epdbridge.c` at `ebc_send()` and
-`wave_ok()` (§2 step 1), host-testable, and now writable against the real map instead of a guess.
-**It does not exist yet** — nothing has been changed in `epdbridge.c`.
+**Resume from here:** step **0 is DONE**, its parse is DONE, and so is the code task that followed
+them. The per-profile mode clamp (§2 step 1) exists as of `3ea4702`: profile word `gocolor7`, a
+clamp at `ebc_send()`, a per-profile refusal at `wave_ok()`, 16 host cases. Re-derive the map it is
+written against with `tools/epdbridge/probe/modemap.py` over `kernel-9661` and the shipped
+`.wbf` (no device); the `.wbf` sha256 matched §7 when this was written.
+
+**The next task is §2 step 4 again** — the one device-free item left: map the vendor's
+`refresh_mode_3` / `refresh_mode_4` names to driver mode numbers out of the APKs already in
+`downloads/goc7/`. Two things the clamp made worth having, both listed at §2 step 1 as *remaining*:
+what the Color 7's slots cost (`wave_ms` is still the Go 7's table, so the pacing gate now costs
+modes the panel cannot run) and what the Settings UI offers (its pickers are Kotlin and were not
+touched).
 
 Step **1** of the ladder (one RAM-only root session) is still the owner's call and is now **not
 on the critical path**: D3's question — which modes are honestly offerable — was answered
@@ -83,7 +90,8 @@ below it.
   the driver's own auto-read picks the waveform and we do not know which index that is on this
   panel. The rule is runtime state (a parsed table at `epdc+0x9a8`, stride `0xd0`) and is not
   readable offline; a rooted probe should dump it. §20.3.
-* **The hazard in our own code, which is the one to fix next:** the daemon's outgoing wave numbers
+* **The hazard in our own code, which is the one to fix next:** *(fixed by `3ea4702`, kept as the
+  finding; the numbers below are what the clamp is written against)* the daemon's outgoing wave numbers
   (`WAVE_*`, `epdbridge.c:207-227`) go straight into the ioctl field that this map indexes, and
   **3, 6, 8, 9 and 12 have no waveform here** — `WAVE_DEEP_GC`=12 among them, with 25 references.
   `wave_ok()` whitelists 1…12 on a probe run on a *Go 7*. §2 step 1.
@@ -325,7 +333,9 @@ what those slots **look like**, which is a measurement on glass and no file can 
 kernel); `/proc/config.gz` captured (gate **G3** largely closed); panel geometry, node permissions,
 `sepdc`/`ebc` sysfs state and the vendor's `oec_service` knob set recorded in §17.
 
-1. **Add a per-profile mode clamp in `epdbridge.c`.** One site already exists: `ebc_send()`
+1. ~~**Add a per-profile mode clamp in `epdbridge.c`.**~~ — **DONE 2026-12-05 (`3ea4702`)**; the
+   hazard write-up below is kept because it is what the clamp is written against, and the remaining
+   halves of this item are at the end of it. One site already exists: `ebc_send()`
    (`:169-188`) is every `0x700c` the daemon issues, and the `IS_PALMA` block inside it is the
    template — it rewrites `waveform_mode` to one of {1, 2, 4} and logs what it changed. The Color 7
    needs the same shape with its own set, and §20.2 makes that set evidence rather than guesswork.
@@ -361,7 +371,33 @@ kernel); `/proc/config.gz` captured (gate **G3** largely closed); panel geometry
    `WAVE_DEEP_GC` at 25 references is the one to fix first: a dark-page path used heavily on the Go 7
    would silently do nothing on a Color 7, and "the refresh happened but nothing moved" is the
    hardest class of bug to notice from a log. Both sites are host-testable, no device, no root, no
-   approval — the best work available while the root question is open. **This is the next task.**
+   approval — the best work available while the root question is open.
+
+   **What landed** (`tools/epdbridge/cleanbuild/epdbridge.c`, the path this item has always meant):
+   a third profile `DEV_GOCOLOR7`, word `gocolor7` in `/system/etc/epdbridge.device`; pure
+   `wave_c7_offerable` / `wave_c7_resolve` / `wave_c7_config_ok` carrying the §20.2 map with the
+   kernel addresses beside it; the clamp in `ebc_send()` (the file's only `ioctl(CMD_UPDATE)`, so it
+   also catches the three `waveform_mode = 8` literals that `wave_ok` never sees); a per-profile
+   refusal in `wave_ok()`; and 16 cases in `test/rules_host_test.c` (166 → 182) including the one
+   that pins `WAVE_REGAL`(5) offerable against `WAVE_REAGL`(6) not. Every unmapped number becomes
+   GC16 (2) and AUTO (255) passes through — see the reasoning in the code comments; the six targets
+   are deliberately all the same value until a glass session says otherwise.
+
+   **Chosen, and why:** the profile is selected on the image's word and the hardware is only
+   *reported*, not obeyed, because the unit has both `/sys/class/ebc/version` and `/sys/class/sepdc`
+   (§17) and whether a Go 7 has the ebc class is still unmeasured (§14) — a hang on an unverified
+   heuristic is a dark panel with one line in the log. **That makes the Go 7 ebc-class question
+   worth settling**, and it is one read-only `ls` on a Go 7: `test -e /sys/class/ebc/version`.
+
+   **What remains of this item**, in order of value:
+   * `wave_ms()` is still the Go 7's measured table, so the pacing gate costs modes this panel
+     cannot run; every remap lands on GC16 (335 ms) against a requested DEEP_GC (533 ms), which is
+     the over-pace (safe) direction, with `WAVE_GC4` the single 5 ms exception.
+   * the Settings app's waveform pickers (Kotlin, `apps/epdsettings/`) were not touched and may
+     still offer numbers the panel refuses — worth a look before any Color 7 image ships.
+   * slots 3…8 remain unknown-looking (§20.4): a glass session, and decision D3.
+   * 13/15/16 have waveforms and are refused anyway by `wave_ok`'s global 1..12 gate; widening it is
+     a per-panel decision, deliberately not taken here.
 2. **Reinstall the Android NDK.** `~/Library/Android/ndk/25.2.9519653` disappeared mid-session along
    with `tools/epdbridge/probe/epdprobe.c` (never committed — commit probe code the moment it compiles).
    Until a binary can be built, the open DRM question in §17 (does `shell`'s domain get `card0`, and do
@@ -467,6 +503,23 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
   above, one level down: hexdumping the *first* blob is not evidence about blobs.
 * The §16 note that the swap "fires unconditionally" was wrong twice over: it is guarded (twice),
   and its §20.2 guard resolves *against* firing on this device.
+* **"`epdbridge.c` never sets a temperature" (§20.3) is false as written**, and it sends a reader
+  hunting for a missing assignment instead of at the one that is there. The daemon sets
+  `u.temp = 0x1000` at essentially every send site, which the struct's own comment at line 62 names:
+  *"degrees C, or 0x1000 = read the sensor"* (`TEMP_USE_AMBIENT`). One site pins a literal
+  (`own_upd.temp = 24`, near the `waveform_mode` sites). So the hazard survives, restated: we always
+  ask the driver for its own reading and never pin an index, which is why "which index does it pick
+  at room temperature" is still a rooted measurement. Found while writing the clamp, which is the
+  same lesson as everything else in this list — reading the call sites beat reading the note about
+  them.
+* **`test/run.sh` has been red since the first commit** (`7af2dce`), so its own promise — "exit 0
+  only when every case passes" — has never been true of this tree: 4 of its 166 cases fail on a
+  clean checkout, all `sleep_deadline`. The function's `deep_wait` parameter is in **seconds** (the
+  only caller passes `deep_wait_s()`) while the cases still pass minutes and expect `×60`; e.g.
+  `sleep_deadline(1000, 30, 0, 1000, 0)` yields 1030, the case wants 2800. Judged on a clean tree
+  (`git stash`, run, `git stash pop`) so it could not be blamed on the clamp. Untouched by it. Fix
+  or annotate before anyone uses a green run as a gate — and note that until then "run.sh is red"
+  carries no information, which is exactly the kind of self-check §4 keeps having to record.
 
 ## 5. Ground rules (two revised 2026-12-03 where the device contradicted them; the rest stand)
 
@@ -516,10 +569,15 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
   panel-driving probe needs a rooted context and the root decision moved upstream of G1b. Open,
   owner's; §0 is the ask.
 * **Committed, never pushed.** First was `69c882a` (the three docs, `scripts/gsi/survey-device.sh`,
-  the probe scripts) on snapshot parent `e8cc90d`; HEAD is `ea8a929`, **14 commits ahead of
-  `origin/main`** and with **no upstream configured**, so `git push` alone will not help — the whole
-  `docs/` history for this model lives on one disk. Do not trust that count either: re-check with
-  `git rev-list --count origin/main..HEAD`.
+  the probe scripts) on snapshot parent `e8cc90d`; **no upstream is configured**, so `git push`
+  alone will not help — the whole history for this model lives on one disk. **No commit count is
+  written here any more:** the last two that were (`14` at `ea8a929`) were stale the moment the next
+  session committed, which is the same failure this file keeps recording about other people's claims.
+  The only honest form is the command, run it: `git rev-list --count origin/main..HEAD`.
+* **Where the daemon actually is:** `tools/epdbridge/cleanbuild/epdbridge.c`. Sections of this file
+  and of `GO-COLOR-7.md` cite it as bare `epdbridge.c:NNN`, and those line numbers had already drifted
+  once (§2's retired note). The code written 2026-12-05 is at the profile block (`DEV_GOCOLOR7`,
+  `wave_c7_*`) and in `wave_ok`; `test/run.sh` runs its `HOSTTEST` blocks on the host.
 * Still untracked and should stay that way: `pi-session-*.html` at the repo root (an agent export,
   move it out or add it to `.gitignore`).
 * **Toolchain gotchas on this host:** the Android NDK at `~/Library/Android/ndk/25.2.9519653`

@@ -485,10 +485,14 @@ asserted otherwise and have been corrected in place. The `mxo/*.ied` and `lfcpnx
 partition the OTA ships, so they remain unreachable offline and point at `persist`.
 **The parse is DONE too, same day (§20)** — 9 modes × 14 temperatures × 32 grey levels, layout proved by
 exact tiling, mode map above. It answered **D3**'s structural half and left its aesthetic half (what the
-slots look like on glass) plus one hazard: the daemon never sets a temperature, so the driver's own
-auto-read picks the waveform index on a 14-temperature container (§20.3).
-Next device-free task is therefore **code**: the per-profile mode clamp at `ebc_send()` + `wave_ok()`
-(`HANDOFF-gocolor7.md` §2 step 1).
+slots look like on glass) plus one hazard: the daemon never *pins* a temperature — it assigns the
+`0x1000` "read the sensor" sentinel — so the driver's own auto-read picks the waveform index on a
+14-temperature container (§20.3).
+The clamp that hazard and that map called for is **DONE too** (`3ea4702`, 2026-12-05): profile word
+`gocolor7`, `wave_c7_resolve()` at the file's only `ioctl(CMD_UPDATE)`, `wave_ok()` per-profile, 16
+host cases. Next device-free task is the vendor's own names for these modes — `refresh_mode_3` /
+`refresh_mode_4` in `oec_service`, mappable to driver numbers out of the APKs in `downloads/goc7/`
+(`HANDOFF-gocolor7.md` §2 step 4).
 
 **Firmware: DONE.** Stock 9661 / 4.2-rel was downloaded (md5 `69b22e31…` exact), and although the `.upx` is
 AES-128-CFB encrypted end to end, `Hagb/decryptBooxUpdateUpx` has a `GoColor7` key row: it decrypts to an
