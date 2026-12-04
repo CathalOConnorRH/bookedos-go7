@@ -326,6 +326,55 @@ int main(void) {
     CHECK("manual: a rotation's repaint is a partial", repaint_soft(1, 0, 0));
     CHECK("manual: a wake's, and one asked for or owed, is a full one", !repaint_soft(1, 1, 0) && !repaint_soft(1, 0, 1));
     CHECK("not manual: every whole-screen repaint is a full one, as before", !repaint_soft(0, 0, 0) && !repaint_soft(0, 1, 1));
+
+    /* wave_c7_offerable / wave_c7_resolve: the Go Color 7's honest refresh-mode list, read off the
+       waveform file that unit ships and the kernel descriptor row that file selects
+       (docs/GO-COLOR-7.md 20.2). Re-derive with tools/epdbridge/probe/modemap.py; these cases pin
+       the numbers the daemon now refuses, so changing the map without saying so fails here. */
+    CHECK("color7: the ten modes that have a waveform are offerable",
+          wave_c7_offerable(0) && wave_c7_offerable(1) && wave_c7_offerable(2) && wave_c7_offerable(4) && wave_c7_offerable(5)
+          && wave_c7_offerable(7) && wave_c7_offerable(11) && wave_c7_offerable(13) && wave_c7_offerable(15) && wave_c7_offerable(16));
+    CHECK("color7: 3 6 8 9 10 12 have no entry", !wave_c7_offerable(3) && !wave_c7_offerable(6) && !wave_c7_offerable(8)
+          && !wave_c7_offerable(9) && !wave_c7_offerable(10) && !wave_c7_offerable(12));
+    /* The trap a name-based rule falls into, and the reason the clamp is written against the map. */
+    CHECK("color7: the map is not the name -- WAVE_REGAL (5) offerable, WAVE_REAGL (6) not", wave_c7_offerable(5) && !wave_c7_offerable(6));
+    CHECK("color7: mode 14 is the sentinel the map bypasses, not a waveform", !wave_c7_offerable(14));
+    CHECK("color7: out of range is not offerable either", !wave_c7_offerable(-1) && !wave_c7_offerable(17) && !wave_c7_offerable(254) && !wave_c7_offerable(9999));
+    /* WAVE_DEEP_GC is cfg_wave_big's own default and has 25 references in the daemon, and this panel
+       has no entry for it: left alone it makes every full refresh a no-op the driver reports as
+       success. These next cases are the reason the change exists. */
+    CHECK("color7: WAVE_DEEP_GC (12), the default wave_big, becomes GC16", wave_c7_resolve(12) == 2);
+    CHECK("color7: the other four unofferable WAVE_* become GC16 too", wave_c7_resolve(3) == 2 && wave_c7_resolve(6) == 2
+          && wave_c7_resolve(8) == 2 && wave_c7_resolve(9) == 2);
+    CHECK("color7: 10, reachable with no WAVE_* constant of its own, becomes GC16", wave_c7_resolve(10) == 2);
+    CHECK("color7: an offerable request is sent exactly as asked, 13 15 16 included",
+          wave_c7_resolve(1) == 1 && wave_c7_resolve(4) == 4 && wave_c7_resolve(5) == 5 && wave_c7_resolve(7) == 7
+          && wave_c7_resolve(11) == 11 && wave_c7_resolve(13) == 13 && wave_c7_resolve(15) == 15 && wave_c7_resolve(16) == 16);
+    /* The daemon's own INIT (app_reset, 3071 in the daemon) sends 0 and is not a user setting. 0 maps
+       to slot 0 here, so refusing it would break a working path on the strength of a whitelist. */
+    CHECK("color7: 0 is the daemon's own INIT and stays 0", wave_c7_resolve(0) == 0);
+    CHECK("color7: AUTO (255) passes through -- the user's choice, not ours to rewrite", wave_c7_resolve(255) == 255);
+    /* wave_c7_config_ok: what wave_ok now refuses out of an epd.conf on a Color 7. AUTO is the
+       user's own setting and stays; the six numbers with no waveform go; and 13/15/16, which DO
+       have waveforms, are still turned away by wave_ok's 1..12 gate -- this function does not
+       widen it, and that asymmetry is deliberate (the comment at wave_ok says why). */
+    CHECK("color7 config: AUTO is accepted, it is a documented choice", wave_c7_config_ok(255));
+    CHECK("color7 config: 1 2 4 5 7 11 pass", wave_c7_config_ok(1) && wave_c7_config_ok(2) && wave_c7_config_ok(4)
+          && wave_c7_config_ok(5) && wave_c7_config_ok(7) && wave_c7_config_ok(11));
+    CHECK("color7 config: 3 6 8 9 10 12 are refused, so a stale epd.conf says so in the log",
+          !wave_c7_config_ok(3) && !wave_c7_config_ok(6) && !wave_c7_config_ok(8) && !wave_c7_config_ok(9)
+          && !wave_c7_config_ok(10) && !wave_c7_config_ok(12));
+    /* The two layers are different on purpose, and this case says which is which: config_ok is only
+       the panel's capability list, so 0 (the daemon's own INIT) and 13/15/16 all pass it. What
+       withholds them from a user is wave_ok's 1..12 range gate, which is not per-profile and is not
+       exercised here because it reads the daemon's dev global. Written wrong the first time, this
+       case asserted !wave_c7_config_ok(0) and failed: capability is not the same as offerability,
+       and neither layer may be tested by assuming the other one. */
+    CHECK("color7 config: capability only -- 0 13 15 16 pass it, and wave_ok's range gate withholds them",
+          wave_c7_config_ok(0) && wave_c7_config_ok(13) && wave_c7_config_ok(15) && wave_c7_config_ok(16));
+    CHECK("color7: whatever an update could carry, what resolve returns is offerable or AUTO",
+          wave_c7_offerable(wave_c7_resolve(3)) && wave_c7_offerable(wave_c7_resolve(12)) && wave_c7_offerable(wave_c7_resolve(14))
+          && wave_c7_offerable(wave_c7_resolve(-1)) && wave_c7_offerable(wave_c7_resolve(9999)) && wave_c7_resolve(255) == 255);
     printf("%d cases, %d failed\n", cases, fails);
     return fails ? 1 : 0;
 }

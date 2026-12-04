@@ -127,18 +127,25 @@ static int scr_w = 1264, scr_h = 1680;
 #define SCREEN_W scr_w
 #define SCREEN_H scr_h
 /* ===================== Device profile (Boox Palma port, 2026-11-20) =====================
-   One daemon for the Go 7 and the Boox Palma gen 1. The image names its device in /system/etc/epdbridge.device (one
-   word: go7 or palma1). No file means go7, so every Go 7 image built before this file existed behaves exactly as
+   One daemon for the Go 7, the Boox Palma gen 1 and the Go Color 7. The image names its device in
+   /system/etc/epdbridge.device, one word: go7, palma1 or gocolor7. No file means go7, so every Go 7
+   image built before this file existed behaves exactly as
    before. The choice is checked against the hardware before anything else runs (main's first call): the Palma has
    /sys/class/ebc and no /sys/class/sepdc; a mismatch on the Palma, or an unknown word, leaves the panel alone.
    On the Palma every panel request goes through ebc_send, which allows only what was seen working on its glass
    (boox-palma docs/research/CPU-BASELINE.md, 2026-11-20): waveforms 1 (DU), 2 (GC16) and 4 (A2), flags 0 (0x10000,
    the TCON's UI mode, paints it white; 0x200000 blanks it), update mode 0 or 1, the rectangle clipped to the panel;
-   anything else becomes GC16 with flags 0. The Go 7 path is untouched. */
-enum { DEV_GO7 = 0, DEV_PALMA1 = 1 };
+   anything else becomes GC16 with flags 0. The Go 7 path is untouched.
+   The Go Color 7 (2026-12-05) is the third profile: same daemon, same 1264 x 1680 glass, but a
+   Moxion MXO1300 controller whose kernel resolves the outgoing waveform number through a table its
+   own waveform file selects -- and five of the eleven waveforms this daemon asks for have no entry
+   in it. Its rules are wave-only, in wave_c7_resolve below; everything else still follows the Go 7
+   until this panel is measured on glass. */
+enum { DEV_GO7 = 0, DEV_PALMA1 = 1, DEV_GOCOLOR7 = 2 };
 static int dev = DEV_GO7;
 static const char *dev_name = "go7";
 #define IS_PALMA (dev == DEV_PALMA1)
+#define IS_COLOR7 (dev == DEV_GOCOLOR7)
 #define DEVICE_FILE "/system/etc/epdbridge.device"
 static void device_profile_select(const char *forced) {   /* forced: --device NAME, for test runs from adb on an image without the file */
     char w[32] = {0};
@@ -147,6 +154,7 @@ static void device_profile_select(const char *forced) {   /* forced: --device NA
     else if (f) { if (fscanf(f, "%31s", w) != 1) w[0] = 0; fclose(f); }
     int has_sepdc = access("/sys/class/sepdc", F_OK) == 0, has_ebc_class = access("/sys/class/ebc/version", F_OK) == 0;
     if (!strcmp(w, "palma1")) { dev = DEV_PALMA1; dev_name = "palma1"; }
+    else if (!strcmp(w, "gocolor7")) { dev = DEV_GOCOLOR7; dev_name = "gocolor7"; }
     else if (w[0] && strcmp(w, "go7")) {
         fprintf(stderr, "epdbridge: unknown device '%s' in %s: the panel is left alone\n", w, DEVICE_FILE);
         for (;;) pause();
@@ -164,9 +172,69 @@ static void device_profile_select(const char *forced) {   /* forced: --device NA
     }
     if (!IS_PALMA && !has_sepdc) fprintf(stderr, "epdbridge: device go7 but no /sys/class/sepdc (continuing as before)\n");
     if (IS_PALMA) { scr_w = 1648; scr_h = 824; }
+    /* The Color 7 is 1264 x 1680 at dpi 300 like the Go 7 (GO-COLOR-7.md 17), so it needs no geometry of its own. */
+    /* The Color 7 reports BOTH classes on the live unit: /sys/class/ebc/version = mxo1300-0x1e81978
+       AND /sys/class/sepdc/debug (GO-COLOR-7.md 17), so neither check above can tell it from a Go 7
+       on hardware, and whether a Go 7 also exposes /sys/class/ebc/version is still unmeasured
+       (GO-COLOR-7.md 14). So the Color 7 is selected on the word its image names and the hardware is
+       only reported, never obeyed: the Palma checks above hang the daemon because Go 7 geometry on
+       Palma glass is unrecoverable, but here an unverified heuristic would be the thing that is
+       wrong, and a hung daemon is a dark panel with one line in the log. Turn this into a check when
+       a Go 7 unit has said whether it has the ebc class. */
+    if (IS_COLOR7) {
+        char ver[64] = {0};
+        FILE *vf = fopen("/sys/class/ebc/version", "r");
+        if (vf) { if (fscanf(vf, "%63s", ver) != 1) ver[0] = 0; fclose(vf); }
+        fprintf(stderr, "epdbridge: device gocolor7: ebc class %s version '%s', sepdc %d (%s)\n", has_ebc_class ? "present" : "ABSENT",
+                ver[0] ? ver : "-", has_sepdc, (has_ebc_class && has_sepdc) ? "as measured on the unit" : "not the pair 17 recorded, continuing anyway");
+    }
     fprintf(stderr, "epdbridge: device %s, panel %dx%d\n", dev_name, scr_w, scr_h);
 }
+/* The Go Color 7's honest refresh-mode list (docs/GO-COLOR-7.md 20.2). The kernel's
+   get_glr16_mode_index (0x551600) walks 19 statically-initialised descriptors and takes the row
+   whose mode_version equals byte 0x10 of eink_waveform.wbf -- 22 here, row 17:
+       fw mode  ->  waveform slot      fw mode  ->  waveform slot
+            0    ->  0                      11    ->  5
+            1    ->  1                      13    ->  4   (shared with 5)
+            2    ->  2                      15    ->  8
+            4    ->  6                      16    ->  7
+            5    ->  4                      7     ->  3
+   Not the identity, and the WAVE_* names do not predict it: WAVE_REGAL (5) has a waveform while
+   WAVE_REAGL (6) does not. What has none is 3, 6, 8, 9, 10 and 12; for those the lookup returns -1
+   and its caller substitutes 0xff (0x5514a0), which means "keep whatever waveform the panel already
+   had": an update that repaints nothing reports success. Mode 14 is a sentinel the map bypasses
+   (0x551530 returns 14 itself, out of range for this 9-slot file), so it is excluded as well.
+   Re-derive rather than edit: tools/epdbridge/probe/modemap.py, offline, from the shipped OTA. */
+/* HOSTTEST BEGIN wave_pure */
+static int wave_c7_offerable(int v) {
+    switch (v) {
+    case 0: case 1: case 2: case 4: case 5: case 7: case 11: case 13: case 15: case 16: return 1;
+    default: return 0;   /* 3 6 8 9 10 12 have no entry; 14 is a sentinel; the rest are out of range */
+    }
+}
+/* What an outgoing waveform number becomes on a Color 7. AUTO (255) passes through untouched: it
+   is the user's own "let the driver decide" and refusing it would take a documented setting away
+   for a reason the user cannot see. Everything without an entry becomes GC16 (2), the mode this
+   daemon already treats as the safe full-grey refresh -- the same choice the Palma rule makes.
+   All six are seeded to the same target on purpose. The map says which modes EXIST; nothing
+   readable offline says what slots 3..8 LOOK like (decision D3), so a per-mode mapping would be a
+   guess wearing a table. Retune here, in one place, when a session on glass says what a deep clean
+   is worth on this panel. */
+static int wave_c7_resolve(int v) {
+    if (v == 255) return v;   /* WAVE_AUTO, defined below with the rest */
+    if (wave_c7_offerable(v)) return v;
+    return 2;                 /* WAVE_GC16 */
+}
+/* HOSTTEST END wave_pure */
+/* The config side of the same rule, as a function of its input so test/run.sh can run it: a
+   requested user waveform is accepted on a Color 7 if it is AUTO (the user's own "driver decides")
+   or if the panel actually has a waveform for it. Whether the number is in the 1..12 range this
+   file will accept at all is wave_ok's business, not this function's. */
+/* HOSTTEST BEGIN wave_config_pure */
+static int wave_c7_config_ok(int v) { return v == 255 || wave_c7_offerable(v); }
+/* HOSTTEST END wave_config_pure */
 static unsigned long palma_fixed = 0;
+static unsigned long color7_fixed = 0;   /* the Color 7's version of the same capped counter */
 static int ebc_send(int fd, struct ebc_update *u) {   /* every 0x700c of the daemon; the Palma rules in the profile block */
     if (IS_PALMA) {
         unsigned w0 = u->waveform_mode, f0 = u->flags;
@@ -178,6 +246,24 @@ static int ebc_send(int fd, struct ebc_update *u) {   /* every 0x700c of the dae
         if (u->top + u->height > (unsigned)SCREEN_H) u->height = SCREEN_H - u->top;
         if ((w0 != u->waveform_mode || f0) && palma_fixed++ < 20)
             fprintf(stderr, "epdbridge: palma: request wave %u flags 0x%x sent as wave %u flags 0\n", w0, f0, u->waveform_mode);
+    }
+    /* The Color 7's kernel indexes the number we send, and five of the eleven WAVE_* values this
+       daemon can ask for have no entry in its table. This is the choke point -- the only
+       ioctl(CMD_UPDATE) in the file, so it also catches the sites that write a literal straight into
+       the struct: waveform_mode = 8 appears three times that way and wave_ok never sees any of them.
+       Nothing but the wave number is touched: flags, dither and update_mode are Go 7 rules this
+       panel has never been measured against, and inventing restrictions is how a port quietly loses
+       features. The pacing gate still costs the REQUESTED mode (wave_ms), which is the safe
+       direction: every remap here lands on GC16 at 335 ms and the largest assumption it replaces is
+       DEEP_GC's 533, so we wait longer than the update takes. The one exception is WAVE_GC4, where
+       330 is assumed against 335 real -- half a frame at the 11.25 ms scan. */
+    if (IS_COLOR7) {
+        unsigned w0 = u->waveform_mode;
+        int w1 = wave_c7_resolve((int)w0);
+        if ((unsigned)w1 != w0) {
+            u->waveform_mode = (unsigned)w1;
+            if (color7_fixed++ < 20) fprintf(stderr, "epdbridge: color7: wave %u has no entry in this panel's table, sent %u (%lu fixed)\n", w0, u->waveform_mode, color7_fixed);
+        }
     }
     int r = ioctl(fd, CMD_UPDATE, u);
     /* the Palma's driver answers 1 for an update it took; the Go 7's answers 0, and every caller reads anything but 0 as
@@ -231,11 +317,23 @@ static int ebc_scheme(int fd, int v) { if (IS_PALMA) return 0; return ioctl(fd, 
    been wedged three times in one day, refusing an unknown number costs nothing.
    Widened to 1..12 on 2026-09-17 after wave-probe.sh drove every one of them, 24 unpaced
    updates each, with zero driver errors and update_err still 0. Anything outside that
-   measured range is still refused. */
+   measured range is still refused.
+   That measurement was made on a GO 7, and since 2026-12-05 it is per-profile: a Color 7 refuses
+   the six numbers in that range that its own panel has no waveform for. Refusing rather than
+   quietly remapping is deliberate here -- the config file is the user's statement of intent, and
+   this function's log line is how they find out the panel cannot honour it, while ebc_send clamps
+   whatever still gets through. The Go 7's behaviour is unchanged. 13, 15 and 16 DO have waveforms
+   on a Color 7 but sit outside the 1..12 this file will accept on any panel, and widening that for
+   a panel nobody has looked at on glass is not this change's job. */
 static int wave_ok(int v, int fallback) {
     switch (v) {
     case 1: case 2: case 3: case 4: case 5: case 6:
-    case 7: case 8: case 9: case 10: case 11: case 12: case WAVE_AUTO: return v;
+    case 7: case 8: case 9: case 10: case 11: case 12: case WAVE_AUTO:
+        if (IS_COLOR7 && !wave_c7_config_ok(v)) {
+            fprintf(stderr, "epdbridge: color7: waveform %d has no entry in this panel's table (docs/GO-COLOR-7.md 20.2): refusing, keeping %d\n", v, fallback);
+            return fallback;
+        }
+        return v;
     default:
         fprintf(stderr, "epdbridge: refusing waveform %d, keeping %d\n", v, fallback);
         return fallback;
