@@ -657,12 +657,15 @@ struct and which fields are live; flags bits actually tested; mode field accepte
 driver identity; waveform storage format and file paths; the true display chain.
 
 Done since that paragraph was written: the mode transform is read (§15) and the numbering
-hazard it exposes is documented (§16).
+hazard it exposes is documented (§16).  **And the two items below that were written as
+"needs the device" are now closed offline (§17)** — the `.wbf` was world-readable in
+`/system/waveform/`, and the mode map is statically initialised `.data`, which a raw
+`Image` carries verbatim.  What is left genuinely needs eyes on glass.
 
 Still open, in the order that will pay:
 
-1. the `.wbf` and its companions — header layout, mode × temp table, how many colour waveforms
-   exist (needs the file; one read-only `adb pull`, §13);
+1. ~~the `.wbf`~~ **closed offline, §17**: layout proven by exact tiling, 9 waveform slots
+   × 14 temperatures, and the mode map resolved to descriptor row 17 — no root was needed;
 2. the `w4` TCON sub-mode argument (5 vs 6 on the accepted paths, §16) — if colour mode is
    selected there rather than by LUT index, a probe must set it;
 3. the *effect* of a mode on the panel — cannot be inferred from code, must be looked at, and
@@ -686,9 +689,20 @@ return (mode == 0xe) ? mode : entry->map[mode]     ; map[] at +0x8, int32 per mo
 
 So the number that arrives over `/dev/ebc` is an **index into a per-panel mapping table**,
 and the row of that table is chosen by a driver global that is filled in while parsing the
-`.wbf`. The table lives at `0x37ea000+0x2f8`, i.e. in `.data` — **zero-filled in the `Image`
-and only populated at boot from the firmware file**, which is exactly why it cannot be read
-offline.
+`.wbf`.
+
+> **Corrected 2026-12-04.** This section went on to say the table was "zero-filled in the
+> `Image` and only populated at boot from the firmware file, which is exactly why it cannot
+> be read offline".  That is wrong in its one load-bearing premise: a raw ARM64 `Image`
+> omits `.bss`, but `.data` — statically initialised globals — is carried verbatim, and
+> these 19 descriptors are statically initialised.  Only the *row selector* (`+0x89c`) is
+> runtime state, and even that we do not have to read, because `get_glr16_mode_index`
+> (**0x551600**) derives the row from a byte of the `.wbf` itself.  The mode list this
+> section said required hardware is in `downloads/goc7/`; see §17.
+>
+> The lesson is worth keeping: "this value is computed at boot" is a claim about a
+> symbol, and it needs to be checked against *how* it is initialised before it is used to
+> send someone to a device.
 
 `onyx_waveform_mode_swap_regal_and_regal_plus` (**0x5511f8**) then walks all 19 descriptors
 by comparing `descriptor->field+0x00` against a runtime value and, on a match,
@@ -711,10 +725,9 @@ Two corrections to §12 follow, and both matter for the probe:
   framework numbers, which is the right choice; the §12 numbers should be treated as
   telemetry from one path, not as an ABI.
 
-This also closes decision **D3**'s evidence question: which refresh/colour modes are
-*honestly offerable* is a property of the `.wbf` shipped with this build, so the file is
-required reading before we expose a mode list in UI. See §13 for how to get it in one
-read-only command.
+This closed decision **D3**'s evidence question — which refresh/colour modes are
+*honestly offerable* is a property of the `.wbf` shipped with this build — and the answer
+is now read out of that file rather than awaited from hardware: §17.
 
 ## 16. Waveform numbering: two enums that collide (2026-12-03)
 
@@ -1074,3 +1087,119 @@ the `.wbf` is the artifact and is the only one worth committing (or checksumming
 > like the branch's unpushed commits. The `.wbf` is reproducible from `update.zip` (~90 s) *if* `update.zip`
 > survives, but `update.zip` itself is 1.8 GB in the same ignored directory. If this box is the only copy,
 > the restore set and the waveforms should get a second home before anything else is attempted.
+
+## 17. The waveform file and the mode map, both offline (2026-12-04)
+
+Everything in this section came from `downloads/goc7/` with no device attached, and it
+closes §14 items 1 and 4. Two tools now carry the reasoning:
+`tools/epdbridge/probe/wbf.py` (container) and `tools/epdbridge/probe/modemap.py` (mode map).
+
+### 17.1 `eink_waveform.wbf` layout
+
+| region | bytes | contents |
+|---|---|---|
+| `0x00` | 48 | header; magic `5f ef 75 43 46 26` (`_.uCF&`) |
+| `0x30` | 16 | a small table, not yet interpreted |
+| `0x40` | 43 | `0x2a` = 42, then the material string **`570_VSK012_HV2E01_EC070KC1U3_SC1452-G_ONYX`** |
+| `0x6c` | 36 | mode table: 9 entries, 24-bit file offset + 1 tag byte |
+| `0x90` | 1024 | 9 temperature regions of 14 entries, same encoding |
+| `0x490` | 598 454 | the waveform blobs themselves |
+
+Field names are not guessed. The driver prints them at **0x320aecc** —
+`frame_rate=%dHZ, waveform_lookup_table_fmt = %d, waveform_mode_table_address=0x%x,
+mode_num=%d, temp_num=%d, gray_num=%d` — and the fill site is 0x5533c0..0x553548. Two
+things that file says and intuition gets wrong:
+
+* **`mode_num`/`temp_num` are stored zero-based.** Bytes `0x25`/`0x26` are 8 and 13; the
+  driver adds 1 (0x553560-0x553574). A file byte of 8 means **9 modes**.
+* **`gray_num` is not in the file at all** — it is derived (0x5534cc): 32 when
+  `waveform_lookup_table_fmt == 4`, else 16. This file has fmt 4 → **32 grey levels**,
+  and there is a separate `is_5bit_to_4bit` path that renders 32 levels into 4-bit planes.
+
+The layout is **proved, not fitted**: the 121 distinct blobs sum to 598 454 bytes and the
+first begins at `0x490`, and 598 454 + 1 168 = **599 622 = file size**. The file tiles
+exactly from the first blob to EOF, so there is no room for a region the parser missed.
+
+One structural surprise that a naive reader reports as a bug: **mode 6 aliases
+`temp` 8…13 to a single blob** at `0x6756b`. 126 (mode, temp) pairs, **121 distinct**
+blobs. Sizes are therefore taken as the delta between *distinct* offsets in file order;
+`wbf.py` refuses to guess if a file's offsets ever decrease.
+
+Blob content is legible on a hexdump: runs of `55 ff` / `aa ff` two-byte phase voltages
+with `00 ff` spacers, and a trailing record holding frame counts — consistent with a
+frame list, not a LUT.
+
+### 17.2 The mode map, which §15 said needed hardware
+
+`.wbf` byte **`0x10`** is `waveform_mode_version` (the printf names the offset), and it is
+**22** here. `get_glr16_mode_index` (**0x551600**) walks 19 statically-initialised
+descriptors at `0x37ea000+0x2f8` (`{u32 mode_version; u32 flag; s32 map[17];}`), compares
+each `mode_version` to that byte, and stores the matching row into the selector. Row 17 is
+the one that claims 22:
+
+| framework mode | → waveform slot | slot size at temp 0 |
+|---|---|---|
+| 0 normal/GLR | 0 | 236 B |
+| 1 DU | 1 | 840 B |
+| 2 A2 | 2 | 14 504 B |
+| 3 REGAL | — | refused |
+| 4 X | 6 | 238 B |
+| 5 REGAL+ | 4 | 17 474 B |
+| 7 | 3 | 14 744 B |
+| 11 | 5 | 17 035 B |
+| 13 | 4 | 17 474 B |
+| 15 | 8 | 14 356 B |
+| 16 | 7 | 12 426 B |
+| **6, 8, 9, 10, 12** | — | refused (`map == -1`) |
+| **14** (0e) | — | **map bypassed**: 0x551530 returns 14 itself; out of range for a 9-slot file, so a sentinel consumed elsewhere |
+
+So the honest sentence for the UI is: **modes {0, 1, 2, 4, 5, 7, 11, 13, 15, 16} have a
+waveform on this panel; 3, 6, 8, 9, 10, 12 do not.** §12's `{1, 2, 4, 0xff}` was telemetry
+from one code path and must not be used as the mode list.
+
+Three details that had to be read rather than assumed:
+
+* **The Regal swap does not fire on this device.** The call site (0x5428ec) guards
+  `bl onyx_waveform_mode_swap_regal_and_regal_plus` on `epdc+0x4c >= 1`, and `+0x4c` is
+  the DT property **`waveform_file_format`** (store at 0x55878c). That property is absent
+  from both shipped DTs, so it defaults to 0, `b.lt` skips the swap, and `map[5]`/`map[16]`
+  keep their stored values. Applying the swap would have mis-stated exactly two modes.
+* **Two sentinels, not one.** Selector `0xffffffff` means *not yet looked up*
+  (`cmn w2, #1`, 0x55161c); `0x7fffffff` means *lookup failed* (0x5517d4). Conflating them
+  hides the real failure: if the kernel does not know the panel's `mode_version`, **every**
+  mode returns -1 and updates silently stop changing waveform.
+* **-1 becomes `0xff` in the caller** (0x5514a0). That is why `0xff` shows up in traces
+  without ever appearing in the file — it means "no waveform for this mode", not mode 255.
+
+Corroboration rather than assumption: rows 7 and 11 contain indices 9 and 10, impossible
+for a 9-slot file, so `mode_version` is doing real selection; a table that could be matched
+by eye would not filter that way.
+
+### 17.3 Temperature: 14 variants per mode, and the bridge never picks one
+
+Blob sizes shrink monotonically with `temp` index (mode 4: 17 474 B at temp 0 down to
+3 918 B at temp 13). Since the Go 7 measures the *same* transition as 15 frames at room
+and 52 in the cold (§9.1), **the inference** is index 0 = coldest, 13 = hottest. Inference,
+not read: no threshold table is in the file's header or in the DT, and the driver's
+`auto read temperature[%d], temp_diff[%d]` path (0x53741c) calls through a **function
+pointer at `struct+0x2468`**, i.e. the °C source is registered at runtime, not static.
+
+The porting consequence is concrete: **`epdbridge.c` never sets a temperature.** On a 9 × 14
+container the driver's own auto-read therefore chooses the waveform, and we do not know
+which index that is on this panel. A probe that reads back the chosen `temp` index at room
+temperature is a five-minute measurement with real consequences for grey accuracy, and it
+belongs in the first session that has `/dev/ebc`.
+
+### 17.4 What is still not known, and how each one closes
+
+* the checksum algorithm — the driver has five distinct checksum faults (`cs1`, `cs2`,
+  `temp region`, `mode tab`, `temp region pointer`) and none of sum/xor/crc8-07/0x31/0x8c
+  reproduces the tag byte; so **`wbf.py` must not be used to validate a hand-edited file**;
+* the *meaning* of slots 3…8 on glass, and the name of modes 6…16 — only 0…5 are named by
+  the §10.3 enum; needs a look at the panel, not `screencap` (§3 rule 6);
+* the `w4` TCON sub-mode argument (§16);
+* the `0x30` 16-byte table and the tag byte;
+* the temperature→index rule above.
+
+None of these blocks writing the profile. All of them block shipping a mode list as though
+it were measured.
