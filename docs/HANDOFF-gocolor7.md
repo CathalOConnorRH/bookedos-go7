@@ -93,12 +93,17 @@ exit 0, `color7` strings present). Still gated, in order:
    (§19.2, §20.1). Nobody has seen what a Go 7 waveform paints on this glass — B/W, washed, or artefacts.
    `epd_scheme` and the flag bits are Go 7 rules the Color 7 has never been measured against either.
 
-**The cheap offline item left**, now that the tooling claim below is corrected: SystemUI, for
-`useRegalPlusMode` (§21.3). Measured with `debugfs` in a container (recipe in §7): it is **not** in
-`system.img`'s `/system/priv-app` (that holds `OnyxOtaService`) nor the head of `/system/app`
-(`OnyxLatinIME-release`), so look in `system_ext` and `product` — both already on this disk, and
-re-dumpable per partition with `payload-dumper-go -p` in ~75 s. A vendor-feature question settled
-without the unit, not a build task.
+**The cheap offline item is CLOSED: `useRegalPlusMode` is read by nothing this OTA ships.** SystemUI
+is at `system_ext.img:/priv-app/SystemUI/SystemUI.apk` (26 289 914 B; `product` has none) and it *is*
+Boox's own — `dexdump` counts `Landroid/onyx/RefreshModeUI;` 80 times, `SystemUIConfig` 321,
+`EACRefreshConfig` 107, plus `refresh_mode_title_regal_plus` and the refresh-mode dialog resources —
+yet across both `classes.dex` files the strings `useRegalPlusMode`, `refresh_mode_regal_plus`,
+`isUseRegalPlusMode` and `get/setUseRegalPlusMode` appear **zero** times. What its picker keys on is
+`isSupportRegal`/`setSupportRegal` (per-app; §21.4's live dump says `false` for all 40 apps) and the
+`refreshConfigMap` titles. `/system/app/ProductionTest-release.apk` (43 201 112 B) — the other Onyx
+app with refresh-mode UI — has its own `sModeRegalPlus` *display* string and 116 `android/onyx` refs,
+and also never names the getter. So: **vestigial**, not a switch to honour, and the `true` in
+`gocolor7_eac.json` is not evidence that Regal+ is wanted on this panel. §21.3.
 
 Step **1** of the ladder (one RAM-only root session) is still the owner's call and is now **not
 on the critical path**: D3's question — which modes are honestly offerable — was answered
@@ -463,8 +468,9 @@ kernel); `/proc/config.gz` captured (gate **G3** largely closed); panel geometry
    `/dev/onyx/epdc-listener`** as well as by ioctl (a second injection point, and a plaintext
    observation point for G1a), and **mode 3 is in the shipped picker while §20.2 says this panel refuses
    it** — a question for the glass, not a finding. Also unblocked: `downloads/goc7/update.zip` is a full
-   A/B OTA, so SystemUI and every other partition are readable offline once a payload parser exists
-   (none on this machine yet, and no `7z`/`binwalk`/`payload_dumper`).
+   A/B OTA and `payload-dumper-go` is installed, so every partition is readable offline; the images are
+   on disk, and SystemUI has since been read — the `useRegalPlusMode` question came back **negative**
+   (§0).
 (Retired from this list: "name the five SEND_UPDATE entry points" and "LUT index → panel
 data" — the arms are mapped (§12), and the LUT question was overtaken by §13/§15 when the `.wbf`
 became the thing to read. **The `.wbf` has now been read (§20), so that framing is retired too**:
@@ -688,6 +694,18 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
   The rule for these three big docs (`HANDOFF` 56 KB, `GO-COLOR-7.md` 97 KB, `PLAN`): edit them with
   in-place tools (`edit`, or python opening the file itself), never through a truncated read. Check
   `wc -l` after any scripted edit of them.
+* **Three ways this host said "the file is not there" when it was.** (a) **`debugfs` *is* installed** —
+  `/opt/homebrew/opt/e2fsprogs/sbin/debugfs`, 1.47.4, from the `brew install e2fsprogs` this file's own
+  §2 recipe asks for; `ls`, `ncheck` and `dump` all work natively (it is how `ProductionTest.apk` came
+  out), so §7's "`debugfs` is not on this host" and the container detour are both unnecessary. (b)
+  **`dirsearch` silently returns empty on these images**: `dirsearch / SystemUI` against `system_ext.img`
+  finds nothing while `/priv-app/SystemUI/SystemUI.apk` dumps out 26 MB clean — a negative from
+  `dirsearch` is not evidence, enumerate directories instead (and on `system.img` remember the root is
+  super-style: `/system/app`, `/system/priv-app`). (c) **`strings` on an `.apk` says nothing about its
+  code** — the dex is deflate-compressed, so `strings SystemUI.apk | grep -c onyx` → 0 while the
+  `classes.dex` inside the same file has 95 `android/onyx` references. Unzip `classes*.dex` before
+  concluding anything about an APK; (c) nearly produced a "SystemUI has no Onyx code" finding, and
+  SystemUI turns out to be *the* refresh-mode UI (80 `RefreshModeUI` refs).
 * **Toolchain gotchas on this host:** the Android NDK at `~/Library/Android/ndk/25.2.9519653`
   disappeared mid-session *together with* `tools/epdbridge/probe/epdprobe.c`, which was uncommitted
   and is unrecoverable — so `epdprobe.c` is **gone from disk** (§7 still lists it; it needs rewriting
@@ -714,7 +732,10 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
 | `tools/epdbridge/probe/wbf.py` | offline `.wbf` container reader — layout, slot table, sizes, `--table`/`--dump`/`--extract`/`--json`. Prints two structural checks every run (`layout check`: gaps/overlaps/EOF; `trailer`: the `c0 08 40 06` counts) and refuses rather than guesses on non-monotonic offsets |
 | `tools/epdbridge/probe/modemap.py` | framework mode → waveform index, resolved from the kernel's descriptor table + the file's `0x10` byte; `--dt` decides the Regal swap, `--all` dumps all 19 rows |
 | *(no tool, a recipe)* reading the vendor's Java | `apktool`/`baksmali` are **not installed**; use `~/Library/Android/sdk/build-tools/36.0.0/dexdump -d classes.dex`, then `LC_ALL=C grep` and a small script that slices one `Class descriptor` block out of the dump (§21 came out of that). Output is megabytes and contains binary strings, so never `awk` it raw |
-| `downloads/goc7/{imgs,vendorimg}/*.img` | scratch: `system` (2 350 972 928 B), `product`, `system_ext`, `vendor`, re-dumpable from `update.zip` in ~95 s (§19.1) — **do not commit**, ~3.8 GB. **`debugfs` is not on this host**; the container recipe is **verified** 2026-12-04 and two details matter (`e2fsprogs` alone ships no `debugfs` on Alpine, and `/usr/sbin` is not on the container PATH): `cd downloads/goc7 && podman run --rm -v "$PWD":/w -w /w alpine:3.22 sh -c 'apk add --no-cache e2fsprogs-extra >/dev/null && /usr/sbin/debugfs -R "ls /" /w/imgs/system.img'`. It shows a **super-style root**: `system`, `system_ext`, `vendor`, `product`, `res`, `onyxconfig` and **`waveform`** are entries at its root, so paths are `/system/…`, never `/priv-app`; reads clean (`dumpe2fs -h`: state clean, inode size 256). **Still open for §21.3:** `SystemUI` is *not* in `/system/priv-app` (holds `OnyxOtaService`) nor the head of `/system/app` (`OnyxLatinIME-release`) — try `system_ext` / `product`, whose images are on this disk too |
+| `downloads/goc7/{imgs,vendorimg}/*.img` | scratch: `system` (2 350 972 928 B), `product`, `system_ext`, `vendor`, re-dumpable from `update.zip` in ~95 s (§19.1) — **do not commit**, ~3.8 GB. **`debugfs` is on this host after all** — `/opt/homebrew/opt/e2fsprogs/sbin/debugfs`, 1.47.4, shipped by
+the `brew install e2fsprogs` §2 asks for, and `ls`/`ncheck`/`dump` work with it (only `dirsearch`
+silently fails — §4); the container recipe below also works and is **verified** 2026-12-04, two details matter (`e2fsprogs` alone ships no `debugfs` on Alpine, and `/usr/sbin` is not on the container PATH): `cd downloads/goc7 && podman run --rm -v "$PWD":/w -w /w alpine:3.22 sh -c 'apk add --no-cache e2fsprogs-extra >/dev/null && /usr/sbin/debugfs -R "ls /" /w/imgs/system.img'`. It shows a **super-style root**: `system`, `system_ext`, `vendor`, `product`, `res`, `onyxconfig` and **`waveform`** are entries at its root, so paths are `/system/…`, never `/priv-app`; reads clean (`dumpe2fs -h`: state clean, inode size 256). **Closed 2026-12-04:** `SystemUI` is at `system_ext.img:/priv-app/SystemUI/SystemUI.apk` (26 289 914 B) and does **not** read `useRegalPlusMode` — §0, §21.3 |
+| `downloads/goc7/systemdump/` | scratch, gitignored, re-dumpable in a minute: `SystemUI.apk` (from `system_ext`), `ProductionTest.apk` (from `/system/app/ProductionTest-release`), plus the unzipped `sui_dex/` and `pt_dex/` that settled §21.3 |
 
 Stock-package decryption is `/tmp/decryptBoox/DeBooxUpx.py` (scratch, not in the repo —
 re-clone if the box has been cleaned). `colour-sweep/sweep.json` under the survey dir is

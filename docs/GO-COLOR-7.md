@@ -1425,14 +1425,39 @@ through `getTurbo()`, so it is not display decoration.
   paragraph claimed a hand-rolled payload parser was required): `payload-dumper-go` is installed at
   `/opt/homebrew/bin` and takes `-p <partition>`, which is how §19.1 dumped `vendor` in ~20 s and
   `system,product,system_ext` in ~75 s — so all three images are already under `downloads/goc7/imgs`.
-  `debugfs` is not on this host, so reading them means a Linux container (handoff §7 has a verified
-  recipe). Measured the same day: `system.img` is a **super-style root** whose entries include `system`,
+  `debugfs` is on this host (`/opt/homebrew/opt/e2fsprogs/sbin/debugfs`, from §19.1's own
+  `brew install e2fsprogs`) even though handoff §7 said it was not — handoff §4; a container works too
+  and is what the first pass used. Measured the same day: `system.img` is a **super-style root** whose entries include `system`,
   `system_ext`, `vendor`, `product`, `res`, `onyxconfig` and `waveform`, and **SystemUI is not in its
   `/system/priv-app`** (only `OnyxOtaService`) **nor the head of `/system/app`** (only
   `OnyxLatinIME-release`) — so the search moves to `system_ext` and `product`, both on this disk.
   The claim this correction replaces — "no `7z`, `binwalk`, `payload_dumper` or python `protobuf`, so a
   hand-rolled payload-header reader is needed" — was written without checking the tool list, §19.1's own
   command line, or the artifact table two rows below it in the handoff.
+* **The search ran, and it is a negative: `useRegalPlusMode` has no reader anywhere in this OTA**
+  (2026-12-04, offline). SystemUI is at `system_ext.img:/priv-app/SystemUI/SystemUI.apk`, 26 289 914 B
+  (`product` ships none) and it is Boox's own build, not AOSP: `dexdump` counts
+  `Landroid/onyx/RefreshModeUI;` 80 times, `Landroid/onyx/systemui/SystemUIConfig;` 321,
+  `Landroid/onyx/optimization/data/v2/EACRefreshConfig;` 107, and it carries
+  `refresh_mode_title_regal_plus`, `REGAL_PLUS`, `onyx.action.SHOW_REFRESH_MODE_SETTINGS` and
+  `com.onyx.action.REFRESH_MODE_CHANGED`. Across `classes.dex` + `classes2.dex` the strings
+  `useRegalPlusMode`, `refresh_mode_regal_plus`, `isUseRegalPlusMode`, `getUseRegalPlusMode` and
+  `setUseRegalPlusMode` appear **0 times**. What its refresh-mode dialog does use is
+  `isSupportRegal`/`setSupportRegal` — the per-app field whose live value is `false` for all 40 apps in
+  §21.4's dump — plus the `refreshConfigMap` titles, so a "Regal+" **label** in the UI does not mean the
+  EAC flag is consulted. The other Onyx app carrying refresh-mode strings,
+  `/system/app/ProductionTest-release.apk` (43 201 112 B, 7 dex, 116 `android/onyx` refs), has its own
+  `sModeRegalPlus` display string and `applyRegalUpdate`/`enableRegalModeOnce` methods but likewise never
+  names the getter. With `framework.jar` (definition only, zero call sites), `services.jar`,
+  `Settings.apk` and `kcb-release.apk` already searched, the honest statement is: **written by
+  `ConfigLoader`, read by nothing we can reach.** Treat it as vestigial — in particular, do not read
+  `useRegalPlusMode: true` in `gocolor7_eac.json` as vendor intent that this panel should run Regal+.
+  That is the inference §20.2's refusal of modes 3 and 9 would otherwise have to be squared against, and
+  it evaporates: nothing consumes the flag, on this build or (given `supportRegal` is `false` for all 40
+  sampled apps) in practice. Two tool traps made this take two passes, both now in handoff §4:
+  `debugfs dirsearch` returns silently empty on these images, and `strings` on a compressed `.apk` finds
+  no code at all — which together first said "SystemUI is not on this image" and then "SystemUI has no
+  Onyx code", and SystemUI is both on the image and *the* refresh-mode UI.
 * Runtime corroboration, from the read-only session's `oec_service` dump
   (`downloads/goc7/device/oec_service-eac-appconfigs.txt`, 40 apps): `refreshModeIndex` is only ever
   `refresh_mode_3` (10 apps — every `supportEAC: true` reader: weread, weread.eink, kmxs.reader,
