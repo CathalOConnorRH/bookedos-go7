@@ -598,6 +598,14 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
   at room temperature" is still a rooted measurement. Found while writing the clamp, which is the
   same lesson as everything else in this list — reading the call sites beat reading the note about
   them.
+* **`stress_wave=12` on a Color 7 would have measured GC16 and called it 12.** The probe everyone was
+  going to run for the pacing table sends through `eng_ioctl_update()` → **`ebc_send()`**, which is
+  where the clamp lives, so the rewrite happens between the request and the panel and the report line
+  prints the *requested* number. Fixed the same day it was found: the probe now announces the
+  substitution before the run and counts what actually went out after it (§20.5). The general form is
+  worth keeping, because it is not specific to this probe — **a measurement harness that reports its
+  input rather than what reached the hardware produces numbers that look measured**, and this one was
+  two files away from being the basis of a calibration table.
 * **`test/run.sh` was red since the first commit** (`7af2dce`), so its own promise — "exit 0 only
   when every case passes" — was never true of this tree: 4 of its cases failed on a clean checkout,
   all `sleep_deadline`. **Fixed 2026-12-04**, and the diagnosis holds: the function's `deep_wait`

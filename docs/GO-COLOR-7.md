@@ -1323,9 +1323,48 @@ only error worth making deliberately. Two things keep it honest:
 * `stats` prints `pace_ms` beside `pace_c7_cfg` and `pace_c7_ceiling`, so a log says whether the
   number it paced by was a measurement or a ceiling;
 * `epd.conf` / `epd.override` `wave_ms_c7=N` replaces it with no rebuild, which is the whole point:
-  the first session on glass runs `stress_wave=N stress_n=24` (the probe that produced the Go 7
-  figures, already in the tree) and types the answer in. Until then the daemon says so at start-up:
-  `epdbridge: color7: waveform pacing is UNCALIBRATED on this panel`.
+  the first session on glass runs the probe and types the answer in. Until then the daemon says so at
+  start-up: `epdbridge: color7: waveform pacing is UNCALIBRATED on this panel`.
+
+The probe is **the daemon's own config keys** — `stress_wave=N stress_n=M` (`epdbridge.c:4457-4458`,
+`stress_waveform()` at `:7172`, listed with its siblings `stress_px`/`stress_full`/`stress_temp`/
+`stress_cut`/`stress_flags` in `docs/refresh-engine/DAEMON.md`'s key table), driven by writing
+`/data/local/onyx/epd.override`, which is the file that survives the settings app rewriting `epd.conf`.
+The method is written beside the table it produced: *"stress_wave=N stress_n=30..60 from inside the
+daemon, two or more runs per arm"*.
+
+One property of that probe had to be fixed before it could be used here, and the fix is in the same
+commit: `stress_waveform()` builds its own `ebc_update` and sends it through `eng_ioctl_update()`
+(`:10806`) — **which is `ebc_send()`**, the one function that carries the profile clamps. So on a
+Color 7, `stress_wave=12` never reached slot 12: the clamp rewrote it to GC16 first and the run
+happily reported *"waveform 12 done: mean 335 ms"*, which is GC16's cost wearing another slot's name.
+A calibration table assembled from those runs would have looked measured — six identical rows, and a
+reason to believe them. The probe now says which number it actually drove:
+
+```
+epdbridge: stress: NOTE waveform 12 has no entry on this panel; the clamp will send 2, so this run measures 2 and NOT 12
+epdbridge: stress: NOTE the panel never saw waveform 12 -- 24 of 24 updates went out as 2, so the figures above are 2's
+```
+
+(the first before the run, since the point is not to waste a session on glass; the second counted
+from the struct after the ioctl, because `ebc_send` rewrites in place — the pool path with
+`stress_threads>1` builds its own updates and is not observed, which is why the single-thread path is
+the one to calibrate with). Not a loss, incidentally: the offerable slots are precisely the ones
+production can send, so "measure 1 2 4 5 7 11 and the AUTO path" is the whole job. What it would have
+been is six fabricated rows.
+
+`stress_px`/`stress_full`/`stress_temp`/`stress_cut`/`stress_flags` control what it drives, and its
+report ends with `mean %.0f ms` — the figure `wave_ms_c7` wants — plus the panel's own
+`/sys/class/sepdc/debug/status` and `update_err` afterwards, which is how you tell a slow slot from a
+refused one. It also opens with `if (IS_PALMA) return;`, written as a Go 7 tool; a Color 7 passes that
+guard by not being a Palma, which is the only reason it runs here at all.
+
+What is **not** in the tree is the wrapper the table's comments name: `scripts/gsi/wave-probe.sh`
+appears in no commit on any branch (`git log --all -- "*wave-probe*"` is empty), so whoever re-runs
+this drives the keys directly — and should commit the driver this time, for the same reason §2 item 2
+records `epdprobe.c` being lost. It matters more than a missing script usually does: the script is the
+only place the *procedure* could have lived, and 533 ms of this file's pacing rests on a comment
+describing a run nobody else can reproduce.
 
 `wave_ms_c7` ignores the waveform argument on purpose, and its test cases say why rather than
 letting the next reader assume it was an oversight: the property to preserve is *cost(requested) ≥

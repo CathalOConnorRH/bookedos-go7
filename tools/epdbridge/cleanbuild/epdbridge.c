@@ -7338,6 +7338,16 @@ static void stress_waveform(int wave, int n) {
     int skipped = 0, errs = 0; double sum = 0, worst = 0;
     int cut_before = read_int("/sys/class/sepdc/debug/cut_frame_num", -1); if (cfg_stress_cut >= 0) cut_set(cfg_stress_cut);
     fprintf(stderr, "epdbridge: stress: %d updates of waveform %d, no pacing (full=%d temp=%d cut=%d flags=0x%x)\n", n, wave, cfg_stress_full, cfg_stress_temp, cfg_stress_cut, cfg_stress_flags);
+    /* This probe drives through eng_ioctl_update(), which is through ebc_send(), which is where the
+       profile clamps live -- so on a Color 7 asking for slot 12 does NOT measure slot 12: the clamp
+       rewrites it to GC16 first, and the run would report GC16's cost under the label "waveform 12".
+       Say so before the run rather than after, because the number that comes out of this loop is the
+       one someone will type into wave_ms_c7 or a table in GO-COLOR-7.md, and a mislabelled duration
+       is worse than a missing one. The offerable slots are exactly the ones production can send, so
+       measuring only those is not a loss -- but it must not be mistaken for the other six. */
+    if (IS_COLOR7 && wave_c7_resolve(wave) != wave)
+        fprintf(stderr, "epdbridge: stress: NOTE waveform %d has no entry on this panel; the clamp will send %d, so this run measures %d and NOT %d\n", wave, wave_c7_resolve(wave), wave_c7_resolve(wave), wave);
+    int rewrote = 0, sent_wave = -1;   /* counted on the single-thread path, where the struct is readable after the ioctl */
     for (int i = 0; i < n; i++) {
         unsigned w = cfg_stress_px ? (unsigned)cfg_stress_px : 200, h = w;
         unsigned l = 60 + (unsigned)(i % 5) * 220, tp = 300 + (unsigned)((i / 5) % 4) * 220;
@@ -7371,6 +7381,7 @@ static void stress_waveform(int wave, int n) {
             pool_submit(l, tp, w, h, wave);
         } else {
             int r = eng_ioctl_update(&u); status_forget();
+            if ((int)u.waveform_mode != wave) { rewrote++; sent_wave = (int)u.waveform_mode; }   /* ebc_send rewrites in place */
             double ms = (now() - t0) * 1000;
             if (r < 0) errs++;
             else if (ms < 20) skipped++;
@@ -7406,6 +7417,7 @@ static void stress_waveform(int wave, int n) {
     if (fd >= 0) { ssize_t rd = read(fd, ue, sizeof ue - 1); if (rd > 0) ue[rd] = 0; close(fd); }
     for (char *c = st; *c; c++) if (*c == '\n') *c = 0;
     for (char *c = ue; *c; c++) if (*c == '\n') *c = 0;
+    if (rewrote) fprintf(stderr, "epdbridge: stress: NOTE the panel never saw waveform %d -- %d of %d updates went out as %d, so the figures above are %d's\n", wave, rewrote, n, sent_wave, sent_wave);
     fprintf(stderr, "epdbridge: stress: panel after: %s\n", st);
     fprintf(stderr, "epdbridge: stress: update_err after: %s\n", ue);
     want_full = 1; dirty = 1; last_frame = now();
