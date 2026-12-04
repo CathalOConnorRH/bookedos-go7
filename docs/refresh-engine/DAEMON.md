@@ -234,6 +234,9 @@ These are behaviours an adaptive layer would trip over. Each one is cited again 
 
 **`wave_gate` (6279-6300).**
 
+The go7 / palma1 figures. On `gocolor7` every row is raised to `wave_ms(w) + 70 ms`, because none of
+these margins is supported by anything on that panel (`GO-COLOR-7.md` §20.5):
+
 | Wave | Gate |
 |---|---|
 | Pen wave while the pen is down | `max(pen_gate_ms, wave_ms)` |
@@ -244,7 +247,11 @@ These are behaviours an adaptive layer would trip over. Each one is cited again 
 | Everything else | 0.75 s |
 
 **Pacing helpers.**
-- `wave_ms` (822): measured milliseconds per mode.
+- `wave_ms` (1337): milliseconds per mode, dispatched per profile — `wave_ms_go7` (the measured Go 7
+  table, 533 ms DEEP_GC being the slowest thing in the tree) and `wave_ms_c7` (an uncalibrated
+  *ceiling* at that figure, overridable with `wave_ms_c7=N` in `epd.conf`/`epd.override`). `stats`
+  prints `pace_ms` with `pace_c7_cfg` / `pace_c7_ceiling`, so a log says whether it paced by a
+  measurement or a ceiling.
 - `frames_for` (5681): DEEP_GC = `deep_frames()` (45 minus the cut), A2 = 8, DU = 16, REGAL = 23, otherwise 29.
 - `gate_tick` (5732-5756): opens `busy_until` early once the frame counter has advanced by the expected count. A cut cleanup is re-booked.
 - `driver_busy` (5657): `epdctask_status==11`.

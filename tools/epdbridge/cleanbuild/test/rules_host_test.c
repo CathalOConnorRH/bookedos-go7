@@ -382,6 +382,34 @@ int main(void) {
     CHECK("color7: whatever an update could carry, what resolve returns is offerable or AUTO",
           wave_c7_offerable(wave_c7_resolve(3)) && wave_c7_offerable(wave_c7_resolve(12)) && wave_c7_offerable(wave_c7_resolve(14))
           && wave_c7_offerable(wave_c7_resolve(-1)) && wave_c7_offerable(wave_c7_resolve(9999)) && wave_c7_resolve(255) == 255);
+    /* wave_ms_c7: what one Color 7 update is costed at (2026-12-04). These cases are about the
+       DIRECTION of the error, not the number. The panel has never been timed, so the rule is "never
+       below anything we have measured anywhere", because an under-estimate is the failure that locks
+       a controller (wave_gate's comment) while an over-estimate is a latency complaint one line of
+       epd.conf away. If someone later replaces the ceiling with real per-slot figures, the cases
+       that assert equality with PACE_C7_CEILING_MS will have to change -- and the last two must NOT:
+       they pin the property, not the value. */
+    CHECK("pace: an uncalibrated color7 costs every waveform the ceiling",
+          wave_ms_c7(1, 0) == PACE_C7_CEILING_MS && wave_ms_c7(2, 0) == PACE_C7_CEILING_MS
+          && wave_ms_c7(4, 0) == PACE_C7_CEILING_MS && wave_ms_c7(12, 0) == PACE_C7_CEILING_MS
+          && wave_ms_c7(255, 0) == PACE_C7_CEILING_MS && wave_ms_c7(-1, 0) == PACE_C7_CEILING_MS);
+    CHECK("pace: no waveform is cheaper than another until glass says so -- the argument is ignored on purpose",
+          wave_ms_c7(1, 0) == wave_ms_c7(12, 0) && wave_ms_c7(2, 0) == wave_ms_c7(255, 0));
+    CHECK("pace: the ceiling IS the slowest figure this tree holds, not a round number someone typed",
+          PACE_C7_CEILING_MS == PACE_SLOWEST_MS && PACE_C7_CEILING_MS == 533);
+    CHECK("pace: and above every borrowed go7 figure it could have been handed (REGAL 266, GC4 330, GC16 335, DU 184)",
+          PACE_C7_CEILING_MS > 184 && PACE_C7_CEILING_MS > 266 && PACE_C7_CEILING_MS > 330 && PACE_C7_CEILING_MS > 335);
+    CHECK("pace: wave_ms_c7=N replaces the ceiling once stress_wave has a figure",
+          wave_ms_c7(1, 120) == 120 && wave_ms_c7(12, 480) == 480);
+    CHECK("pace: 0 and negative mean uncalibrated, not free",
+          wave_ms_c7(2, 0) == PACE_C7_CEILING_MS && wave_ms_c7(2, -5) == PACE_C7_CEILING_MS);
+    /* The thing the clamp and the gate used to get wrong TOGETHER: wave_c7_resolve changes what the
+       panel RUNS, and the gate must not start waiting for the shorter of the two, or a remap
+       silently under-paces. cost(requested) >= cost(sent) is the property to keep on whatever table
+       replaces the ceiling, so it is asserted for a real configured figure too, not just the default. */
+    CHECK("pace: a clamp remap cannot create an under-pace -- cost(requested) >= cost(sent)",
+          wave_ms_c7(12, 0) >= wave_ms_c7(wave_c7_resolve(12), 0)
+          && wave_ms_c7(3, 700) >= wave_ms_c7(wave_c7_resolve(3), 700));
     printf("%d cases, %d failed\n", cases, fails);
     return fails ? 1 : 0;
 }

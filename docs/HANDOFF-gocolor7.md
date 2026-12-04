@@ -66,15 +66,27 @@ written against with `tools/epdbridge/probe/modemap.py` over `kernel-9661` and t
 `SysUIConfig.refreshConfigMap`, to `Constant.UPDATE_MODE_*` — the kernel's input space, not ours — and
 the chain turned up a **second control path**, a JSON pipe at `/dev/onyx/epdc-listener`.
 
-**The next task is §2 step 1's remaining half, and it is still device-free:** make the pacing gate
-tell the truth per profile. `wave_ms()` (`epdbridge.c:1272`) is still the Go 7's measured table, so
-every Color 7 update is costed against a waveform this panel cannot run, and every clamp remap lands on
-GC16's 335 ms against a requested DEEP_GC's 533 ms. Alongside it, the Settings pickers
-(`apps/epdsettings/`, Kotlin) were never touched and may still offer refused numbers. Both are host-
-testable, no device, no root, no approval.
+**§2 step 1's other half is DONE too** (2026-12-04): `wave_ms()` was the Go 7's measured table served
+to all three profiles, so every Color 7 update was costed against a waveform this panel cannot run —
+and §20.1 says those slot numbers do not even mean the same thing on this panel's `.wbf`. The table is
+now `wave_ms_go7()` (untouched), the Color 7 has `wave_ms_c7()`, and `wave_ms()` dispatches. What the
+Color 7 gets is **a ceiling, not an estimate**: `PACE_C7_CEILING_MS` (533, the slowest figure this tree
+holds) for every waveform, `wave_gate()` never below that +70 ms, `epd.conf wave_ms_c7=N` to replace it
+without a rebuild, `stats` printing `pace_ms`/`pace_c7_cfg`/`pace_c7_ceiling` so a log admits whether
+it paced by a measurement or a ceiling, and one line at start-up saying **UNCALIBRATED**. The reasoning
+— under-pacing wedges a controller, over-pacing is a latency complaint — is `GO-COLOR-7.md` **§20.5**,
+which also records the sibling case nobody asked about: **`palma1` shares the Go 7 table and nothing in
+this tree says those durations were ever checked on Palma glass.**
+
+**So the next task is the one thing in this area that is not code: measure it.** `stress_wave=N
+stress_n=24` (the probe already in the tree, whose output produced the Go 7 numbers) on this glass
+turns the ceiling into a per-slot table, and it belongs in the first session that has `/dev/ebc` —
+which is gated on the owner's rule 1, not on anything left to write. The remaining device-free item is
+the **Settings pickers** (`apps/epdsettings/`, Kotlin): never touched, and they may still offer the
+refused numbers (§21.4's mode-3 tension is the same hole seen from the app side).
 
 **Readiness for a test on a Go Color 7 Gen1, asked on 2026-12-04 — answer: not yet, and the two gates
-left are not code-quality ones.** Closed that day: `test/run.sh` is green (**182 cases, 0 failed**), on
+left are not code-quality ones.** Closed that day: `test/run.sh` is green (**189 cases, 0 failed**), on
 the host's clang *and* inside the product image under musl gcc 14, and the daemon **builds** (the
 container recipe in §6 — the NDK was never the blocker; `epdbridge.new`, ARM aarch64 static-pie, `gcc`
 exit 0, `color7` strings present). Still gated, in order:
@@ -92,6 +104,9 @@ exit 0, `color7` strings present). Still gated, in order:
    colour waveform is not the one loaded by default and lives in a separate partition behind `0x7019`
    (§19.2, §20.1). Nobody has seen what a Go 7 waveform paints on this glass — B/W, washed, or artefacts.
    `epd_scheme` and the flag bits are Go 7 rules the Color 7 has never been measured against either.
+   Pacing is in the same class and now says so instead of hiding it: an uncalibrated Color 7 books
+   **533 ms for every update**, so expect it to feel slow and conservative on a first test — that is
+   the ceiling working, not a bug, and `stats`' `pace_c7_cfg=0` is the tell.
 
 **The cheap offline item is CLOSED: `useRegalPlusMode` is read by nothing this OTA ships.** SystemUI
 is at `system_ext.img:/priv-app/SystemUI/SystemUI.apk` (26 289 914 B; `product` has none) and it *is*
@@ -223,7 +238,7 @@ Therefore:
 | step | writes | gets | worst case |
 |---|---|---|---|
 | ~~**0** offline extract~~ **DONE** | none | got `eink_waveform.wbf` (from **`system`**, not `vendor`); got **no** `.ied`/TCON fw — not in the OTA | took **~90 s**, not the ~16 min assumed; images are plain ext4 |
-| **1** `fastboot boot <a patched stock boot — tool not yet chosen, see above>` | **none** — RAM only | one root session: true dumps of `boot_a`/`vbmeta_a`/`super` metadata, firmware pull if 0 fails, **first `/dev/ebc` + DRM probes** | won't boot → power-cycle → stock, unchanged |
+| **1** `fastboot boot <a patched stock boot — tool not yet chosen, see above>` | **none** — RAM only | one root session: true dumps of `boot_a`/`vbmeta_a`/`super` metadata, firmware pull if 0 fails, **first `/dev/ebc` + DRM probes**, and now a fourth thing it should not leave without: `stress_wave=N stress_n=24` per offerable slot, the measurement that turns the daemon's pacing ceiling into a table (§20.5) | won't boot → power-cycle → stock, unchanged |
 | **2** flash patched boot to `boot_a` | one partition | persistent root for the dev loop | `fastboot flash boot_a downloads/goc7/stock/boot.img`, or `update.zip` sideload |
 | **3** GSI into `super` | the big one | D2/D3 system side | needs a `super` backup first; **stays deferred** — and `super` here is only **4 GiB** (`mmcblk0p13`) vs the Go 7's 6 GiB (§4), so the image set has to be sized before it is attempted |
 
@@ -439,13 +454,22 @@ kernel); `/proc/config.gz` captured (gate **G3** largely closed); panel geometry
    heuristic is a dark panel with one line in the log. **That makes the Go 7 ebc-class question
    worth settling**, and it is one read-only `ls` on a Go 7: `test -e /sys/class/ebc/version`.
 
+   * ~~`wave_ms()` is still the Go 7's measured table~~ — **DONE 2026-12-04**, and the claim in this
+     bullet when it was written was itself too narrow. It was true of the *clamp* (cost the requested
+     mode, so a remap to something cheaper gets over-paced, `WAVE_GC4` 5 ms the exception) and silent
+     about the rest: the table's own figures were measured on a different vendor `.wbf` than the one
+     this panel loads (§20.1, slot numbers are per-file), and four of `wave_gate`'s margins (0.24 /
+     0.34 / 0.48 / 0.75 s) sat **below** the cost this profile books, i.e. under-pace — the direction
+     the file's own comments say wedges the controller. Now `wave_ms_go7` / `wave_ms_c7` /
+     `wave_gate_go7` + a per-profile `wave_gate`, ceiling +70 ms, `wave_ms_c7=N` to calibrate, `stats`
+     reporting which it is. §20.5.
+
    **What remains of this item**, in order of value:
-   * `wave_ms()` is still the Go 7's measured table, so the pacing gate costs modes this panel
-     cannot run; every remap lands on GC16 (335 ms) against a requested DEEP_GC (533 ms), which is
-     the over-pace (safe) direction, with `WAVE_GC4` the single 5 ms exception.
    * the Settings app's waveform pickers (Kotlin, `apps/epdsettings/`) were not touched and may
      still offer numbers the panel refuses — worth a look before any Color 7 image ships.
-   * slots 3…8 remain unknown-looking (§20.4): a glass session, and decision D3.
+   * slots 3…8 remain unknown-looking (§20.4): a glass session, and decision D3. **Their durations
+     too** — `stress_wave=N stress_n=24` per slot, added to the ladder's step-1 ask above, is what
+     replaces the ceiling; `wave_ms_c7=N` then takes it with no rebuild.
    * 13/15/16 have waveforms and are refused anyway by `wave_ok`'s global 1..12 gate; widening it is
      a per-panel decision, deliberately not taken here.
 2. **Reinstall the Android NDK.** `~/Library/Android/ndk/25.2.9519653` disappeared mid-session along
@@ -581,7 +605,7 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
   `cfg_deep_sleep_min` by 60) while the four cases passed minutes and asserted `×60`. **The product
   code was right and the cases were wrong**, so the fix is 4 numbers in
   `test/rules_host_test.c` and an explicit units comment; nothing in `epdbridge.c` moved. A green
-  baseline now exists (`182 cases, 0 failed`, on the host's clang **and** inside the product image
+  baseline now exists (`189 cases, 0 failed`, on the host's clang **and** inside the product image
   with musl gcc — see §6) so a red run means something again.
 * **Two claims in the previous session's own summary are not in the code at all**: an `epd_status()`
   function that "returns 0 early on a Color 7", and an `abort()` added to `device_profile_select`'s

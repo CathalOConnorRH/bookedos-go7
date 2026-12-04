@@ -1282,6 +1282,64 @@ belongs in the first session that has `/dev/ebc`.
 None of these blocks writing the profile. All of them block shipping a mode list as though
 it were measured.
 
+### 20.5 Pacing: the file says which waveforms exist, not how long any of them takes
+
+§20.2 answered *may this number be sent*. The next question is asked of every update and is not
+answered by a waveform file at all: **how long does the panel stay busy**, because that is what
+`wave_ms()` books against `busy_until` and what `wave_gate()` then refuses to interrupt. Getting it
+low is not a latency bug — it is an update submitted to a drive already in progress, which is the
+failure this daemon has the most scar tissue about:
+
+```c
+static double wave_gate_go7(int wave) {
+    /* … the controller has been wedged by updates landing on a live drive, and 145 ms of margin
+       is worth more than 90 ms of latency. */
+```
+
+The table `wave_gate_go7`/`wave_ms_go7` hold was written for this repo's own Go 7 and its own file, and every number
+in it is a measurement quoted from glass — `mode 2 GC16 29.0 fr / 335 ms`, `mode 5 REGAL 23.0 fr /
+266 ms`, the `stress_wave=N stress_n=24` means behind GC4/7/DU4/REGAL+/GCC16, and DEEP_GC's 533 ms
+with the note *"the old default of 335 would have under-paced it by 200 ms on every single
+update"*. §20.1 is why none of that may be reused here: **this panel loads a different vendor file**
+(`570_VSK012_HV2E01_EC070KC1U3`, 9 modes, 14 temperatures) from the one those figures were taken on
+(`520_VSH080_HS0E01_ED070KC5C1`, 11 modes), and §20.2 established that slot indices are per-file —
+so there is no mapping from a Go 7 figure to a Color 7 slot, let alone a measurement.
+
+The code now says so in types instead of leaving it implied:
+
+| name | whose number it is |
+|---|---|
+| `wave_ms_go7(w)` | measured on this repo's Go 7 glass, unchanged, still the answer for `go7` and `palma1` |
+| `wave_ms_c7(w, cfg)` | the Color 7's own rule, which is a **ceiling**: `PACE_C7_CEILING_MS` |
+| `wave_ms(w)` | dispatches on the profile, and is the only thing callers use |
+| `wave_gate(w)` | the wait before an interrupting update may go out; on a Color 7 never below `wave_ms(w) + 70 ms` |
+
+The ceiling is `PACE_SLOWEST_MS`, the slowest figure the tree holds (DEEP_GC, 533 ms), and the
+reason for choosing the top rather than a middle value is the asymmetry, not caution for its own
+sake: over-pacing costs latency, which is visible, reversible and one config line from being
+changed; under-pacing costs a locked controller. On a panel nobody has looked at, the first is the
+only error worth making deliberately. Two things keep it honest:
+
+* `stats` prints `pace_ms` beside `pace_c7_cfg` and `pace_c7_ceiling`, so a log says whether the
+  number it paced by was a measurement or a ceiling;
+* `epd.conf` / `epd.override` `wave_ms_c7=N` replaces it with no rebuild, which is the whole point:
+  the first session on glass runs `stress_wave=N stress_n=24` (the probe that produced the Go 7
+  figures, already in the tree) and types the answer in. Until then the daemon says so at start-up:
+  `epdbridge: color7: waveform pacing is UNCALIBRATED on this panel`.
+
+`wave_ms_c7` ignores the waveform argument on purpose, and its test cases say why rather than
+letting the next reader assume it was an oversight: the property to preserve is *cost(requested) ≥
+cost(sent)*, because `wave_c7_resolve` rewrites DEEP_GC (533 ms assumed) into GC16 before the send,
+and a gate that learned the cheaper figure from the clamp and kept waiting for the old trigger
+would quietly under-pace every big refresh. A flat ceiling satisfies it for any table that replaces
+it; a per-slot table will have to satisfy it explicitly.
+
+One honest loose end of the same shape, for the record: `palma1` shares the Go 7 table. Its own
+rule in `ebc_send` restricts it to {DU, GC16, A2} and that is a rule about which waveforms *exist*,
+not how long they take — so nothing in this tree records that the Go 7 durations were ever verified
+on Palma glass. That profile is running on borrowed numbers too; it was simply never the one being
+asked about.
+
 ## 21. The refresh-mode chain, end to end, offline (2026-12-04)
 
 §16 stopped at "two enums collide" and §20.4 left open what a JSON `mode` actually *is*. Both are

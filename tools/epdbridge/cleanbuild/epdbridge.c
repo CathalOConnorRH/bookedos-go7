@@ -185,6 +185,7 @@ static void device_profile_select(const char *forced) {   /* forced: --device NA
         char ver[64] = {0};
         FILE *vf = fopen("/sys/class/ebc/version", "r");
         if (vf) { if (fscanf(vf, "%63s", ver) != 1) ver[0] = 0; fclose(vf); }
+        fprintf(stderr, "epdbridge: color7: waveform pacing is UNCALIBRATED on this panel -- every update is costed at the ceiling until epd.conf wave_ms_c7=N carries a stress_wave figure (docs/GO-COLOR-7.md 20.5)\n");
         fprintf(stderr, "epdbridge: device gocolor7: ebc class %s version '%s', sepdc %d (%s)\n", has_ebc_class ? "present" : "ABSENT",
                 ver[0] ? ver : "-", has_sepdc, (has_ebc_class && has_sepdc) ? "as measured on the unit" : "not the pair 17 recorded, continuing anyway");
     }
@@ -253,10 +254,12 @@ static int ebc_send(int fd, struct ebc_update *u) {   /* every 0x700c of the dae
        the struct: waveform_mode = 8 appears three times that way and wave_ok never sees any of them.
        Nothing but the wave number is touched: flags, dither and update_mode are Go 7 rules this
        panel has never been measured against, and inventing restrictions is how a port quietly loses
-       features. The pacing gate still costs the REQUESTED mode (wave_ms), which is the safe
-       direction: every remap here lands on GC16 at 335 ms and the largest assumption it replaces is
-       DEEP_GC's 533, so we wait longer than the update takes. The one exception is WAVE_GC4, where
-       330 is assumed against 335 real -- half a frame at the 11.25 ms scan. */
+       features. The pacing gate no longer has to be thought about here: since 2026-12-04 a Color 7 costs
+       every update at wave_ms_c7, a ceiling above anything this file can ask for, so whatever this
+       clamp substitutes is paced from above and the substitution cannot itself create an under-pace.
+       It used to cost the REQUESTED mode, which was the safe direction only by luck -- DEEP_GC's
+       533 happens to exceed the GC16 it becomes, and WAVE_GC4 at 330 against 335 real was the one
+       exception (half a frame at the 11.25 ms scan). */
     if (IS_COLOR7) {
         unsigned w0 = u->waveform_mode;
         int w1 = wave_c7_resolve((int)w0);
@@ -1326,7 +1329,41 @@ static double wave_gate(int wave);
    cut_normal is 0 now, so DU is quoted untrimmed. A2 is quoted TRIMMED because the pen window
    raises cut_frame_num to cut_stroke; A2 at cut=0 costs 405 ms, which is why that scoping matters. */
 static int deep_frames(void);
-static int wave_ms(int w) {
+/* HOSTTEST BEGIN pace_pure */
+/* The slowest single update this tree has ever measured on any Onyx panel: DEEP_GC on the Go 7's
+   own waveform file, 533 ms. It has a name because two rules price off it and they must not drift
+   apart -- wave_ms_go7's DEEP_GC row, and the Color 7's ceiling just below. */
+#define PACE_SLOWEST_MS 533
+#define PACE_C7_CEILING_MS PACE_SLOWEST_MS
+/* What a Color 7 costs one update. Nothing has measured this panel: the shipped .wbf says which
+   waveforms EXIST (wave_c7_offerable) and nothing in it says how long any of them takes, and the
+   measured table below was timed on a different vendor file (520_VSH080_HS0E01_ED070KC5C1,
+   11 modes) than the one this panel loads (570_VSK012_HV2E01_EC070KC1U3, 9 modes, 14 temperatures).
+   Slot indices are per-file, so there is no honest mapping from a Go 7 figure to a Color 7 slot.
+
+   Therefore a CEILING rather than an estimate: every waveform on this profile costs the slowest
+   figure we hold, until a session on glass replaces it. The asymmetry is why. Under-pacing is the
+   failure that costs hardware -- wave_gate's own comment is about a controller locked by updates
+   landing on a live drive, and this file's DEEP_GC row is what an assumed-too-low cost looks like
+   when it turns out wrong: 200 ms short on every repaint of a dark page. Over-pacing costs
+   latency, which is visible, reversible and one line of config away. On a panel nobody has looked
+   at, that is the only direction worth choosing.
+
+   cfg_ms is epd.conf `wave_ms_c7=N` (1..2000): the moment stress_wave=N stress_n=24 -- the probe
+   that produced the figures in wave_ms_go7 -- has been run on this glass, that number replaces the
+   ceiling without a rebuild (docs/GO-COLOR-7.md 20.5). Zero, negative or unset keeps the ceiling. The waveform argument is
+   ignored on purpose: it is here so the day a real per-slot table exists, no caller changes. */
+static int wave_ms_c7(int w, int cfg_ms) {
+    (void)w;
+    if (cfg_ms > 0) return cfg_ms;
+    return PACE_C7_CEILING_MS;
+}
+/* HOSTTEST END pace_pure */
+/* The pacing cost of one update on the Go 7, in milliseconds, MEASURED -- see the block above.
+   Renamed from wave_ms on 2026-12-04 when the figure became a per-profile question; nothing in the
+   table changed. The Color 7 gets its own rule below; a Palma still gets these numbers (see
+   wave_ms). */
+static int wave_ms_go7(int w) {
     switch (w) {
     case WAVE_A2_REAL: return 103;
     case WAVE_A2:      return 184;
@@ -1343,10 +1380,18 @@ static int wave_ms(int w) {
     case WAVE_REAGL_PLUS: return 349;
     case 10:              return 350;
     case WAVE_GCC16:      return 335;
-    case WAVE_DEEP_GC:    return 533 - (45 - deep_frames()) * 12;   /* deep_cut: 12 ms a frame */
+    case WAVE_DEEP_GC:    return PACE_SLOWEST_MS - (45 - deep_frames()) * 12;   /* deep_cut: 12 ms a frame; PACE_SLOWEST_MS is also the Color 7's ceiling, see pace_pure above */
     default:           return 335;   /* AUTO resolves to GC16 on this file */
     }
 }
+/* The per-profile answer. go7 and palma1 share one table: the Palma restricts itself to
+   {DU, GC16, A2} in ebc_send and that rule is about which waveforms EXIST, not how long they take,
+   so whether these durations hold on Palma glass is recorded nowhere in this tree -- that profile
+   is running on borrowed numbers too, and it is written down here rather than left implied. A
+   Color 7 is the profile where borrowing was never even available: different file, different
+   slots, so the honest figure is a ceiling, labelled as one in stats (pace_ms / pace_c7_cfg). */
+static int cfg_wave_ms_c7 = 0;   /* epd.conf wave_ms_c7: 0 = uncalibrated, keep the ceiling */
+static int wave_ms(int w) { return IS_COLOR7 ? wave_ms_c7(w, cfg_wave_ms_c7) : wave_ms_go7(w); }
 /* Two-tone waveforms drive every pixel to black or white and leave no grey levels behind, so the
    area they touch needs a quality repaint afterwards. Both DU and A2 are two-tone. This used to
    be spelled "wave == WAVE_A2" inline, which silently stopped tracking residue the moment the pen
@@ -4546,6 +4591,7 @@ static void parse_conf(const char *path) {
         else if (!strcmp(k, "hover_warm")) cfg_hover_warm = atoi(v);
         else if (!strcmp(k, "ink_min_ms")) { cfg_ink_min_ms = atoi(v); if (cfg_ink_min_ms < 0) cfg_ink_min_ms = 0; if (cfg_ink_min_ms > 100) cfg_ink_min_ms = 100; }
         else if (!strcmp(k, "ink_flight_ms")) { cfg_flight_ms = atoi(v); if (cfg_flight_ms > 400) cfg_flight_ms = 400; }
+        else if (!strcmp(k, "wave_ms_c7")) { cfg_wave_ms_c7 = atoi(v); if (cfg_wave_ms_c7 < 0) cfg_wave_ms_c7 = 0; if (cfg_wave_ms_c7 > 2000) cfg_wave_ms_c7 = 2000; }   /* 0 = uncalibrated: keep the ceiling. Read docs/GO-COLOR-7.md 20.5 before setting it: this is a colour panel nobody has timed */
         else if (!strcmp(k, "settle_pen_ms")) { cfg_settle_pen_ms = atoi(v); if (cfg_settle_pen_ms < 0) cfg_settle_pen_ms = 0; if (cfg_settle_pen_ms > 2000) cfg_settle_pen_ms = 2000; }
         else if (!strcmp(k, "pen_pause_full")) cfg_pen_pause_full = atoi(v) != 0;
         else if (!strcmp(k, "pen_pause_s")) { cfg_pen_pause_s = atof(v); if (cfg_pen_pause_s < 0) cfg_pen_pause_s = 0; if (cfg_pen_pause_s > 5) cfg_pen_pause_s = 5; }
@@ -7221,6 +7267,10 @@ static void pen_stats_tick(double t) { SECT("pen_stats_tick");
     PS_L("seg_nofb", plot_seg_nofb); PS_L("seg_nomask", plot_seg_nomask);
     PS_D("fb_writable", fb_writable); PS_D("fb_id", (int)fb_mapped_id);
     PS_D("flight_ms", cfg_flight_ms >= 0 ? cfg_flight_ms : wave_ms(pen_wave()) + 10);
+    /* What a waveform is costed at right now, and whether that is a measurement or a ceiling: on a
+       Color 7 pace_c7_cfg=0 means pace_ms is PACE_C7_CEILING_MS, i.e. uncalibrated, and a session
+       that has run stress_wave should be reporting the figure through wave_ms_c7. */
+    PS_D("pace_ms", wave_ms(pen_wave())); PS_D("pace_c7_cfg", cfg_wave_ms_c7); PS_D("pace_c7_ceiling", PACE_C7_CEILING_MS);
     PS_F("loop_p50", lo50); PS_F("loop_p90", lo90); PS_F("loop_max", lomx);
     PS_D("lat_n", lat_n);
     PS_F("age_p50", la50); PS_F("age_p90", la90); PS_F("age_max", lamx);
@@ -7545,7 +7595,7 @@ static _Atomic unsigned marker = 5000;   /* atomic: the worker and the main loop
 static volatile int stop = 0;
 /* How long to hold off the next update after one is sent. A2 in web mode uses the measured
    gate; everything else keeps the conservative values that never locked the controller. */
-static double wave_gate(int wave) {
+static double wave_gate_go7(int wave) {
     /* While writing, the pen's own waveform is paced by pen_gate_ms, WHATEVER that waveform is.
        This used to test only WAVE_A2, so selecting any other pen waveform fell through to the
        0.75 s catch-all below and made writing four times slower instead of faster: the exact
@@ -7566,6 +7616,21 @@ static double wave_gate(int wave) {
        controller has been wedged by updates landing on a live drive, and 145 ms of margin is worth
        more than 90 ms of latency. Tighten it only with a stall count to back it up. */
     return wave == WAVE_GC16 ? 0.48 : 0.75;
+}
+/* Per profile, like wave_ms. Every figure above is a margin over a measurement taken on the Go 7's
+   own waveform file: 0.24 over a DU of 184 ms, 0.34 over a REGAL of 266 ms, 0.48 over a GC16 of
+   335 ms, 0.75 for everything else. On a Color 7 none of those is supported by anything, and four
+   of them are below the cost this profile reports -- which is the exact shape of the failure the
+   block above describes (a controller locked by an update landing on a live drive). So on that
+   profile the gate is never below the cost the profile reports, plus the 70 ms margin the REGAL row
+   uses. Raising only: a Go 7 keeps every figure above, unchanged. */
+static double wave_gate(int wave) {
+    double g = wave_gate_go7(wave);
+    if (IS_COLOR7) {
+        double c = wave_ms(wave) / 1000.0 + 0.07;
+        if (g < c) g = c;
+    }
+    return g;
 }
 
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
