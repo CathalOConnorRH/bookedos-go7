@@ -62,12 +62,22 @@ clamp at `ebc_send()`, a per-profile refusal at `wave_ok()`, 16 host cases. Re-d
 written against with `tools/epdbridge/probe/modemap.py` over `kernel-9661` and the shipped
 `.wbf` (no device); the `.wbf` sha256 matched §7 when this was written.
 
-**The next task is §2 step 4 again** — the one device-free item left: map the vendor's
-`refresh_mode_3` / `refresh_mode_4` names to driver mode numbers out of the APKs already in
-`downloads/goc7/`. Two things the clamp made worth having, both listed at §2 step 1 as *remaining*:
-what the Color 7's slots cost (`wave_ms` is still the Go 7's table, so the pacing gate now costs
-modes the panel cannot run) and what the Settings UI offers (its pickers are Kotlin and were not
-touched).
+**§2 step 4 is DONE** (`ef79b55`, §21): the vendor's `refresh_mode_*` names resolve, through
+`SysUIConfig.refreshConfigMap`, to `Constant.UPDATE_MODE_*` — the kernel's input space, not ours — and
+the chain turned up a **second control path**, a JSON pipe at `/dev/onyx/epdc-listener`.
+
+**The next task is §2 step 1's remaining half, and it is still device-free:** make the pacing gate
+tell the truth per profile. `wave_ms()` (`epdbridge.c:1272`) is still the Go 7's measured table, so
+every Color 7 update is costed against a waveform this panel cannot run, and every clamp remap lands on
+GC16's 335 ms against a requested DEEP_GC's 533 ms. Alongside it, the Settings pickers
+(`apps/epdsettings/`, Kotlin) were never touched and may still offer refused numbers. Both are host-
+testable, no device, no root, no approval.
+
+**One new device-free option, and it is cheap:** `downloads/goc7/update.zip` is a full A/B OTA, so a
+payload-header parser (~100 lines, hand-rolled — no `7z`/`binwalk`/`payload_dumper` here) yields
+SystemUI and every other partition offline. That closes the last loose end in §21 (`useRegalPlusMode`
+had zero call sites in anything extracted) and would let a vendor-behaviour question be answered
+without ever touching the unit.
 
 Step **1** of the ladder (one RAM-only root session) is still the owner's call and is now **not
 on the critical path**: D3's question — which modes are honestly offerable — was answered
