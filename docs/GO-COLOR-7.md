@@ -1120,14 +1120,21 @@ The layout is **proved, not fitted**: the 121 distinct blobs sum to 598 454 byte
 first begins at `0x490`, and 598 454 + 1 168 = **599 622 = file size**. The file tiles
 exactly from the first blob to EOF, so there is no room for a region the parser missed.
 
-One structural surprise that a naive reader reports as a bug: **mode 6 aliases
-`temp` 8…13 to a single blob** at `0x6756b`. 126 (mode, temp) pairs, **121 distinct**
+One structural surprise that a naive reader reports as a bug: **mode 6 aliases `temp`
+8…13 to a single blob** at `0x6756b` (178 B). 126 (mode, temp) pairs, **121 distinct**
 blobs. Sizes are therefore taken as the delta between *distinct* offsets in file order;
 `wbf.py` refuses to guess if a file's offsets ever decrease.
 
-Blob content is legible on a hexdump: runs of `55 ff` / `aa ff` two-byte phase voltages
-with `00 ff` spacers, and a trailing record holding frame counts — consistent with a
-frame list, not a LUT.
+Blob *content* comes in two shapes, and only the first is legible:
+
+* **mode 0, all 14 temperatures** — a run of 16-bit words whose high byte is `ff`
+  (`55 ff` × 72, then `00 ff`, then `aa ff`, then a short tail `ff 5e 01 00 b0 04 b0 04
+  c0 08 40 06 …`). 14 blobs, 120…240 B. Consistent with a per-frame voltage list.
+* **modes 1…8, 107 blobs** (94…17 474 B) — 4-byte records, e.g. mode 4 temp 0 begins
+  `8a 00 00 1e | 8a 00 00 0e | 8a 00 00 ce | 8a 00 00 0e …`, while mode 7 temp 0 begins
+  `20 00 00 03 | fc 20 02 fc | 00 09 fc 20 | 02 fc 00 03`. Record boundaries are not
+  uniform and the fields are **not decoded**. Anything in this repo that needs the actual
+  phase voltages (rather than the mode index) still needs this decode or a rooted trace.
 
 ### 17.2 The mode map, which §15 said needed hardware
 
@@ -1177,10 +1184,16 @@ by eye would not filter that way.
 
 ### 17.3 Temperature: 14 variants per mode, and the bridge never picks one
 
-Blob sizes shrink monotonically with `temp` index (mode 4: 17 474 B at temp 0 down to
-3 918 B at temp 13). Since the Go 7 measures the *same* transition as 15 frames at room
-and 52 in the cold (§9.1), **the inference** is index 0 = coldest, 13 = hottest. Inference,
-not read: no threshold table is in the file's header or in the DT, and the driver's
+Blob size falls steeply with `temp` index — **every** mode's temp-0 blob is larger than its
+temp-13 blob, by factors `1.97, 5.68, 3.80, 3.81, 4.46, 4.44, 1.34, 3.80, 3.30` — but it is
+**not monotonic**: 10 of 117 temperature steps increase (mode 0 `t4→t5` 140→240; mode 4
+`t10→t11` 4174→4302; mode 8 twice), and mode 6's last six temps are the one aliased blob.
+So the size curve supports a *direction* and nothing finer.
+
+Since the Go 7 measures the same transition as 15 frames at room and 52 in the cold (§9.1),
+and longer sequences live in the larger blobs, **the inference** is index 0 = coldest, 13 =
+hottest. Inference, not read: no threshold table is in the file's header or in the DT, and
+the driver's
 `auto read temperature[%d], temp_diff[%d]` path (0x53741c) calls through a **function
 pointer at `struct+0x2468`**, i.e. the °C source is registered at runtime, not static.
 

@@ -76,8 +76,19 @@ class Kernel:
                 break
             beg = self.data.rfind(b"\x00", max(0, i - 4096), i) + 1
             s = self.cstr(beg, 400)
-            ok = bool(s) and len(s) < 400 and all(
-                32 <= ord(c) < 127 or c in "\n\t\r" for c in s)
+            # Kernel log text starts with KERN_SOH (0x01) followed by a level digit
+            # (\x01'3' = KERN_ERR, \x01'6' = KERN_INFO), and pr_cont adds a bare 0x01.
+            # Those bytes are not printable but they *are* part of the string the code
+            # points at, so the printability test has to look past them.  Without this,
+            # find_strings misses most dev_* messages -- and a miss reads as "that string
+            # is not in this kernel", which is how a driver gets declared absent.
+            body = s
+            if body.startswith("\x01"):
+                body = body[1:]
+                if body[:1] in "01234567":
+                    body = body[1:]
+            ok = bool(body) and len(s) < 400 and all(
+                32 <= ord(c) < 127 or c in "\n\t\r" for c in body)
             if ok and beg not in seen:
                 seen.add(beg)
                 out.append((beg, s))
