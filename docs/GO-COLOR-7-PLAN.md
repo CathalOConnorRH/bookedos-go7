@@ -107,8 +107,9 @@ from the vendor's `Normal`/`Speed`/`HD`/`Regal` — to colour behaviour. Probe q
 closed, the measurement side is not.* `framework.jar` + `dumpsys oec_service` + the per-model JSON in
 `framework-res` give the vendor's own vocabulary outright: `UPDATE_MODE_*` = `normal/DEFAULT 0`, `DU 1`,
 `A2 2`, `REGAL 3`, `X 4`, `REGAL_PLUS 5`; colour sets `optimal`/`vivid`/`custom`; `EpdColorMode` CFA = 1, and
-`gocolor7_eac.json` is exactly `epdColorMode: 1`, `enableXMode: false`, `useRegalPlusMode: true` — so this
-panel's mode set is Normal/DU/A2/Regal/**Regal+**, *not* X. Saturation 0-100, CFA brightness 0-5, contrast and
+`gocolor7_eac.json` is exactly `epdColorMode: 1`, `enableXMode: false`, `useRegalPlusMode: true` — so the
+vendor's *configuration* is Normal/DU/A2/Regal/**Regal+**, *not* X. That is a product setting, not a kernel
+limit: §20.2 shows framework mode 4 (`X`) has a waveform on this panel anyway (slot 6, 238 B at temp 0). Saturation 0-100, CFA brightness 0-5, contrast and
 gamma 0-100, `ditherThreshold` 128|180, `quantBits` 3 are all read rather than guessed.
 
 Two things that pass did **not** give us: (a) writes from `shell` are silently refused by the vendor service —
@@ -140,11 +141,18 @@ metadata implied, which softens the premise of decision **D2**.
   so a GSI swap that drops `/system/waveform` would kill refresh; and the `.ied`/TCON blobs are in **no**
   partition the OTA ships, so they cannot be re-supplied by anything we build — another reason stock
   `vendor`/`persist` are not replaceable.
-* **Mode numbers are indices into a per-panel table built from that file.** `get_waveform_mode_index`
-  (`0x5514e8`) maps `0..0x10` through a 76-byte-descriptor table in `.data` (zero-filled in the `Image`), with a
-  pass that swaps `map[5]`↔`map[16]` (Regal / Regal+). So the `+0x10` values seen in §12 are one code path's
-  shape, **not** the panel's mode set, and must not be encoded in a profile: pass framework `UPDATE_MODE_*`
-  numbers and let the driver map, which is what the daemon already does.
+* **Mode numbers go through a per-panel map — and it is readable offline, which this plan used to deny.**
+  19 descriptors of 76 bytes (`{u32 mode_version; u32 flag; s32 map[17];}`) at `0x37ea000+0x2f8`, **statically
+  initialised in `.data`** — so a raw ARM64 `Image` carries them verbatim; only `.bss` is absent. The `.wbf`
+  does not *build* the table, its `mode_version` byte (here **22**) selects which row applies (§20.2). The
+  earlier wording here, "built from that file … zero-filled in the `Image`", was wrong on both counts.
+  Resolved map for this panel: framework {0, 1, 2, 4, 5, 7, 11, 13, 15, 16} have a waveform (9 slots, not
+  identity: `4→6`, `5→4`, `7→3`, `11→5`, `13→4`, `15→8`, `16→7`); {3, 6, 8, 9, 10, 12} return -1; 14 is a
+  sentinel. The Regal `map[5]`↔`map[16]` swap **does not fire here** (its `waveform_file_format` ≥ 1 guard is
+  absent from the shipped DT). So the `+0x10` values seen in §12 remain one code path's shape and must not be
+  encoded in a profile: pass framework `UPDATE_MODE_*` numbers and let the driver map, which is what the
+  daemon already does — **but see the handoff §2 step 1: five `WAVE_*` constants the daemon sends have no
+  entry here at all, `WAVE_DEEP_GC`=12 included, and `wave_ok()` passes them on a Go 7 measurement.**
 
 **Superseded by the read-only session (`GO-COLOR-7.md` §17).** The `adb pull` assumed above was aimed
 at `/vendor/firmware`, which is unreadable to `shell` (SELinux `vendor_file`, `Enforcing`; `ls` cannot
@@ -475,8 +483,12 @@ settled; there is **no pen** on this device; **super is 4 GiB**.
 **`/system/waveform/`**, not `/vendor/firmware`, so **it never needed root** — three sections of the docs
 asserted otherwise and have been corrected in place. The `mxo/*.ied` and `lfcpnx` TCON blobs are in **no**
 partition the OTA ships, so they remain unreachable offline and point at `persist`.
-Next device-free task: **parse the `.wbf`** against the driver's printf contract (§13) to get the mode
-vocab and the populated (mode, temp) pairs — the input to **G1b**, **D3** and the §16 ioctl whitelist.
+**The parse is DONE too, same day (§20)** — 9 modes × 14 temperatures × 32 grey levels, layout proved by
+exact tiling, mode map above. It answered **D3**'s structural half and left its aesthetic half (what the
+slots look like on glass) plus one hazard: the daemon never sets a temperature, so the driver's own
+auto-read picks the waveform index on a 14-temperature container (§20.3).
+Next device-free task is therefore **code**: the per-profile mode clamp at `ebc_send()` + `wave_ok()`
+(`HANDOFF-gocolor7.md` §2 step 1).
 
 **Firmware: DONE.** Stock 9661 / 4.2-rel was downloaded (md5 `69b22e31…` exact), and although the `.upx` is
 AES-128-CFB encrypted end to end, `Hagb/decryptBooxUpdateUpx` has a `GoColor7` key row: it decrypts to an

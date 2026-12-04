@@ -1,8 +1,10 @@
 # HANDOFF — Onyx Book Go Color 7, Gen 1
 
-Resume point for work on this model. Updated 2026-12-04, after step 0 (the offline payload dump) and the
-corrections that came out of writing it up. **Read §0 before anything else** — step 0 is done, the
-`eink_waveform.wbf` is on disk, and three claims in this file were found to be wrong.
+Resume point for work on this model. Updated 2026-12-04 (later session), after the offline waveform
+parse: §20 of the evidence doc, and the next task is now code rather than reading. **Read §0 before
+anything else** — step 0 and its parse are both done, and this file's own claims have been wrong often
+enough that §4 is the running list (11 corrections and counting, most found by *testing* a claim rather
+than re-reading it).
 
 Read first: `docs/GO-COLOR-7-PLAN.md` (phases, gates G1–G5 with G1a/b/c, and the risk table; its
 numbered "gaps" are only **F1 and F2** — older notes here citing F9–F12 were inventing a range that
@@ -32,9 +34,11 @@ that should not be committed.
 session has been read-only (§17, plus one `ls -ldZ` on 2026-12-04). The next step was presented to the
 owner as a ladder and **awaiting approval**; do not assume any of it was authorised until they say so.
 
-**Three claims in this file were believed for two sessions and are wrong.** All three were load-bearing,
-all were discovered by *testing* something rather than re-reading the note, and none was flagged by
-re-reading — so treat assertions in these docs as hypotheses until they have been run:
+**Three claims in this file were believed for two sessions and are wrong** (there are more now — §4 is
+the full list). All three were load-bearing, all were discovered by *testing* something rather than
+re-reading the note, and none was flagged by re-reading — so treat assertions in these docs as
+hypotheses until they have been run, **including the self-checks inside our own tools** (see the
+`wbf.py` tiling entry in §4):
 
 1. **`eink_waveform.wbf` is in `/system`, not `/vendor/firmware`** — so it never needed root. §19.
 2. **"any app can read/write `/data/local/*`" is false** as written (ground rule 2). Measured
@@ -54,8 +58,9 @@ re-reading — so treat assertions in these docs as hypotheses until they have b
 **Resume from here:** step **0 is DONE** and so is the parse of the artifact it produced.
 The waveform container is decoded and the panel's honest refresh-mode list is known
 (`GO-COLOR-7.md` §20), obtained with **no device, no root and no approval**. The next task is
-therefore code, not reading: the per-profile mode whitelist in `epdbridge.c` (§2 step 1), which
-is host-testable and now has evidence behind it instead of a guess.
+therefore code, not reading: a per-profile mode clamp in `epdbridge.c` at `ebc_send()` and
+`wave_ok()` (§2 step 1), host-testable, and now writable against the real map instead of a guess.
+**It does not exist yet** — nothing has been changed in `epdbridge.c`.
 
 Step **1** of the ladder (one RAM-only root session) is still the owner's call and is now **not
 on the critical path**: D3's question — which modes are honestly offerable — was answered
@@ -78,9 +83,15 @@ below it.
   the driver's own auto-read picks the waveform and we do not know which index that is on this
   panel. The rule is runtime state (a parsed table at `epdc+0x9a8`, stride `0xd0`) and is not
   readable offline; a rooted probe should dump it. §20.3.
-* Two tools carry the reasoning: `tools/epdbridge/probe/wbf.py` and
-  `tools/epdbridge/probe/modemap.py` (both offline, both self-checking against the file's slot
-  count).
+* **The hazard in our own code, which is the one to fix next:** the daemon's outgoing wave numbers
+  (`WAVE_*`, `epdbridge.c:207-227`) go straight into the ioctl field that this map indexes, and
+  **3, 6, 8, 9 and 12 have no waveform here** — `WAVE_DEEP_GC`=12 among them, with 25 references.
+  `wave_ok()` whitelists 1…12 on a probe run on a *Go 7*. §2 step 1.
+* Two tools carry the reasoning: `tools/epdbridge/probe/wbf.py` (container, sizes, and two structural
+  checks it prints every run) and `tools/epdbridge/probe/modemap.py` (mode map, `--dt` settles the
+  Regal swap, `--all` dumps all 19 rows). Both offline. Note that `wbf.py`'s first tiling check was
+  **itself wrong** and reported a correct file as broken — §4, and worth knowing before trusting any
+  PASS from a tool you wrote an hour ago.
 
 ### The fact that reframed it: the unit is already unlocked
 
@@ -252,11 +263,12 @@ out of the APKs already in `downloads/goc7/`.
 
 ## 1. Status: kernel read as far as it goes; the live unit says the control path needs root
 
-> **Newest first:** a read-only USB session happened (owner option 1) and is written up in
-> `GO-COLOR-7.md` **§17**. It confirmed the kernel, captured the vendor's own `CONFIG` from
-> `/proc/config.gz`, proved `/vendor/firmware` and `/dev/ebc` are unreachable without root, and
-> found the panel geometry is identical to the Go 7 (1264x1680@40Hz, dpi 300). Several items
-> below are now marked superseded.
+> **Newest first:** this section's own state comes from a read-only USB session (§17), which confirmed
+> the kernel, captured the vendor's own `CONFIG` from `/proc/config.gz`, proved `/vendor/firmware` and
+> `/dev/ebc` are unreachable without root, and found the panel geometry identical to the Go 7
+> (1264x1680@40Hz, dpi 300). Two offline sessions came after it (§19 the payload dump, §20 the
+> waveform parse) and removed the "needs root" premise from most of what this section calls blocked.
+> Several items below are marked superseded; §0 is what is actually current.
 
 **Read this first if you only read one section.** The display chain turned out to be
 *FPGA + firmware files*, and the colour behaviour we want to reproduce lives in those files,
@@ -266,14 +278,19 @@ not in code we can read offline (`GO-COLOR-7.md` §13, §15):
   from `mxo/mxo1300_nvcm_8x.ied`) → **LFCPNX100** TCON (`lfcpnx/lfcpnx100_tcon_fw_*.bin`) →
   **MAX17135** power IC; waveforms are `request_firmware_nowait`ed from
   **`waveform/eink_waveform.wbf`**, a container with a mode × temperature table.
-* mode numbers are mapped at runtime through a table built *from that file*
-  (`get_waveform_mode_index` @ `0x5514e8`), so no static value set is the panel's mode set.
-* therefore: any image we build must ship those files, and the next real unlock is **reading them**.
+* ~~mode numbers are mapped at runtime through a table built *from that file*~~ — **wrong** (§20.2):
+  it is a **19-row table statically initialised in the kernel's `.data`**, and the `.wbf`'s
+  `mode_version` byte only selects which row applies. So the panel's mode set *was* readable offline
+  all along, and is now: 9 slots, framework modes {0, 1, 2, 4, 5, 7, 11, 13, 15, 16} offerable.
+* therefore: any image we build must ship those files. The waveforms are in hand (§20); the
+  `.ied`/TCON blobs are not (§0), and that is what still forces a device.
 * ~~cheapest way to read them: one read-only `adb pull` of `/vendor/firmware/{waveform,mxo,lfcpnx}`~~
   **tried and blocked** (§17): that directory is `u:object_r:vendor_file:s0`, `Enforcing`, and `shell`
   cannot even `stat` it. The kernel does *not* carry the blobs either, despite `CONFIG_EXTRA_FIRMWARE`
-  naming them (no cpio anywhere in `boot.img`'s kernel). Remaining routes: root, or a `vendor.img`
-  dumper + ext4/erofs reader for the OTA payload.
+  naming them (no cpio anywhere in `boot.img`'s kernel).
+  **Both routes since ran, and the premise was wrong** (§19): the `.wbf` ships in `system`, not
+  `vendor`, and came out with `debugfs` in ~90 s with no root. Still unreachable offline: the
+  `mxo/*.ied` and `lfcpnx` TCON set, which is in no partition the OTA ships.
 
 Done since the previous handoff (all verified, all with no device contact):
 
@@ -332,19 +349,19 @@ kernel); `/proc/config.gz` captured (gate **G3** largely closed); panel geometry
    not. So a clamp must be written against the *map*, not the constant's name — `WAVE_REGAL` (5) is
    offerable while `WAVE_REAGL` (6) is not, which nobody reading the names would guess.
 
-**The second site, and it is the more important one:** `wave_ok()` (`:235-243`) is a
-user-facing whitelist that accepts **1…12 plus 255**, and its comment states the basis — "Only
-these user waveform numbers are known to map to a real entry in this panel's table", widened
-"after `wave-probe.sh` drove every one of them, 24 unpaced updates each, with zero driver
-errors" **on a Go 7**. It is a global, not per-profile, so on a Color 7 it would pass six numbers
-that have no entry there: **3, 6, 8, 9, 10, 12**. Its own comment already describes the failure
-mode for values outside the range — "resolve to whatever row the driver's version-specific
-transform happens to land on", which is the transform §20.2 mapped.
+   **The second site, and it is the more important one:** `wave_ok()` (`:235-243`) is a
+   user-facing whitelist that accepts **1…12 plus 255**, and its comment states the basis — "Only
+   these user waveform numbers are known to map to a real entry in this panel's table", widened
+   "after `wave-probe.sh` drove every one of them, 24 unpaced updates each, with zero driver
+   errors" **on a Go 7**. It is a global, not per-profile, so on a Color 7 it would pass six numbers
+   that have no entry there: **3, 6, 8, 9, 10, 12**. Its own comment already describes the failure
+   mode for values outside the range — "resolve to whatever row the driver's version-specific
+   transform happens to land on", which is the transform §20.2 mapped.
 
-`WAVE_DEEP_GC` at 25 references is the one to fix first: a dark-page path used heavily on the Go 7
-would silently do nothing on a Color 7, and "the refresh happened but nothing moved" is the
-hardest class of bug to notice from a log. Both sites are host-testable, no device, no root, no
-approval — the best work available while the root question is open. **This is the next task.**
+   `WAVE_DEEP_GC` at 25 references is the one to fix first: a dark-page path used heavily on the Go 7
+   would silently do nothing on a Color 7, and "the refresh happened but nothing moved" is the
+   hardest class of bug to notice from a log. Both sites are host-testable, no device, no root, no
+   approval — the best work available while the root question is open. **This is the next task.**
 2. **Reinstall the Android NDK.** `~/Library/Android/ndk/25.2.9519653` disappeared mid-session along
    with `tools/epdbridge/probe/epdprobe.c` (never committed — commit probe code the moment it compiles).
    Until a binary can be built, the open DRM question in §17 (does `shell`'s domain get `card0`, and do
@@ -353,20 +370,25 @@ approval — the best work available while the root question is open. **This is 
    9 waveform slots × 14 temperatures, 32 grey levels, and the mode map in the bullet list above.
    Two things it did *not* answer, both needing glass or root: what slots 3…8 look like, and which
    temperature index the driver chooses at room temperature (§20.3).
-4. **Add a Color 7 waveform whitelist at the ioctl boundary** (`GO-COLOR-7.md` §16): the driver branches only
-   on `{1, 2, 4, 255}` (DU / GC16 / A2 / AUTO) and *does not cleanly reject* the others, so the Go 7 paths that
-   send 5, 6, 8, 9, 11, 12 or 15 must be gated per-profile. `epdbridge.c:171-181` (`IS_PALMA`) is the existing
-   template — small, self-contained, and **host-testable with no device at all**, which makes it the best
-   work to do while the root question is open.
-5. **Cross-check the vendor's mode names against the driver's**: `oec_service` speaks `refresh_mode_3` /
+4. **Cross-check the vendor's mode names against the driver's**: `oec_service` speaks `refresh_mode_3` /
    `refresh_mode_4` (§17) while the kernel speaks numbers (§12/§15/§16). That mapping is framework-side and
    is probably readable out of the APKs in `downloads/goc7/` without any device.
 (Retired from this list: "name the five SEND_UPDATE entry points" and "LUT index → panel
-data". The arms are mapped — §12 — and the LUT question was overtaken by §13/§15: the LUT
-bytes come from the `.wbf`, so the file is now the critical path, not more disassembly.)
+data" — the arms are mapped (§12), and the LUT question was overtaken by §13/§15 when the `.wbf`
+became the thing to read. **The `.wbf` has now been read (§20), so that framing is retired too**:
+nothing on this list is blocked on the file any more.
+
+Also retired, and **wrong where it stood**: an earlier item 4 asked for "a Color 7 waveform whitelist
+at the ioctl boundary" on the basis that "the driver branches only on `{1, 2, 4, 255}`" and that "the
+Go 7 paths that send 5, 6, 8, 9, 11, 12 or 15 must be gated". Two errors: `{1, 2, 4, 0xff}` is one code
+path's telemetry (§4 says so in terms), and of the numbers it listed, **11 and 15 do have waveforms**
+while 3 and 10 — absent from its list — do not. It is superseded by item 1, which is written against
+the map rather than the guess. Its `epdbridge.c:171-181` citation had also drifted; the block is 169-188.
+
 5. **Only then** consider paying for root (`tools/epdbridge/probe/epdprobe.c` against
-   `/dev/ebc`) to *measure* rather than read. Still the owner's call; still costs an AVB
-   write (§5 rule 4).
+   `/dev/ebc`) to *measure* rather than read — for what §20 cannot answer: what the slots look like on
+   glass, and which temperature index the driver picks. Still the owner's call (§0 has the real state;
+   the older "it costs an AVB write" reason does not apply to a unit that is already unlocked).
 6. Decide what to do with the `0x28`-vs-72-byte struct finding in the daemon: at minimum a
    comment at `epdbridge.c:59-71`; possibly a per-profile flag so alt-buffer code paths are
    not offered on the Color 7.
@@ -404,8 +426,15 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
 * Stock kernel is **4.19.157**, not the 3.18 that `update-info.json` implied. Relevant to
   decision **D2** (3.18 was the argument for the stock+GSI route).
 * The `+0x10` mode values **`{1, 2, 4, 0xff}` are not the panel's mode set** — they are one
-  code path's shape. Mode numbers go through a per-panel table parsed from `eink_waveform.wbf`
-  (`GO-COLOR-7.md` §15). Do not put them in a profile.
+  code path's shape. Mode numbers go through a 19-row table that lives in the kernel's `.data`
+  and is *selected* by a byte in `eink_waveform.wbf` (§20.2; §15 said the table was parsed out of
+  the file at runtime, which is the error corrected below). Do not put `{1, 2, 4, 0xff}` in a profile.
+* **`wbf.py`'s own tiling check was wrong, and reported a correct file as broken** ("GAP -- the layout
+  above is wrong") — it compared blob bytes against `file size − w.modes[0][0]`, but that field is a
+  temperature-table pointer (`0x90`), not the blob area (`0x490`). The layout is exact: 598 454 + 1 168
+  = 599 622 B, 0 gaps, 0 overlaps, ends at EOF. Fixed in `ea8a929`, where `verify()` walks the
+  intervals instead. Recorded because a self-check that argues against the right answer is worse than
+  none: I very nearly documented a gap that did not exist.
 * **`payload.bin` is not on disk and does not need to be.** `payload-dumper-go` reads partition blobs
   straight out of `update.zip`; nothing has to be re-extracted from `update.upx`, and step 0 ran that
   way in ~90 s. The underlying observation stands and is useful: `payload.bin` is `Stored` in the zip but
@@ -486,9 +515,11 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
 * **D4** (new) — G1b can no longer run "on stock, before any risk": `/dev/ebc` is `0600` root, so a
   panel-driving probe needs a rooted context and the root decision moved upstream of G1b. Open,
   owner's; §0 is the ask.
-* **Committed:** `69c882a` on `GoColor7Gen1` — the three docs above, `scripts/gsi/survey-device.sh`,
-  and the probe scripts. **Not pushed.** Snapshot commit `e8cc90d` is its parent, so the whole
-  `docs/` history for this model is local; push before relying on it.
+* **Committed, never pushed.** First was `69c882a` (the three docs, `scripts/gsi/survey-device.sh`,
+  the probe scripts) on snapshot parent `e8cc90d`; HEAD is `ea8a929`, **14 commits ahead of
+  `origin/main`** and with **no upstream configured**, so `git push` alone will not help — the whole
+  `docs/` history for this model lives on one disk. Do not trust that count either: re-check with
+  `git rev-list --count origin/main..HEAD`.
 * Still untracked and should stay that way: `pi-session-*.html` at the repo root (an agent export,
   move it out or add it to `.gitignore`).
 * **Toolchain gotchas on this host:** the Android NDK at `~/Library/Android/ndk/25.2.9519653`
@@ -504,7 +535,7 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
 | `downloads/goc7/update.upx` + `stock/{boot,dtbo,recovery,vbmeta,vbmeta_system}.img` | decrypted; the restore set |
 | `downloads/goc7/kernel-9661` | decrypted kernel, 60.5 MB ARM64 `Image` — source of §12 |
 | `downloads/goc7/overlay.{dtb,dts}` | panel timing, `panel-power-mode`, `update_region_alignment` |
-| `downloads/survey/GoColor7/` | live survey: `oec-dumpsys.txt`, `framework-res.apk`, `framework.jar`, `fwres/res/raw/gocolor7_*.json` |
+| `downloads/survey/GoColor7/` | live survey: `oec-dumpsys.txt`, `framework-res.apk`, `framework.jar`, `fwres/res/raw/gocolor7_*.json` (there is also a `downloads/survey/goc7/` from a later session — screenshots like `screen1.png`; the two dirs are not the same set) |
 | `tools/epdbridge/probe/kimage.py` | `refs` / `disasm` / `imm` / `str` / `strings` over a raw `Image`; needs `pip install capstone` |
 | `tools/epdbridge/probe/ioctlmap.py` | annotate a dispatcher: cmd → arm → strings → calls |
 | `tools/epdbridge/probe/ebcdisp.py` | immediate compares in a function range (weak for jump tables — use `ioctlmap`) |
@@ -514,7 +545,7 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
 | `downloads/goc7/device/oec_service-eac-appconfigs.txt` | the 42 `EACAppConfig` blobs (§17 knobs) |
 | `downloads/goc7/kernel-full` | gunzip of `boot.img`'s kernel; identical to `kernel-9661`, proves provenance |
 | **`downloads/goc7/waveform/eink_waveform.wbf`** | **the colour/refresh waveforms**, 599 622 B, sha256 `85a613f40daced2668dc05a45e88d5f0af5ebb018e42d46c4b0d5717c548c08f` — from `/waveform/` inside `system.img`. **Deliberately not committed**: `downloads/` is gitignored by design (`.gitignore:19`, "inputs each builder supplies from their own device or download"), so this is another vendor blob and the sha256 above is the reproducibility contract. Re-derive in ~90 s with the `debugfs` recipe in §2 of this file, then check the hash before trusting §20 |
-| `tools/epdbridge/probe/wbf.py` | offline `.wbf` container reader — layout, slot table, sizes; refuses rather than guesses (non-monotonic offsets, hand-edited checksums) |
+| `tools/epdbridge/probe/wbf.py` | offline `.wbf` container reader — layout, slot table, sizes, `--table`/`--dump`/`--extract`/`--json`. Prints two structural checks every run (`layout check`: gaps/overlaps/EOF; `trailer`: the `c0 08 40 06` counts) and refuses rather than guesses on non-monotonic offsets |
 | `tools/epdbridge/probe/modemap.py` | framework mode → waveform index, resolved from the kernel's descriptor table + the file's `0x10` byte; `--dt` decides the Regal swap, `--all` dumps all 19 rows |
 | `downloads/goc7/{imgs,vendorimg}/*.img` | scratch: `system` (2.35 GB), `product`, `system_ext`, `vendor`, re-dumpable from `update.zip` in ~90 s — **do not commit**, ~3.8 GB |
 
