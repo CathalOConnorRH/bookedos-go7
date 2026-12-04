@@ -1099,7 +1099,7 @@ closes §14 items 1 and 4. Two tools now carry the reasoning:
 | region | bytes | contents |
 |---|---|---|
 | `0x00` | 48 | header; magic `5f ef 75 43 46 26` (`_.uCF&`) |
-| `0x30` | 16 | a small table, not yet interpreted |
+| `0x30` | 16 | `00 03 06 09 0c 0f 12 15 18 1b 1e 21 26 2b 30 47` — ascending, step 3 then 5 then a jump to 0x47; **not interpreted**, and not the temperature thresholds (14 of those, and the driver keeps them in a parsed runtime table, §17.3) |
 | `0x40` | 43 | `0x2a` = 42, then the material string **`570_VSK012_HV2E01_EC070KC1U3_SC1452-G_ONYX`** |
 | `0x6c` | 36 | mode table: 9 entries, 24-bit file offset + 1 tag byte |
 | `0x90` | 1024 | 9 temperature regions of 14 entries, same encoding |
@@ -1166,11 +1166,16 @@ from one code path and must not be used as the mode list.
 
 Three details that had to be read rather than assumed:
 
-* **The Regal swap does not fire on this device.** The call site (0x5428ec) guards
-  `bl onyx_waveform_mode_swap_regal_and_regal_plus` on `epdc+0x4c >= 1`, and `+0x4c` is
-  the DT property **`waveform_file_format`** (store at 0x55878c). That property is absent
-  from both shipped DTs, so it defaults to 0, `b.lt` skips the swap, and `map[5]`/`map[16]`
-  keep their stored values. Applying the swap would have mis-stated exactly two modes.
+* **The Regal swap does not fire on this device.** The call site (0x5428ec) has **two**
+  guards before `bl onyx_waveform_mode_swap_regal_and_regal_plus`: `tbz` on bit 31 of the
+  sign-extended byte at `epdc+0x888`, so that byte must be **negative**; then `cmp
+  epdc+0x4c, #1` + `b.lt`, so it must be **>= 1**. `+0x4c` is the DT property
+  **`waveform_file_format`** (store at 0x55878c), and it is absent from both shipped DTs,
+  so it defaults to 0, `b.lt` is taken, and `map[5]`/`map[16]` keep their stored values.
+  Applying the swap would have mis-stated exactly two modes. `+0x888` cannot rescue the
+  case either way: it is written through a computed offset (no `strb [x?, #0x888]` exists in
+  the image) so it is unreadable offline, and a first guard can only ever *permit* a swap,
+  never force one past a second guard that already fails.
 * **Two sentinels, not one.** Selector `0xffffffff` means *not yet looked up*
   (`cmn w2, #1`, 0x55161c); `0x7fffffff` means *lookup failed* (0x5517d4). Conflating them
   hides the real failure: if the kernel does not know the panel's `mode_version`, **every**
@@ -1196,6 +1201,15 @@ hottest. Inference, not read: no threshold table is in the file's header or in t
 the driver's
 `auto read temperature[%d], temp_diff[%d]` path (0x53741c) calls through a **function
 pointer at `struct+0x2468`**, i.e. the °C source is registered at runtime, not static.
+
+What the disassembly *does* add is the shape of what a rooted probe should read back.
+`onyx_epdc_set_temp` (**0x5351e0**) stores the requested index at `epdc+0x2300` and compares
+it against the current one at `epdc+0x8d8`; the lookup beside it (**0x5351b0**, **0x53523c**)
+walks `[epdc+0x884]` entries of stride **0xd0** from `epdc+0x9a8`, comparing each entry's
+first byte unsigned and returning the first entry above the requested value. So the
+thresholds live in a parsed runtime table — 208 bytes per temperature — which is precisely
+why they are unrecoverable offline, and precisely what to dump: the count at `+0x884`, then
+byte 0 of each `+0x9a8 + i*0xd0`.
 
 The porting consequence is concrete: **`epdbridge.c` never sets a temperature.** On a 9 × 14
 container the driver's own auto-read therefore chooses the waveform, and we do not know

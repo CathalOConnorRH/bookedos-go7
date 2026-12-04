@@ -31,11 +31,16 @@ The Regal swap is *conditional*, and the condition resolves against the shipped 
 tree.  Call site (**0x5428ec**):
 
     ldrb w8, [epdc+0x888]; sxtb w9, w8
-    tbz  w9, #31, #skip            ; needs the signed byte at +0x888 >= 0
+    tbz  w9, #31, #skip            ; bit 31 must be SET -> the byte at +0x888 must be NEGATIVE
     ldr  w8, [epdc+0x4c]
     cmp  w8, #1
-    b.lt #skip                     ; needs epdc+0x4c >= 1
+    b.lt #skip                     ; and epdc+0x4c must be >= 1
     bl   onyx_waveform_mode_swap_regal_and_regal_plus   ; swaps map[5] <-> map[16]
+
+Either guard alone skips the swap.  +0x888 is written through a computed register offset
+(there is no `strb [x?, #0x888]` anywhere in the image), so its value is not readable
+offline -- which does not weaken the conclusion, because a negative +0x888 can only ever
+*permit* the swap, never force it past a failing `waveform_file_format`.
 
 `epdc+0x4c` is filled from the DT property **`waveform_file_format`** (`str w8, [x20,
 #0x4c]` at 0x55878c, reading the name at 0x320bcb5), whose failure path prints "get
@@ -165,8 +170,10 @@ def main():
           f"(mode_version {r['mode_version']}, flag {r['flag']})")
     print(f"Regal map[5]<->map[16] swap: {'APPLIED' if do_swap else 'NOT applied'}"
           f"  [{basis}]")
-    print(f"note: the swap also needs the signed byte at epdc+0x888 >= 0, which is "
-          f"unresolved here; it cannot rescue a failing {FILE_FORMAT_FIELD:#x} guard.\n")
+    print(f"note: the swap's first guard (0x5428fc) additionally needs the byte at "
+          f"epdc+0x888 to be negative; it is written through a computed offset and cannot "
+          f"be read offline, but it can only permit the swap, never force it past a failing "
+          f"{FILE_FORMAT_FIELD:#x}.\n")
 
     # get_waveform_mode_index (0x5514e8): for mode == 0xe the map is *bypassed* and the
     # mode itself is returned (`csel w0, w19, w8, eq` at 0x551530), so row 17's map[14]
