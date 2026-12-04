@@ -15,11 +15,11 @@ next*.
 > "handoff §n". (`GO-COLOR-7.md` has no §8 — it runs 7 → 9; older notes citing "§8" for firmware
 > mean §7/§9.)
 
-State as of the last session: `GoColor7Gen1` @ `8d56d45`. **Five commits are unpushed and the branch
-has no upstream** (`git rev-list --count origin/main..HEAD` = 5; `origin/GoColor7Gen1` does not exist),
-so all Go Color 7 documentation so far lives only on this machine — push it, or assume a disk failure
-costs these findings. Working tree clean apart from an untracked `pi-session-*.html` export that should
-not be committed.
+State as of the last session: branch `GoColor7Gen1`. **Nothing on this branch is pushed and it has no
+upstream** — `origin/GoColor7Gen1` does not exist, so every Go Color 7 finding in these docs lives on
+one disk. Check `git rev-list --count origin/main..HEAD` rather than trusting a number written here, and
+push before relying on any of it. Working tree clean apart from an untracked `pi-session-*.html` export
+that should not be committed.
 
 ---
 
