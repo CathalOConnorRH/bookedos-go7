@@ -1021,7 +1021,7 @@ static int cfg_wake_wave = 12;
    0 none (as before). A touch before it cancels it (the page under the finger has its own paints). */
 static int cfg_wake_wave2 = 2; static double wake2_at = 0;
 static int cfg_finish_wave = 2;   /* scroll_finish_wave: 2 GC16 (flashes the box), 5 Regal (low flash, ~266 ms), 6/9 REAGL(+); a clean the owner barely notices (2026-12-02) */
-/* cut_live=N (2026-12-02, Savant's read of the scroll path): a list scroll's live A2 paints go out at the driver's frame
+/* cut_live=N (2026-12-02, review of the scroll path): a list scroll's live A2 paints go out at the driver's frame
    trim N (3: ~103 ms a pass, as wave_gate assumes) instead of cut_normal's whole 31.5 frames (~405 ms), which the 150 ms
    live pace overran, so each pass was cut short by the next. The scroll's finishing clean takes any residue. 0 = off. */
 static int cfg_cut_live = 0, cut_live_send = 0;   /* cut_live_send: set around the trimmed live send, so the send path keeps its trim */

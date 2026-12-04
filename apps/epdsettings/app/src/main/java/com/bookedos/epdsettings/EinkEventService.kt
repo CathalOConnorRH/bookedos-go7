@@ -633,7 +633,7 @@ class EinkEventService : AccessibilityService() {
             .maxByOrNull { it.layer }?.root?.let { n -> (n.packageName?.toString() == SUW).also { n.recycle() } } == true
     } catch (_: Exception) { false }
     /* The daemon's view of the front window, the lock screen and the welcome page's box, sent again on its request
-       (2026-11-21, Savant's review of the first-boot fixes): the feed is a log the daemon starts reading at its end, and
+       (2026-11-21, review of the first-boot fixes): the feed is a log the daemon starts reading at its end, and
        its own guesses (the boot release, a display off) set the lock screen; one request answered with the current state
        replaces lines it never read and guesses that went stale. */
     private fun syncState() {
