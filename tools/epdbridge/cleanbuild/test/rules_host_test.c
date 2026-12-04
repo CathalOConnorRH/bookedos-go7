@@ -105,14 +105,21 @@ int main(void) {
     CHECK("a finger resting on the glass: four a second", probe_interval(1, 1, 0, 7, 7, 7, 7, 7) == 0.25);
     CHECK("probe_slow=0: four a second whatever", probe_interval(0, 0, 0, 7, 7, 7, 7, 7) == 0.25);
 
-    /* the sleep timers (2026-10-04): off at t = 1000 s on the sleep clock */
-    CHECK("deep sleep 30 min, no turn-off: due 30 min after the display went off", sleep_deadline(1000, 30, 0, 1000, 0) == 1000 + 1800);
-    CHECK("deep sleep 30 min and turn-off 4 h: the deep sleep first", sleep_deadline(1000, 30, 0, 1000, 240) == 1000 + 1800);
-    CHECK("deep sleep begun: the turn-off is next", sleep_deadline(1000, 30, 1, 1000, 240) == 1000 + 14400);
-    CHECK("turn-off before deep sleep: the turn-off first", sleep_deadline(1000, 480, 0, 1000, 60) == 1000 + 3600);
+    /* the sleep timers (2026-10-04): off at t = 1000 s on the sleep clock.
+       UNITS, fixed 2026-12-06 (these four cases had been red since the file's first commit): arg 2 is
+       deep_wait in SECONDS, arg 5 is off_min in MINUTES. That asymmetry is the function's own
+       ("d = deep_since + deep_wait" against "o = off_since_at + off_min * 60.0", epdbridge.c:1757-1762)
+       and the only call site agrees -- it passes deep_wait_s(), which already multiplies
+       cfg_deep_sleep_min by 60 (epdbridge.c:720, :782). The cases were written as if arg 2 took
+       minutes, so they asserted a deadline 60x too early. The product code is self-consistent and was
+       left alone; if you are here because one of these fails again, check which side changed. */
+    CHECK("deep sleep 30 min, no turn-off: due 30 min after the display went off", sleep_deadline(1000, 1800, 0, 1000, 0) == 1000 + 1800);
+    CHECK("deep sleep 30 min and turn-off 4 h: the deep sleep first", sleep_deadline(1000, 1800, 0, 1000, 240) == 1000 + 1800);
+    CHECK("deep sleep begun: the turn-off is next", sleep_deadline(1000, 1800, 1, 1000, 240) == 1000 + 14400);
+    CHECK("turn-off before deep sleep: the turn-off first", sleep_deadline(1000, 480 * 60, 0, 1000, 60) == 1000 + 3600);
     CHECK("both off: nothing to wake for", sleep_deadline(1000, 0, 0, 1000, 0) == 0);
-    CHECK("display on (both 0): nothing to wake for", sleep_deadline(0, 30, 0, 0, 240) == 0);
-    CHECK("turn-off started (off_since 0): only deep sleep is left", sleep_deadline(1000, 30, 0, 0, 240) == 1000 + 1800);
+    CHECK("display on (both 0): nothing to wake for", sleep_deadline(0, 1800, 0, 0, 240) == 0);
+    CHECK("turn-off started (off_since 0): only deep sleep is left", sleep_deadline(1000, 1800, 0, 0, 240) == 1000 + 1800);
     CHECK("turn-off due exactly at its time", off_due(1000 + 14400, 1000, 240, 0));
     CHECK("not a second before", !off_due(1000 + 14399, 1000, 240, 0));
     CHECK("not when it is off (0 min)", !off_due(1e9, 1000, 0, 0));

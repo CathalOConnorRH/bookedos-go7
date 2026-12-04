@@ -73,11 +73,32 @@ GC16's 335 ms against a requested DEEP_GC's 533 ms. Alongside it, the Settings p
 (`apps/epdsettings/`, Kotlin) were never touched and may still offer refused numbers. Both are host-
 testable, no device, no root, no approval.
 
-**One new device-free option, and it is cheap:** `downloads/goc7/update.zip` is a full A/B OTA, so a
-payload-header parser (~100 lines, hand-rolled — no `7z`/`binwalk`/`payload_dumper` here) yields
-SystemUI and every other partition offline. That closes the last loose end in §21 (`useRegalPlusMode`
-had zero call sites in anything extracted) and would let a vendor-behaviour question be answered
-without ever touching the unit.
+**Readiness for a test on a Go Color 7 Gen1, asked on 2026-12-06 — answer: not yet, and the two gates
+left are not code-quality ones.** Closed that day: `test/run.sh` is green (**182 cases, 0 failed**), on
+the host's clang *and* inside the product image under musl gcc 14, and the daemon **builds** (the
+container recipe in §6 — the NDK was never the blocker; `epdbridge.new`, ARM aarch64 static-pie, `gcc`
+exit 0, `color7` strings present). Still gated, in order:
+
+1. **Nothing can select the profile on a real image.** `grep -c gocolor7 scripts/gsi/patch-aosp17.py` →
+   **0**: the image recipe never writes `/system/etc/epdbridge.device`, so today the only way in is the
+   daemon's `--device gocolor7` flag (`epdbridge.c:10890`) — and that needs a rooted context, because
+   `/dev/ebc` is `crw------- root root` (§17). Note the flag's trap: a typo'd word hits
+   `for(;;) pause()` with one line in the log, which reads as a dead panel.
+2. **The unit on the cable is stock.** Measured read-only: `adb devices` → `6DE76BF0` `GoColor7`,
+   `ONYX/BOOX_Tab_EEA/BOOX_Tab:12/SP1A.210812.016`, Android 12, no `/system/bin/epdbridge`, **0**
+   bookedos packages. So a test means either the root session (still the owner's call, rule 1) or the
+   A17 GSI, which has never booted on this model (§2 step 3) *and* needs gate 1 fixed first.
+3. **Colour itself is unmeasured, and it outranks the clamp.** The daemon is a greyscale engine; the
+   colour waveform is not the one loaded by default and lives in a separate partition behind `0x7019`
+   (§19.2, §20.1). Nobody has seen what a Go 7 waveform paints on this glass — B/W, washed, or artefacts.
+   `epd_scheme` and the flag bits are Go 7 rules the Color 7 has never been measured against either.
+
+**The cheap offline item left**, now that the tooling claim below is corrected: SystemUI, for
+`useRegalPlusMode` (§21.3). Measured with `debugfs` in a container (recipe in §7): it is **not** in
+`system.img`'s `/system/priv-app` (that holds `OnyxOtaService`) nor the head of `/system/app`
+(`OnyxLatinIME-release`), so look in `system_ext` and `product` — both already on this disk, and
+re-dumpable per partition with `payload-dumper-go -p` in ~75 s. A vendor-feature question settled
+without the unit, not a build task.
 
 Step **1** of the ladder (one RAM-only root session) is still the owner's call and is now **not
 on the critical path**: D3's question — which modes are honestly offerable — was answered
@@ -547,14 +568,31 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
   at room temperature" is still a rooted measurement. Found while writing the clamp, which is the
   same lesson as everything else in this list — reading the call sites beat reading the note about
   them.
-* **`test/run.sh` has been red since the first commit** (`7af2dce`), so its own promise — "exit 0
-  only when every case passes" — has never been true of this tree: 4 of its 166 cases fail on a
-  clean checkout, all `sleep_deadline`. The function's `deep_wait` parameter is in **seconds** (the
-  only caller passes `deep_wait_s()`) while the cases still pass minutes and expect `×60`; e.g.
-  `sleep_deadline(1000, 30, 0, 1000, 0)` yields 1030, the case wants 2800. Judged on a clean tree
-  (`git stash`, run, `git stash pop`) so it could not be blamed on the clamp. Untouched by it. Fix
-  or annotate before anyone uses a green run as a gate — and note that until then "run.sh is red"
-  carries no information, which is exactly the kind of self-check §4 keeps having to record.
+* **`test/run.sh` was red since the first commit** (`7af2dce`), so its own promise — "exit 0 only
+  when every case passes" — was never true of this tree: 4 of its cases failed on a clean checkout,
+  all `sleep_deadline`. **Fixed 2026-12-06**, and the diagnosis holds: the function's `deep_wait`
+  parameter is in **seconds** (its only caller passes `deep_wait_s()`, which already multiplies
+  `cfg_deep_sleep_min` by 60) while the four cases passed minutes and asserted `×60`. **The product
+  code was right and the cases were wrong**, so the fix is 4 numbers in
+  `test/rules_host_test.c` and an explicit units comment; nothing in `epdbridge.c` moved. A green
+  baseline now exists (`182 cases, 0 failed`, on the host's clang **and** inside the product image
+  with musl gcc — see §6) so a red run means something again.
+* **Two claims in the previous session's own summary are not in the code at all**: an `epd_status()`
+  function that "returns 0 early on a Color 7", and an `abort()` added to `device_profile_select`'s
+  unknown-word path. `grep -c epd_status` and `grep -c abort()` over `epdbridge.c` are both **0**, and
+  `git diff HEAD` on that file was empty when checked. The real code is what §2 step 1 describes:
+  `wave_c7_offerable` / `wave_c7_resolve` / `wave_c7_config_ok`, the clamp in `ebc_send` (`:260-267`),
+  the refusal in `wave_ok` (`:332-335`), and `for(;;) pause()` on an unknown profile word. Recorded
+  because the summary is what the next session inherits, and this is the same disease as every other
+  entry in this list: a claim about code, never run.
+* **"There is no payload tool on this machine, so reading the OTA needs a hand-rolled parser" is
+  false** (written into §21.5 and this file's §7 on 2026-12-05, and into §2 step 0's own history):
+  **`payload-dumper-go` is installed at `/opt/homebrew/bin/payload-dumper-go`** and step 0 already ran
+  with it in ~90 s — which is where `downloads/goc7/imgs/system.img` came from, an artifact listed two
+  rows below the claim in the same §7 table. So the open thread in §21.3 (SystemUI owns
+  `useRegalPlusMode`) is not a parser project at all: SystemUI is inside an ext4 image already on this
+  disk. The one true part: **`debugfs` is not on the host**, so listing that image needs a Linux
+  container with `e2fsprogs` (podman is up — see §6).
 
 ## 5. Ground rules (two revised 2026-12-03 where the device contradicted them; the rest stand)
 
@@ -615,6 +653,34 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
   `wave_c7_*`) and in `wave_ok`; `test/run.sh` runs its `HOSTTEST` blocks on the host.
 * Still untracked and should stay that way: `pi-session-*.html` at the repo root (an agent export,
   move it out or add it to `.gitignore`).
+* **The daemon builds, and it does not need the NDK** (checked 2026-12-06, after §2 step 2 assumed it
+  did for two sessions). The toolchain is the container in `tools/epdbridge/builder.Dockerfile`:
+  ```sh
+  podman machine start                                        # the VM was down; libkrun, "default"
+  podman build -t bookedos-epd-builder -f builder.Dockerfile tools/epdbridge
+  cd tools/epdbridge/cleanbuild
+  podman run --rm -v "$PWD":/w -w /w bookedos-epd-builder \
+      gcc -O3 -Wall -static-pie -I/usr/include/libdrm -o epdbridge.new epdbridge.c -lpthread
+  ```
+  Verified output: `ELF 64-bit LSB pie executable, ARM aarch64, static-pie linked`, 1 472 432 B,
+  `gcc` exit 0, and the `color7` clamp strings are in it. **Write the binary to `epdbridge.new`, not
+  `epdbridge`**: `.gitignore:15` ignores the former and *not* the latter, so the command as written in
+  `docs/BUILD.md:29` leaves a 1.4 MB untracked binary in the tree — and that file says `docker`, which
+  is not installed here (podman forwards `/var/run/docker.sock`, so the *socket* exists and the
+  *client* does not).
+  **Warning baseline, so a future build can be diffed rather than re-judged: 0 errors, 95 `-Wall`
+  warnings** — 76 `-Wmisleading-indentation`, 6 `-Wunused-function`, 4 `-Wunused-variable`,
+  3 `-Wstringop-truncation`, plus `snprintf` truncation notes (e.g. `char path[64]` against
+  `"/dev/input/%s"` at `:1175`). **None of them is in the Color 7 block (`:140-345`).** Untouched:
+  cleaning 76 indentation warnings is a commit of its own, not a side effect of a port.
+  The suite also passes inside that image (`podman run … sh test/run.sh`), which is the closer claim:
+  the pure blocks now compile and pass under **musl gcc 14**, not only under Apple clang.
+* **`read` truncates at 50 KB, and this file is 56 KB — so "read a doc, rewrite some lines, "
+  "write it back" from a script silently deletes its tail.** Caught on 2026-12-06 only because the
+  script's own `findIndex` missed a line that `grep` could see at line 684; the write never happened.
+  The rule for these three big docs (`HANDOFF` 56 KB, `GO-COLOR-7.md` 97 KB, `PLAN`): edit them with
+  in-place tools (`edit`, or python opening the file itself), never through a truncated read. Check
+  `wc -l` after any scripted edit of them.
 * **Toolchain gotchas on this host:** the Android NDK at `~/Library/Android/ndk/25.2.9519653`
   disappeared mid-session *together with* `tools/epdbridge/probe/epdprobe.c`, which was uncommitted
   and is unrecoverable — so `epdprobe.c` is **gone from disk** (§7 still lists it; it needs rewriting
@@ -624,7 +690,7 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
 
 | path | what |
 |---|---|
-| `downloads/goc7/update.zip` | stock full OTA (1.8 GB zip; payload blobs compressed per-op — not greppable) |
+| `downloads/goc7/update.zip` | stock full OTA (1.8 GB zip; payload blobs compressed per-op — not greppable). Read it with **`/opt/homebrew/bin/payload-dumper-go -p <partition> -o <dir> update.zip`** — installed, and how every image below got here (§19.1: `vendor` ~20 s, `system,product,system_ext` ~75 s) |
 | `downloads/goc7/update.upx` + `stock/{boot,dtbo,recovery,vbmeta,vbmeta_system}.img` | decrypted; the restore set |
 | `downloads/goc7/kernel-9661` | decrypted kernel, 60.5 MB ARM64 `Image` — source of §12 |
 | `downloads/goc7/overlay.{dtb,dts}` | panel timing, `panel-power-mode`, `update_region_alignment` |
@@ -641,7 +707,7 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
 | `tools/epdbridge/probe/wbf.py` | offline `.wbf` container reader — layout, slot table, sizes, `--table`/`--dump`/`--extract`/`--json`. Prints two structural checks every run (`layout check`: gaps/overlaps/EOF; `trailer`: the `c0 08 40 06` counts) and refuses rather than guesses on non-monotonic offsets |
 | `tools/epdbridge/probe/modemap.py` | framework mode → waveform index, resolved from the kernel's descriptor table + the file's `0x10` byte; `--dt` decides the Regal swap, `--all` dumps all 19 rows |
 | *(no tool, a recipe)* reading the vendor's Java | `apktool`/`baksmali` are **not installed**; use `~/Library/Android/sdk/build-tools/36.0.0/dexdump -d classes.dex`, then `LC_ALL=C grep` and a small script that slices one `Class descriptor` block out of the dump (§21 came out of that). Output is megabytes and contains binary strings, so never `awk` it raw |
-| `downloads/goc7/{imgs,vendorimg}/*.img` | scratch: `system` (2.35 GB), `product`, `system_ext`, `vendor`, re-dumpable from `update.zip` in ~90 s — **do not commit**, ~3.8 GB |
+| `downloads/goc7/{imgs,vendorimg}/*.img` | scratch: `system` (2 350 972 928 B), `product`, `system_ext`, `vendor`, re-dumpable from `update.zip` in ~95 s (§19.1) — **do not commit**, ~3.8 GB. **`debugfs` is not on this host**; the container recipe is **verified** 2026-12-06 and two details matter (`e2fsprogs` alone ships no `debugfs` on Alpine, and `/usr/sbin` is not on the container PATH): `cd downloads/goc7 && podman run --rm -v "$PWD":/w -w /w alpine:3.22 sh -c 'apk add --no-cache e2fsprogs-extra >/dev/null && /usr/sbin/debugfs -R "ls /" /w/imgs/system.img'`. It shows a **super-style root**: `system`, `system_ext`, `vendor`, `product`, `res`, `onyxconfig` and **`waveform`** are entries at its root, so paths are `/system/…`, never `/priv-app`; reads clean (`dumpe2fs -h`: state clean, inode size 256). **Still open for §21.3:** `SystemUI` is *not* in `/system/priv-app` (holds `OnyxOtaService`) nor the head of `/system/app` (`OnyxLatinIME-release`) — try `system_ext` / `product`, whose images are on this disk too |
 
 Stock-package decryption is `/tmp/decryptBoox/DeBooxUpx.py` (scratch, not in the repo —
 re-clone if the box has been cleaned). `colour-sweep/sweep.json` under the survey dir is

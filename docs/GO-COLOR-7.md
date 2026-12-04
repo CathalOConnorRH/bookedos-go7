@@ -1421,11 +1421,18 @@ through `getTurbo()`, so it is not display decoration.
   `framework.jar` it appears only as `EACConfig.useRegalPlusMode` plus its getter and setter, and
   `isUseRegalPlusMode()` has **zero call sites** there. Searched with no hits: `framework.jar`,
   `services.jar`, `Settings.apk`, and `kcb-release.apk` (`com.onyx`, 10 dex). The obvious remaining
-  reader is SystemUI, which is not in the three partition images we hold — **but it is in the OTA**:
-  `downloads/goc7/update.zip` is a full A/B package (`payload.bin`, 1 824 765 052 bytes, identical
-  bytes to `update.upx`), so the whole system is available offline. Extracting it needs a hand-rolled
-  payload-header/protobuf reader: no `7z`, `binwalk`, `payload_dumper` or python `protobuf` on this
-  machine.
+  reader is SystemUI, and reaching it needs no new tooling (corrected 2026-12-06, an hour after this
+  paragraph claimed a hand-rolled payload parser was required): `payload-dumper-go` is installed at
+  `/opt/homebrew/bin` and takes `-p <partition>`, which is how §19.1 dumped `vendor` in ~20 s and
+  `system,product,system_ext` in ~75 s — so all three images are already under `downloads/goc7/imgs`.
+  `debugfs` is not on this host, so reading them means a Linux container (handoff §7 has a verified
+  recipe). Measured the same day: `system.img` is a **super-style root** whose entries include `system`,
+  `system_ext`, `vendor`, `product`, `res`, `onyxconfig` and `waveform`, and **SystemUI is not in its
+  `/system/priv-app`** (only `OnyxOtaService`) **nor the head of `/system/app`** (only
+  `OnyxLatinIME-release`) — so the search moves to `system_ext` and `product`, both on this disk.
+  The claim this correction replaces — "no `7z`, `binwalk`, `payload_dumper` or python `protobuf`, so a
+  hand-rolled payload-header reader is needed" — was written without checking the tool list, §19.1's own
+  command line, or the artifact table two rows below it in the handoff.
 * Runtime corroboration, from the read-only session's `oec_service` dump
   (`downloads/goc7/device/oec_service-eac-appconfigs.txt`, 40 apps): `refreshModeIndex` is only ever
   `refresh_mode_3` (10 apps — every `supportEAC: true` reader: weread, weread.eink, kmxs.reader,

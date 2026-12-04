@@ -24,11 +24,21 @@ Shared UI code is in `libs/booked-ui`.
 ## Display engine
 
 ```sh
+podman machine start                        # or docker; the client here is podman, docker is not installed
+podman build -t bookedos-epd-builder -f builder.Dockerfile tools/epdbridge
 cd tools/epdbridge/cleanbuild
-docker build -t bookedos-epd-builder -f ../builder.Dockerfile ..
-docker run --rm -v "$PWD":/w -w /w bookedos-epd-builder gcc -O3 -Wall -static-pie -I/usr/include/libdrm -o epdbridge epdbridge.c -lpthread
-sh test/run.sh
+podman run --rm -v "$PWD":/w -w /w bookedos-epd-builder \
+    gcc -O3 -Wall -static-pie -I/usr/include/libdrm -o epdbridge.new epdbridge.c -lpthread
+sh test/run.sh                              # 182 cases, exit 0 only when all pass
 ```
+
+Build it as `epdbridge.new`: `.gitignore` ignores that name, and not `epdbridge`, so the plain name
+leaves a 1.4 MB untracked binary in the tree. `gcc` is expected to be **quiet about errors and not
+quiet otherwise** — the baseline on 2026-12-06 is 0 errors and 95 `-Wall` warnings (76 of them
+`-Wmisleading-indentation`), none in the Color 7 profile block; diff against that rather than
+expecting a clean build. `sh test/run.sh` also runs inside this image (`podman run … sh test/run.sh`),
+which is the run worth trusting: it compiles the same pure blocks with the musl gcc the product gets.
+The Android NDK is **not** needed for the daemon; it was only ever wanted for `epdprobe.c`.
 
 ## Overlays
 
