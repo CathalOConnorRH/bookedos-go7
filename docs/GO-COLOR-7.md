@@ -897,7 +897,7 @@ ground rules were written against.
 | `ro.boot.vbmeta.digest` / `hash_alg` / `size` | `a02d1ec86536e22a…` / `sha256` / 7488 | current chained-vbmeta state; worth re-reading before any change |
 | `ro.boot.slot_suffix` | `_a` | active slot |
 | `ro.product.ab_ota_partitions` | `system, system_ext, product, vbmeta_system` | **`boot` and `vendor` are not OTA partitions** → `update_engine` cannot restore a broken boot; the restore asset is `stock/boot.img` |
-| `ro.boot.dynamic_partitions` | `true`, `bootdevice` → `soc/4744000.sdhci` | dynamic partitions on **eMMC, not UFS** — closes the memory-type half of F11 |
+| `ro.boot.dynamic_partitions` | `true`, `bootdevice` → `soc/4744000.sdhci` | dynamic partitions on **eMMC, not UFS** — settles the memory-type question the plan's Phase 0 step 2 asked and its "different memory type (UFS)" risk row |
 | `ro.soc.model` / `manufacturer` | **SM6225** / QTI | the key for any EDL loader search |
 | userdata | 52 G total, 5.7 G used, `/sdcard` empty | consistent with the unlock having wiped the unit |
 | `ro.boot.bootreason` history | `bootloader` @ epoch 1796251494 = **2026-12-02 22:44:54** | it was entered into fastboot in an earlier session |
@@ -966,3 +966,18 @@ now contradicts the state they were recorded against (`flash.lock=true`, serial 
   mechanism works; if the subcommand is rejected, RAM-only root is dead and the only route is a flash.
 * **The serial.** Live sessions report `6DE76BF0` (`ro.serialno` agrees, model `Onyx GoColor7`); the older
   handoff note says `M2526B3003681`. Check `adb devices` before pointing a tool at a serial.
+
+**Two storage facts, measured in the same read-only pass** (`ls -ldZ`, prompted by a ground rule that
+turned out to misstate them):
+
+```
+drwxrwxrwx root :root  u:object_r:system_data_file:s0   /data/local
+drwxrwx--x shell:shell u:object_r:shell_data_file:s0    /data/local/tmp
+lrw-r--r-- root :root  u:object_r:rootfs:s0             /sdcard -> /storage/self/primary
+```
+
+`/data/local` itself is world-writable, but `/data/local/tmp` gives other UIDs **traverse-only**
+(`--x`, plus `shell_data_file`), so "any app can read/write `/data/local/*`" is not true as written — and
+`docs/INKNOTES.md:50-52` says so explicitly for this device family. What *is* app-writable is shared
+storage: `/sdcard` is a FUSE view of `/data/media`. Evidence discipline should rest on that, not on a
+`/data/local` claim.

@@ -1,8 +1,11 @@
 # HANDOFF — Onyx Book Go Color 7, Gen 1
 
-Resume point for work on this model. Updated 2026-12-03, after the offline kernel-ABI pass.
+Resume point for work on this model. Updated 2026-12-03, after the live read-only session and the
+corrections that came out of writing this section up.
 
-Read first: `docs/GO-COLOR-7-PLAN.md` (state, gaps F1–F12, gates G1–G5) and
+Read first: `docs/GO-COLOR-7-PLAN.md` (phases, gates G1–G5 with G1a/b/c, and the risk table; its
+numbered "gaps" are only **F1 and F2** — older notes here citing F9–F12 were inventing a range that
+does not exist) and
 `docs/GO-COLOR-7.md` (evidence: restore path §7, stock package §9, live device + vendor API §10,
 `/dev/ebc` ABI §12, firmware files §13, waveform mode space §15–16, **live read-only session §17 and
 bootloader state §18 — the newest work**). This file only says *where things stand and what to do
@@ -12,9 +15,11 @@ next*.
 > "handoff §n". (`GO-COLOR-7.md` has no §8 — it runs 7 → 9; older notes citing "§8" for firmware
 > mean §7/§9.)
 
-State as of the last session: `GoColor7Gen1` @ `69c882a`, **not pushed** (remote is
-`github.com:CathalOConnorRH/bookedos-go7`), working tree clean apart from an untracked
-`pi-session-*.html` export that should not be committed.
+State as of the last session: `GoColor7Gen1` @ `8d56d45`. **Five commits are unpushed and the branch
+has no upstream** (`git rev-list --count origin/main..HEAD` = 5; `origin/GoColor7Gen1` does not exist),
+so all Go Color 7 documentation so far lives only on this machine — push it, or assume a disk failure
+costs these findings. Working tree clean apart from an untracked `pi-session-*.html` export that should
+not be committed.
 
 ---
 
@@ -37,7 +42,7 @@ Read live, `ro.boot.*`:
 | `vbmeta.digest` / `hash_alg` / `size` | `a02d1ec86536e22a…` / `sha256` / 7488 | current chained-vbmeta state, worth re-reading before any change |
 | `ro.boot.slot_suffix` | `_a` | active slot |
 | `ro.product.ab_ota_partitions` | `system,system_ext,product,vbmeta_system` | note **boot and vendor are not in the A/B OTA set** → `update_engine` cannot restore a broken boot |
-| `ro.boot.dynamic_partitions` | `true`; `bootdevice` → `soc/4744000.sdhci` | **eMMC, not UFS** — closes half of F11 |
+| `ro.boot.dynamic_partitions` | `true`; `bootdevice` → `soc/4744000.sdhci` | **eMMC, not UFS** — answers the eMMC-vs-UFS half of Phase 0 step 2 |
 | `ro.soc.model` | **SM6225** (QTI) | needed for any EDL/loader search |
 | userdata | 52 G, 5.7 G used, `/sdcard` empty | consistent with the unlock already having wiped it |
 
@@ -53,7 +58,7 @@ needs no unlock wipe"); it is now confirmed live.
 * **The offline firmware route is feasible after all.** `brew` has both `simg2img` and
   **`erofs-utils`** (`dump.erofs`), so "three host tools this machine lacks" is out of date. None are
   installed yet; `magboot`/`avbtool`/`pixiedust` are also absent, and network is up (github 200).
-* **Root tooling is the ordinary kind, not the Pixel-10 kind.** `stock/boot.img` is
+* **What the boot image actually is** (this part is measured, unlike the tool choice below). `stock/boot.img` is
   `header_version 2`, `kernel_size 36779735`, **CPIO ramdisk present** (`ramdisk_size 1149707`),
   `page_size 4096`, os_version 11.9, cmdline starts `115200n8 earlycon=msm_geni_serial,0x4a90000
   androidboot.hardware=qcom …`. Kernel 4.19 **non-GKI, boot image carries its own ramdisk**, which is
@@ -75,7 +80,7 @@ needs no unlock wipe"); it is now confirmed live.
 | step | writes | gets | worst case |
 |---|---|---|---|
 | **0** offline `vendor.img` extract | none | `.wbf`, `.ied`, TCON fw → G1b's blocker | ~16 min CPU; an image format `dump.erofs` can't read |
-| **1** `fastboot boot <MagBoot-patched stock boot>` | **none** — RAM only | one root session: true dumps of `boot_a`/`vbmeta_a`/`super` metadata, firmware pull if 0 fails, **first `/dev/ebc` + DRM probes** | won't boot → power-cycle → stock, unchanged |
+| **1** `fastboot boot <a patched stock boot — tool not yet chosen, see above>` | **none** — RAM only | one root session: true dumps of `boot_a`/`vbmeta_a`/`super` metadata, firmware pull if 0 fails, **first `/dev/ebc` + DRM probes** | won't boot → power-cycle → stock, unchanged |
 | **2** flash patched boot to `boot_a` | one partition | persistent root for the dev loop | `fastboot flash boot_a downloads/goc7/stock/boot.img`, or `update.zip` sideload |
 | **3** GSI into `super` | the big one | D2/D3 system side | needs a `super` backup first; **stays deferred** — and `super` here is only **4 GiB** (`mmcblk0p13`) vs the Go 7's 6 GiB (§4), so the image set has to be sized before it is attempted |
 
@@ -135,10 +140,13 @@ not a dumped partition. What *is* genuinely missing is any filesystem reader: `d
 `fuse-ext2`, `mount_erofs` all absent — hence the `brew install`. `mke2fs` is present (e2fsprogs
 partially installed), which is why the gap is easy to miss.
 
-**(b) Only if (a) fails: re-verify the `fastboot boot` claim before offering step 1.** Rule 4 below
+**(b) Step 1 is gated on the colour question, not on (a) failing.** Even a successful step 0 leaves the
+biggest unknown open — whether colour comes from plain DRM scanout or from the `.wbf` ioctl layer — and
+only a rooted probe answers that. So re-verify the `fastboot boot` claim whenever that question needs
+answering, whether or not (a) worked. Rule 4 below
 says "`fastboot boot` unsupported" on this unit, but **that claim has no evidence in
-`GO-COLOR-7.md`** — it exists only as a line in this handoff, and the same rule asserts things the
-device now contradicts (`flash.lock=true`). Cheap safe test, still zero writes: boot to fastboot and
+`GO-COLOR-7.md`** — it exists only as a line in this handoff, and the same rule asserts a device state
+the unit now contradicts (`flash.lock=true`). Cheap safe test, still zero writes: boot to fastboot and
 run `fastboot boot downloads/goc7/stock/boot.img` — the *stock* image, unpatched, from RAM. If the
 unit comes up normally the mechanism works and step 1 is real; if the subcommand is rejected, step 1
 is dead and the only root route is a flash (step 2).
@@ -285,11 +293,27 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
   cpio archive (`070701` appears 0 times in `boot.img`), so §13's filename table is plain strings,
   not cpio headers. Do not re-attempt to carve waveforms out of the kernel.
 
-## 5. Ground rules (unchanged; do not re-learn these the hard way)
+## 5. Ground rules (two revised 2026-12-03 where the device contradicted them; the rest stand)
 
 1. **Offline by default.** Device work needs an explicit yes each time.
-2. **Nothing on device or SD card counts as evidence** — verified hostile; any app can
-   read/write `/data/local/*` (`GO-COLOR-7.md` §3).
+2. **Do not treat a file on shared storage as evidence about who wrote it.** `/sdcard` is a symlink to
+   `/storage/self/primary` — a FUSE view of `/data/media` that any app holding storage permission can
+   write. That much of the old rule survives, but the wording it was recorded in was **wrong**, and it
+   cited a section that does not say it:
+   * "any app can read/write `/data/local/*`" — measured read-only on the live unit:
+     `/data/local` is `drwxrwxrwx` `u:object_r:system_data_file:s0`, **but** `/data/local/tmp` is
+     `drwxrwx--x shell:shell` `u:object_r:shell_data_file:s0`, so other UIDs get traverse-only, not
+     write. And `docs/INKNOTES.md:50-52` already established the opposite for this very reason: "an
+     unprivileged app cannot reach `/data/local/onyx` under SELinux, for the same reason it cannot
+     reach `/data/local/tmp`".
+   * the citation "`GO-COLOR-7.md` §3" points at **Input: touch, buttons, cover**, which contains
+     nothing about storage or hostile apps.
+
+   So the discipline stays (don't infer an actor from a file on shared storage), but the "verified
+   hostile / `/data/local` is world-writable" premise must not be repeated as fact. If the original
+   intent was different — e.g. that the vendor stack can observe or alter on-device state, or that a
+   screenshot/sysdump can be spoofed by an app — write that out explicitly instead of inheriting this
+   sentence.
 3. **No writes to system / boot / dtbo / vbmeta.** Restore images in `downloads/goc7/stock/`
    (+ `downloads/goc7/SHA256SUMS`); flashing is **not** authorised by "go ahead".
 4. **No root without a decision from the owner** (owner, `u4`). The reasons originally recorded here
