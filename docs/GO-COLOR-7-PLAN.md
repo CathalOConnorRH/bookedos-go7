@@ -135,19 +135,30 @@ metadata implied, which softens the premise of decision **D2**.
   driver `request_firmware_nowait`s **`waveform/eink_waveform.wbf`** plus `mxo/mxo1300_nvcm_8x.ied` and
   `lfcpnx/lfcpnx100_tcon_fw_*.bin` (filename table at `0x3334148`). A waveform is a parsed container with a
   mode × temperature table. So a third-party update chooses the *mode index and pixel encoding*, never the
-  waveform — and **any image we flash must carry those files at the same paths** or the panel has no waveforms.
+  waveform — and **any image we flash must keep those files reachable** or the panel has no waveforms.
+  Resolved by §19: the `.wbf` is at **`/system/waveform/`**, i.e. under the system side rather than vendor,
+  so a GSI swap that drops `/system/waveform` would kill refresh; and the `.ied`/TCON blobs are in **no**
+  partition the OTA ships, so they cannot be re-supplied by anything we build — another reason stock
+  `vendor`/`persist` are not replaceable.
 * **Mode numbers are indices into a per-panel table built from that file.** `get_waveform_mode_index`
   (`0x5514e8`) maps `0..0x10` through a 76-byte-descriptor table in `.data` (zero-filled in the `Image`), with a
   pass that swaps `map[5]`↔`map[16]` (Regal / Regal+). So the `+0x10` values seen in §12 are one code path's
   shape, **not** the panel's mode set, and must not be encoded in a profile: pass framework `UPDATE_MODE_*`
   numbers and let the driver map, which is what the daemon already does.
 
-**Superseded by the read-only session (`GO-COLOR-7.md` §17).** The `adb pull` assumed above is
-impossible: `/vendor/firmware` is unreadable to `shell` (SELinux `vendor_file`, `Enforcing`; `ls`
-cannot even `stat` it), and the waveforms turn out *not* to be embedded in the kernel despite
+**Superseded by the read-only session (`GO-COLOR-7.md` §17).** The `adb pull` assumed above was aimed
+at `/vendor/firmware`, which is unreadable to `shell` (SELinux `vendor_file`, `Enforcing`; `ls` cannot
+even `stat` it), and the waveforms turn out *not* to be embedded in the kernel despite
 `CONFIG_EXTRA_FIRMWARE` naming them — `boot.img`'s kernel decompresses byte-identically to our
-`kernel-9661` and contains no cpio archive. So `.wbf` needs one of: root, or extracting `vendor.img`
-out of the OTA payload (dumper + ext4/erofs reader, none installed here).
+`kernel-9661` and contains no cpio archive. The conclusion drawn there, that `.wbf` therefore needs
+root or a `vendor.img` extraction, **was also wrong**:
+
+**Obtained offline (`GO-COLOR-7.md` §19).** The waveforms are not in `vendor` — they ship at
+**`/system/waveform/eink_waveform.wbf`** (599 622 B, sha256 `85a613f4…`), extracted from `system.img`
+in about 90 s with `payload-dumper-go` plus `debugfs`. No root, no device contact. The `mxo/*.ied` and
+`lfcpnx` blobs are in **no** partition the OTA ships, so those still need a rooted read — and they are
+boot-loaded FPGA config, which makes `persist` a backup priority and stock `vendor`/`persist` something
+a replacement build must not disturb.
 
 **And G1b can no longer run first.** `/dev/ebc` on the live unit is `crw------- root root`,
 label `ebc_device` — there is no unprivileged route to the ioctl interface on stock, so a
@@ -410,7 +421,8 @@ the PR. No device-facing feature merges without its row.
 | Risk | Likelihood | Impact | Mitigation |
 | --- | --- | --- | --- |
 | Colour panel cannot be driven well outside the vendor stack (F2) | medium | kills the feature, not the port | was "G1b probe first" — impossible on stock, `/dev/ebc` is 0600 root (§17); now: observe `oec_service` on stock, then probe from a rooted context after G2. Fallback unchanged: mono-only with colour passthrough |
-| No unprivileged route to any panel control (`/dev/ebc` 0600, `/vendor/firmware` denied) | **confirmed** | reorders G1b after the root decision | `GO-COLOR-7.md` §17; decide the unlock question before writing probe code |
+| No unprivileged route to any panel control (`/dev/ebc` 0600) | **confirmed** | reorders G1b after the root decision | `GO-COLOR-7.md` §17; decide the unlock question before writing probe code. Narrowed by §19: this is now only about `/dev/ebc` — the waveform files were never gated, they were in `/system` |
+| FPGA config (`mxo/*.ied`, `lfcpnx`) lives outside the OTA, probably on `persist` | **new, from §19** | a build that disturbs it may leave the panel dark, and nothing can restore `persist` | back up `persist` before any flashing experiment; treat stock `vendor`/`persist` as not replaceable |
 | Color 7 vendor ≠ Android 11 generation, so the A17 recipe does not apply | medium | +1–2 weeks | G1a first; the tree already holds a second profile (`patch-los.py`) to fork |
 | EDL loader for the Color 7 not obtainable | **raised: medium-high** | installer work stalls, **and EDL is the last-resort recovery path** | memory type is settled (**eMMC**, §18) but `downloads/edl/loaders_index.txt` has **zero** Onyx/Boox entries and no SM6225 loader — so a destroyed `xbl`/`abl` has no documented route back. Do not treat EDL as a safety net; stay off those partitions |
 | Root is far cheaper than assumed (unlocked unit, RAM-only `fastboot boot`) | confirmed | the "no root" ground rule may be blocking work for no reason | re-verify the unevidenced "`fastboot boot` unsupported" claim with the *stock* image, then decide (§0 of the handoff) |
@@ -457,6 +469,14 @@ settled; there is **no pen** on this device; **super is 4 GiB**.
    `epdbridge.c:59-71`) so it is ready the moment the unit is rooted.
 5. Size the current Go 7 image set against a **4 GiB** group cap and report the shortfall or the headroom,
    before anyone plans a flash.
+
+**Waveforms: DONE offline, 2026-12-04 (`GO-COLOR-7.md` §19).** `eink_waveform.wbf` (599 622 B, sha256
+`85a613f4…`) was extracted from the OTA's `system.img` and is at `downloads/goc7/waveform/`. It ships at
+**`/system/waveform/`**, not `/vendor/firmware`, so **it never needed root** — three sections of the docs
+asserted otherwise and have been corrected in place. The `mxo/*.ied` and `lfcpnx` TCON blobs are in **no**
+partition the OTA ships, so they remain unreachable offline and point at `persist`.
+Next device-free task: **parse the `.wbf`** against the driver's printf contract (§13) to get the mode
+vocab and the populated (mode, temp) pairs — the input to **G1b**, **D3** and the §16 ioctl whitelist.
 
 **Firmware: DONE.** Stock 9661 / 4.2-rel was downloaded (md5 `69b22e31…` exact), and although the `.upx` is
 AES-128-CFB encrypted end to end, `Hagb/decryptBooxUpdateUpx` has a `GoColor7` key row: it decrypts to an

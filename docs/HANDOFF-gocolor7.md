@@ -1,15 +1,16 @@
 # HANDOFF — Onyx Book Go Color 7, Gen 1
 
-Resume point for work on this model. Updated 2026-12-03, after the live read-only session and the
-corrections that came out of writing this section up.
+Resume point for work on this model. Updated 2026-12-04, after step 0 (the offline payload dump) and the
+corrections that came out of writing it up. **Read §0 before anything else** — step 0 is done, the
+`eink_waveform.wbf` is on disk, and three claims in this file were found to be wrong.
 
 Read first: `docs/GO-COLOR-7-PLAN.md` (phases, gates G1–G5 with G1a/b/c, and the risk table; its
 numbered "gaps" are only **F1 and F2** — older notes here citing F9–F12 were inventing a range that
 does not exist) and
 `docs/GO-COLOR-7.md` (evidence: restore path §7, stock package §9, live device + vendor API §10,
-`/dev/ebc` ABI §12, firmware files §13, waveform mode space §15–16, **live read-only session §17 and
-bootloader state §18 — the newest work**). This file only says *where things stand and what to do
-next*.
+`/dev/ebc` ABI §12, firmware files §13, waveform mode space §15–16, live read-only session §17,
+bootloader state §18, **offline payload dump + where the waveforms really are §19 — the newest work**).
+This file only says *where things stand and what to do next*.
 
 > Bare `§n` means a section of **`docs/GO-COLOR-7.md`**. Sections of this handoff are written
 > "handoff §n". (`GO-COLOR-7.md` has no §8 — it runs 7 → 9; older notes citing "§8" for firmware
@@ -25,9 +26,34 @@ that should not be committed.
 
 ## 0. RESUME HERE — one decision is pending with the owner
 
-**Nothing destructive has been done to the device in any session.** Last device contact was
-read-only (§17). The next step was presented to the owner as a ladder and **awaiting approval**; do
-not assume any of it was authorised until they say so.
+**Nothing destructive has been done to the device in any session.** Every device contact in every
+session has been read-only (§17, plus one `ls -ldZ` on 2026-12-04). The next step was presented to the
+owner as a ladder and **awaiting approval**; do not assume any of it was authorised until they say so.
+
+**Three claims in this file were believed for two sessions and are wrong.** All three were load-bearing,
+all were discovered by *testing* something rather than re-reading the note, and none was flagged by
+re-reading — so treat assertions in these docs as hypotheses until they have been run:
+
+1. **`eink_waveform.wbf` is in `/system`, not `/vendor/firmware`** — so it never needed root. §19.
+2. **"any app can read/write `/data/local/*`" is false** as written (ground rule 2). Measured
+   `/data/local/tmp` is `drwxrwx--x shell:shell shell_data_file` — other UIDs get traverse-only. The
+   surviving premise is that `/sdcard` is app-writable *shared storage* — see ground rule 2.
+3. **The payload dump is ~90 s, not ~16 min**, and the images are plain ext4, so `simg2img` and
+   `erofs-utils` were never the blocker. §19.
+
+**Two things about the ladder below are stale:**
+
+* The **MagBoot** citation in step 1 was **not verified** — MagBoot is not installed here, there is no
+  recipe for the 2024-A13 generation, and `docs/boot-patching.md` does not exist. Step 1 is now written
+  as "a patched stock boot, tool not yet chosen", and the patching step itself is a write (of a local
+  file, not the device) requiring its own approval.
+* Step **0 has since been run** (see the row).
+
+**Resume from here:** step **0 is DONE** offline, zero device writes, and it produced the artifact
+everything was blocked on — `downloads/goc7/waveform/eink_waveform.wbf`. **Parsing that file is now the
+next task**, and it needs no device, no root and no approval. Step **1** still needs a decision: first
+re-verify the one unevidenced claim ("`fastboot boot` unsupported on this unit") with the *stock* image
+(zero writes), then ask. Read this section before acting on anything below it.
 
 ### The fact that reframed it: the unit is already unlocked
 
@@ -51,13 +77,34 @@ their data — is largely already spent: there is no lock state left to change, 
 unit to lose. `GO-COLOR-7-PLAN.md` F1 already predicted this ("orange, so a rooted dev environment
 needs no unlock wipe"); it is now confirmed live.
 
+Therefore:
+
+* **Nothing on the ladder has been run.** No `fastboot` command and no `adb` write of any kind has ever
+  been issued to this device — including the "confirm `fastboot boot` works" test, which was only ever
+  *proposed*, never run or refused.
+* **Step 1 does not need unlock, root grant, or a flash.** It is a RAM-only boot of a patched image,
+  reverted by a power-cycle, on a unit with no lock state left to change and nothing on it to lose.
+* ~~the **one blocking artifact is still missing**: `eink_waveform.wbf`~~ — **OBTAINED, step 0**: it is at
+  `downloads/goc7/waveform/eink_waveform.wbf` (599 622 B, sha256
+  `85a613f40daced2668dc05a45e88d5f0af5ebb018e42d46c4b0d5717c548c08f`) and ships at **`/system/waveform/`**,
+  *not* `/vendor/firmware` — which is why every earlier note here said it needed root. It never did: the
+  name `CONFIG_EXTRA_FIRMWARE` prints is relative, so the search path and the SELinux label we hit were
+  both red herrings. (§19.)
+* **But the `mxo/*.ied` and `lfcpnx` TCON blobs are in NO partition the OTA ships** — absent from system,
+  vendor, product and system_ext alike. An FPGA must be reprogrammed every boot, so they live somewhere
+  the OTA cannot reach (probably `persist`). Consequence: they cannot be obtained offline, **`persist`
+  is now the top backup priority** — nothing we hold can restore it, and a build that disturbs it may
+  leave the panel dark.
+
 ### Also corrected since §17 was written
 
 * **My own §17 framing was too pessimistic** ("an update path is only reachable from a rooted
   context" is still true; "root costs an AVB write" was not, on an already-unlocked unit).
-* **The offline firmware route is feasible after all.** `brew` has both `simg2img` and
-  **`erofs-utils`** (`dump.erofs`), so "three host tools this machine lacks" is out of date. None are
-  installed yet; `magboot`/`avbtool`/`pixiedust` are also absent, and network is up (github 200).
+* ~~**The offline firmware route is feasible after all.** `brew` has both `simg2img` and
+  **`erofs-utils`** (`dump.erofs`)~~ — **wrong twice over.** The dumped images are plain ext4, so neither
+  tool is usable here; what was missing was any ext4 reader (`brew install e2fsprogs`, now installed).
+  And the route was pointed at `vendor`, which has no waveforms. `magboot`/`avbtool`/`pixiedust` remain
+  absent; network is up (github 200).
 * **What the boot image actually is** (this part is measured, unlike the tool choice below). `stock/boot.img` is
   `header_version 2`, `kernel_size 36779735`, **CPIO ramdisk present** (`ramdisk_size 1149707`),
   `page_size 4096`, os_version 11.9, cmdline starts `115200n8 earlycon=msm_geni_serial,0x4a90000
@@ -79,16 +126,21 @@ needs no unlock wipe"); it is now confirmed live.
 
 | step | writes | gets | worst case |
 |---|---|---|---|
-| **0** offline `vendor.img` extract | none | `.wbf`, `.ied`, TCON fw → G1b's blocker | ~16 min CPU; an image format `dump.erofs` can't read |
+| ~~**0** offline extract~~ **DONE** | none | got `eink_waveform.wbf` (from **`system`**, not `vendor`); got **no** `.ied`/TCON fw — not in the OTA | took **~90 s**, not the ~16 min assumed; images are plain ext4 |
 | **1** `fastboot boot <a patched stock boot — tool not yet chosen, see above>` | **none** — RAM only | one root session: true dumps of `boot_a`/`vbmeta_a`/`super` metadata, firmware pull if 0 fails, **first `/dev/ebc` + DRM probes** | won't boot → power-cycle → stock, unchanged |
 | **2** flash patched boot to `boot_a` | one partition | persistent root for the dev loop | `fastboot flash boot_a downloads/goc7/stock/boot.img`, or `update.zip` sideload |
 | **3** GSI into `super` | the big one | D2/D3 system side | needs a `super` backup first; **stays deferred** — and `super` here is only **4 GiB** (`mmcblk0p13`) vs the Go 7's 6 GiB (§4), so the image set has to be sized before it is attempted |
 
-Step 0 is not speculative: §7's partition list shows the OTA **carries `vendor` at 502 MB** and it was
-simply never dumped (`stock/` holds `boot, dtbo, recovery, vbmeta, vbmeta_system` only).
+Step 0 was run on 2026-12-04 (`GO-COLOR-7.md` §19). What it disproved: `vendor.img` (501 641 216 B,
+sha256 `36ade25e…`) is plain ext4 and contains **no** `waveform`, `mxo` or `lfcpnx` directory — a strings
+scan finds zero hits for `eink_waveform`, `.wbf`, `lfcpnx`, `mxo1300`, `nvcm`, `.ied`. The waveforms were
+found in `system.img` by grepping raw bytes for the filename, decoding the ext4 directory entry (inode
+`0x104e` = 4174) and running `debugfs ncheck`.
 
 **Recommendation given: approve 0 and 1, hold 2 until the dev loop needs persistence, treat 3 as a
-separate later decision.** Step 1 answers the question that sizes the whole port: does colour come
+separate later decision.** **0 is now done**, so the only live ask is **1** — and even that is not on the
+critical path any more, because the `.wbf` parse (no device, no root) came first and may shrink what step
+1 is for. Step 1 answers the question that sizes the whole port: does colour come
 out of a plain DRM scanout (`SEND_MODE_VIDEO=y` + `TCON_TYPE_LCDIF` suggest it might, and
 `/dev/dri/card0` is 0666), or is the `.wbf`-driven ioctl layer the display path? Until then D2's
 scope is a guess.
@@ -96,7 +148,14 @@ scope is a guess.
 ### Never touch (the real reason to stay off firmware partitions)
 
 `persist` (panel/serial calibration), `modem_a/b`, `fsg`, `fsc` (IMEI), `frp`, `tee`, and
-`xbl`/`abl`. **EDL is not our safety net**: `downloads/edl/loaders_index.txt` has **zero** Onyx/Boox
+`xbl`/`abl`.
+
+**`persist` moved up this session (§19).** The MXO `.ied` and LFCPNX TCON blobs are in **no** partition
+the OTA ships, so the FPGA config must come from somewhere the OTA cannot reach — `persist` is the
+leading candidate. That makes it the first thing worth backing up (it is not in `stock/`, nothing can
+restore it, and a build that disturbs it may leave the panel dark rather than merely bootlooped).
+
+**EDL is not our safety net**: `downloads/edl/loaders_index.txt` has **zero** Onyx/Boox
 entries and no SM6225 loader matched, so if the bootloader were destroyed there is no documented way
 back. The EDL cable question the owner asked stays answered as before — normal USB-C data cable for
 `fastboot`/`adb`; EDL would need the BHI test-point short and it is *not* the recovery path we rely on.
@@ -119,14 +178,21 @@ member is `payload.bin` (verified: `unzip -l` lists `payload.bin` 1 824 765 052 
 `payload.bin` is **not on disk** but does not need to be — and the dumper is already installed; it is
 what produced `stock/*.img`:
 
+**This recipe was wrong and has been replaced.** `simg2img`/`erofs-utils` were never the gap — the
+images are plain ext4 — and `vendor` is the wrong partition. What actually worked:
+
 ```bash
-command -v payload-dumper-go        # /opt/homebrew/bin/payload-dumper-go  <-- already here
-brew install simg2img erofs-utils   # neither present yet; both exist in brew
-payload-dumper-go -p vendor -o downloads/goc7/vendorimg downloads/goc7/update.zip  # ~16 min
-file downloads/goc7/vendorimg/vendor.img        # sparse? ext4? erofs?
-simg2img vendor.img vendor.raw 2>/dev/null || cp vendor.img vendor.raw
-dump.erofs -e vendor.raw > vendor.list          # or: debugfs -R 'ls -l /vendor/firmware' < vendor.raw
+brew install e2fsprogs            # keg-only; debugfs lands in /opt/homebrew/opt/e2fsprogs/sbin
+D=/opt/homebrew/opt/e2fsprogs/sbin/debugfs
+payload-dumper-go -p system -o downloads/goc7/imgs downloads/goc7/update.zip   # ~75 s
+$D -R 'ls -l /waveform'        downloads/goc7/imgs/system.img
+$D -R 'ncheck 4174'            downloads/goc7/imgs/system.img   # inode -> pathname
+$D -R 'dump /waveform/eink_waveform.wbf' downloads/goc7/imgs/system.img out.wbf
 ```
+
+To find a file whose path nobody knows: grep the raw image for the name and decode the ext4 directory
+entry — the inode number is the u32 immediately before `rec_len`, and `ncheck` turns it into a path. A
+4-byte grep can also land inside file *content*, so confirm with `ncheck` before believing it.
 
 Filenames to look for are known exactly from `CONFIG_EXTRA_FIRMWARE` (§13):
 `waveform/eink_waveform.wbf`, `mxo/mxo1300_nvcm_{81,82,83}.ied`, `mxo/mxo4300_nvcm_{81,82}.ied`,
@@ -221,11 +287,15 @@ kernel); `/proc/config.gz` captured (gate **G3** largely closed); panel geometry
    with `tools/epdbridge/probe/epdprobe.c` (never committed — commit probe code the moment it compiles).
    Until a binary can be built, the open DRM question in §17 (does `shell`'s domain get `card0`, and do
    Onyx controls appear as DRM object properties?) cannot be tested.
-3. **Get `eink_waveform.wbf` by a route that works**: root, or dump `vendor.img` from the OTA payload.
-   Then parse it against the driver's own printf contract (§13): `fpl_material_version`,
-   `waveform_mode_version[0x10]`, `WFM_REV[0x16]`, `frame_rate`, `waveform_lookup_table_fmt`,
-   `waveform_mode_table_address`, `mode_num`, `temp_num`. Deliverable: how many colour waveforms exist and
-   which (mode, temp) pairs are populated — decision **D3**'s answer.
+3. ~~**Get `eink_waveform.wbf` by a route that works**: root, or dump `vendor.img`~~ — **DONE offline,
+   no root** (see §0). It is at `downloads/goc7/waveform/eink_waveform.wbf`. **The parse is the next
+   task, and it needs no device, no root and no approval.** Parse it against the driver's own printf
+   contract (§13): `fpl_material_version`, `waveform_mode_version[0x10]`, `WFM_REV[0x16]`, `frame_rate`,
+   `waveform_lookup_table_fmt`, `waveform_mode_table_address`, `mode_num`, `temp_num`. The header's
+   material string is already readable — `…EC070KC1U3_SC1452-G_ONYX` — and the body is near-binary
+   (350 `strings` hits in 600 KB, all noise), so the layout has to come from the kernel's parse function,
+   not from the file. Deliverable: how many colour waveforms exist and which (mode, temp) pairs are
+   populated — decision **D3**'s answer, and the input that makes §16's ioctl whitelist evidence-based.
 4. **Add a Color 7 waveform whitelist at the ioctl boundary** (`GO-COLOR-7.md` §16): the driver branches only
    on `{1, 2, 4, 255}` (DU / GC16 / A2 / AUTO) and *does not cleanly reject* the others, so the Go 7 paths that
    send 5, 6, 8, 9, 11, 12 or 15 must be gated per-profile. `epdbridge.c:171-181` (`IS_PALMA`) is the existing
@@ -279,10 +349,11 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
 * The `+0x10` mode values **`{1, 2, 4, 0xff}` are not the panel's mode set** — they are one
   code path's shape. Mode numbers go through a per-panel table parsed from `eink_waveform.wbf`
   (`GO-COLOR-7.md` §15). Do not put them in a profile.
-* The extracted OTA payload is **not on disk** — `payload.bin` has to be re-extracted from
-  `update.upx` (~16 min) before step 0. `payload.bin` is `Stored` in the zip but its partition blobs
-  are compressed per install operation, so **strings cannot be grepped out of it** (0 hits for
-  `waveform`).
+* **`payload.bin` is not on disk and does not need to be.** `payload-dumper-go` reads partition blobs
+  straight out of `update.zip`; nothing has to be re-extracted from `update.upx`, and step 0 ran that
+  way in ~90 s. The underlying observation stands and is useful: `payload.bin` is `Stored` in the zip but
+  each partition's data is compressed per install operation, so **strings cannot be grepped out of it**
+  (0 hits for `waveform`) — you must dump a partition first, then grep the dumped image.
 * "`fastboot boot` is unsupported on this unit" (rule 4) is **not evidenced anywhere in
   `GO-COLOR-7.md`** and sits in the same rule as `flash.lock=true`, which the device now contradicts.
   Re-test it before treating step 1 as impossible — or as certain.
@@ -365,7 +436,11 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
 | `downloads/goc7/device/config-4.19.157-perf-g9166c6b52b21.gz` (+ `config-4.19.157.txt`) | **the vendor's own kernel config**, read off the device via `/proc/config.gz` — largely gate G3 |
 | `downloads/goc7/device/oec_service-eac-appconfigs.txt` | the 42 `EACAppConfig` blobs (§17 knobs) |
 | `downloads/goc7/kernel-full` | gunzip of `boot.img`'s kernel; identical to `kernel-9661`, proves provenance |
+| **`downloads/goc7/waveform/eink_waveform.wbf`** | **the colour/refresh waveforms**, 599 622 B, sha256 `85a613f4…` — from `/waveform/` inside `system.img`. **The artifact; worth committing or pinning in a manifest** |
+| `downloads/goc7/{imgs,vendorimg}/*.img` | scratch: `system` (2.35 GB), `product`, `system_ext`, `vendor`, re-dumpable from `update.zip` in ~90 s — **do not commit**, ~3.8 GB |
 
 Stock-package decryption is `/tmp/decryptBoox/DeBooxUpx.py` (scratch, not in the repo —
 re-clone if the box has been cleaned). `colour-sweep/sweep.json` under the survey dir is
 the **withdrawn** A/B measurement, kept only as the record of a negative result.
+
+> The `downloads/` tree is gitignored (`.gitignore:19`), so these paths are this machine only.

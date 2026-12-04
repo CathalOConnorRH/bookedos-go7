@@ -817,12 +817,18 @@ not: `boot.img`'s kernel (gzip at `0x1000`, `kernel_size` `0x23136d7`, decompres
 (`070701` appears 5 times in the Image and 0 times in `boot.img`; the single valid header is a
 `dev/c` node), and the §13 filename table is a plain string list with names packed back-to-back
 (`...waveform/eink_waveform.wbf\0\0\0\0\0\0mxo/mxo1...`), not cpio headers. So the config declares
-the list but the **contents are not in the kernel** — they live in `/vendor/firmware`.
+the list but the **contents are not in the kernel**.
 
-**Which is the plan that failed.** `/vendor/firmware` is unreadable to `shell`: not a mode bit but
-SELinux — `ls` cannot even `stat` it (`d?????????`), label `u:object_r:vendor_file:s0`,
-`getenforce` = `Enforcing`. The `adb pull` route in §2 of the handoff does not work without root.
-Recorded as a dead end rather than retried with a workaround.
+> **Corrected by §19.** This section went on to say they "live in `/vendor/firmware`", and everything
+> downstream inherited that. **They do not.** `vendor.img` has no `waveform`, `mxo` or `lfcpnx`
+> directory and no trace of those filenames; `eink_waveform.wbf` ships at **`/system/waveform/`** and
+> has been extracted offline. The statement below about `/vendor/firmware` being unreadable is *true*
+> but was pointed at the wrong directory — and it is what made root look unavoidable.
+
+The `/vendor/firmware` denial, for the record: `/vendor/firmware` is unreadable to `shell` — not a mode
+bit but SELinux, `ls` cannot even `stat` it (`d?????????`), label `u:object_r:vendor_file:s0`,
+`getenforce` = `Enforcing`. Recorded as a dead end rather than retried with a workaround. **This did
+not block the waveforms.**
 
 **Live driver state that *was* readable** (all read-only; every write-only node left alone):
 
@@ -981,3 +987,90 @@ lrw-r--r-- root :root  u:object_r:rootfs:s0             /sdcard -> /storage/self
 `docs/INKNOTES.md:50-52` says so explicitly for this device family. What *is* app-writable is shared
 storage: `/sdcard` is a FUSE view of `/data/media`. Evidence discipline should rest on that, not on a
 `/data/local` claim.
+
+## 19. Step 0 offline dump: the waveforms were in `system`, and never needed root (2026-12-04)
+
+Ran with **no device contact and no writes anywhere** except files under `downloads/`. This closed the
+blocker that §13, §17 and two handoffs described as needing root, an OTA re-dump, or both.
+
+**The dump is cheap.** `payload-dumper-go -p vendor -o downloads/goc7/vendorimg downloads/goc7/update.zip`
+finished in **about 20 seconds**, not the "~16 minutes" carried in three earlier notes;
+`system,product,system_ext` together took ~75 s. The 16-minute figure was never re-checked.
+
+**`vendor.img` does not contain the waveforms.** 501 641 216 B, sha256
+`36ade25e70c7273e54c62cfabdd1102ba0bad74687c79ac85d2639b17c96e7fd`, and `file(1)` calls it plain
+`Linux rev 1.0 ext2 filesystem data … (extents)` with volume name `vendor` — **not** android-sparse and
+**not** erofs, so neither `simg2img` nor `erofs-utils` is needed. `debugfs` listing of `/firmware` shows
+only Qualcomm and peripheral blobs (`awinic/`, `tp_fw/`, `wigig/`, `wlan/`, `a6xx_zap`, `fpchips.*`);
+`/firmware_mnt` is an empty mountpoint; a strings scan over the whole image finds **zero** hits for
+`eink_waveform`, `.wbf`, `lfcpnx`, `mxo1300`, `mxo4300`, `nvcm`, `.ied`.
+
+**Where they actually are.** A byte grep across the four dumped filesystems found the filename exactly
+once, in `system.img` at byte offset 2 306 183 200. That offset is an ext4 directory entry — the eight
+header bytes decode as `inode 0x104e`, `rec_len 0x0fe8`, `name_len 0x11` (17), `file_type 0x01`
+(regular) — and `debugfs ncheck 4174` resolves it to:
+
+```
+/waveform/eink_waveform.wbf      size 599 622   mode 0644   root:root
+```
+
+i.e. **`/system/waveform/eink_waveform.wbf` on the device**. Extracted to
+`downloads/goc7/waveform/eink_waveform.wbf`, sha256
+`85a613f40daced2668dc05a45e88d5f0af5ebb018e42d46c4b0d5717c548c08f`. Its header begins
+`5f ef 75 43 46 26 09 00 …` and carries a material string
+`…570_VSK012_HV2E01_EC070KC1U3_SC1452-G_ONYX` — panel `EC070KC1U3` with an `SC1452-G` source driver,
+independent corroboration of §9's panel identification.
+
+### What this falsifies
+
+* **"The blobs live in `/vendor/firmware`" (§13, §17, handoff) is wrong.** They ship in `system`.
+  The SELinux denial we hit in §17 was real but was on the *wrong directory*: `/system` content is
+  labelled `system_file`, which the `shell` domain can read. **The single artifact everything was
+  blocked behind never needed root, never needed a payload re-dump, and was obtainable from day one.**
+* **The `brew install simg2img erofs-utils` advice in the handoff was wrong too** — the images are
+  plain ext4. What was actually missing was any ext4 reader, so `brew install e2fsprogs` (bottled,
+  keg-only; `debugfs` at `/opt/homebrew/opt/e2fsprogs/sbin/debugfs`) is the one install that was needed,
+  and it is now installed.
+* The likely reason the path works at runtime: `CONFIG_EXTRA_FIRMWARE` lists *relative* paths and the
+  kernel's firmware search path is extensible via `/sys/module/firmware_class/parameters/path`, so
+  vendor init can point `waveform/eink_waveform.wbf` at `/system/`. **Unverified** — one read-only
+  `cat /sys/module/firmware_class/parameters/path` and `ls -l /system/waveform` on the unit settles it,
+  and also confirms the device copy matches this OTA byte for byte.
+
+### The part that is still missing, and it matters more than before
+
+`.ied`, `nvcm`, `lfcpnx`, `tcon_fw` appear in **none** of `system`, `vendor`, `product`, `system_ext`.
+So the MXO1300 FPGA image and the LFCPNX100 TCON firmware are **not in the full OTA at all**, even though
+`CONFIG_EXTRA_FIRMWARE` names all fourteen of them. An FPGA's configuration is volatile — it must be
+reprogrammed at every boot — so whatever supplies those files lives on a partition the OTA does not
+ship. The candidate is `persist` (absent from the OTA, survives flashing, and Onyx is known to keep
+panel-specific data in vendor partitions of that kind); `catefv`/`cateloader`/`catecontentfv` are also
+present in `by-name` and unexplained.
+
+Three consequences:
+
+1. **These blobs cannot be obtained offline, ever.** Only a rooted read can.
+2. **`persist` becomes the highest-priority backup target**, above `boot`: nothing in the OTA or in
+   `downloads/goc7/stock/` can restore it, and unlike `boot` there is no equivalent to re-flash.
+3. For **D1/D2**, a build that replaces or empties whatever the FPGA loader reads may leave the panel
+   dark — a harder failure than a bootloop, because the display is the only way to see anything. Keeping
+   stock `vendor` and `persist` intact is a design constraint, not just caution.
+
+### Files now on disk
+
+| path | bytes | note |
+|---|---|---|
+| `downloads/goc7/waveform/eink_waveform.wbf` | 599 622 | **the colour/refresh waveforms**, sha256 `85a613f4…` |
+| `downloads/goc7/vendorimg/vendor.img` | 501 641 216 | sha256 `36ade25e…`, ext4, no waveforms |
+| `downloads/goc7/imgs/system.img` | 2 350 972 928 | ext4; source of the `.wbf` |
+| `downloads/goc7/imgs/product.img` | 627 208 192 | ext4, nothing relevant |
+| `downloads/goc7/imgs/system_ext.img` | 380 678 144 | ext4, nothing relevant |
+
+All four are reproducible from `update.zip` in under two minutes, so they are scratch, not artifacts —
+the `.wbf` is the artifact and is the only one worth committing (or checksumming into a manifest).
+
+> **None of the above is in git.** `.gitignore:19` is `/downloads/`, so the entire artifact tree —
+> including `eink_waveform.wbf`, `stock/boot.img` and `SHA256SUMS` — exists only on this machine, exactly
+> like the branch's unpushed commits. The `.wbf` is reproducible from `update.zip` (~90 s) *if* `update.zip`
+> survives, but `update.zip` itself is 1.8 GB in the same ignored directory. If this box is the only copy,
+> the restore set and the waveforms should get a second home before anything else is attempted.
