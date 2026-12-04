@@ -102,17 +102,17 @@ def take(session, dest, disk_bytes, tool, level=1, progress=lambda *_: None, chu
                            "operations": session.ops - first_ops, "unbroken": not session.lost}
     manifest["finished_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     txlog.publish(dest / "manifest.json", json.dumps(manifest, indent=1, sort_keys=True).encode())
+    reopen_check(dest, finished=False)                # the marker goes only once the files on disk have been checked
     (dest / MARKER).unlink()
     txlog.flush_existing(dest / "manifest.json")      # also flushes the folder after the marker's removal
-    reopen_check(dest)
     return dest
 
 
-def reopen_check(dest) -> dict:
+def reopen_check(dest, finished=True, progress=lambda *_: None) -> dict:
     """A fresh reader from disk: the manifest, every bound file a regular file on this volume, every part's archive
     hash and content hash. Returns the manifest."""
     dest = Path(dest)
-    if (dest / MARKER).exists():
+    if finished and (dest / MARKER).exists():
         raise CaptureError("the capture is marked unfinished")
     m = json.loads((dest / "manifest.json").read_text())
     if m.get("kind") != KIND or "finished_utc" not in m:
@@ -122,7 +122,13 @@ def reopen_check(dest) -> dict:
     n = (m["disk_bytes"] + m["chunk"] - 1) // m["chunk"]
     if sorted(int(k) for k in m["parts"]) != list(range(n)):
         raise CaptureError("the capture is missing parts")
-    for p in m["parts"].values():
+    for i in range(n):                                # each record belongs to its own place on the disk
+        p = m["parts"][str(i)]
+        if (p.get("index"), p.get("offset"), p.get("size"), p.get("gz_file")) != (
+                i, i * m["chunk"], min(m["chunk"], m["disk_bytes"] - i * m["chunk"]), part_name(i)):
+            raise CaptureError(f"the record of part {i} does not fit its place")
+    for k, p in enumerate(m["parts"].values()):
+        progress(k + 1, len(m["parts"]))
         f = dest / p["gz_file"]
         if _file_sha(f) != p["gz_sha256"] or _gz_content_sha(f) != p["sha256"]:
             raise CaptureError(f"{p['gz_file']} does not match its record")

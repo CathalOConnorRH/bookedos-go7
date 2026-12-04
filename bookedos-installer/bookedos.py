@@ -57,7 +57,7 @@ if __name__ == "__main__":
     # wholedisk.py imports this module as "bookedos": one module, so its errors are this file's errors
     sys.modules.setdefault("bookedos", sys.modules[__name__])
 
-VERSION = "3.7"
+VERSION = "3.8"
 HERE = Path(__file__).resolve().parent
 # The kit a person downloads shows only the starters, README.md, backups and logs at its top; this file, the tests and
 # the payload sit in its installer-files folder. What the person keeps (backups, logs, the fetched loader, resume
@@ -2298,7 +2298,8 @@ class Restore:
         fm = load_manifest(folder) or {}
         if fm.get("kind") == "whole-device" and (fm.get("capture") or {}).get("coherence") == 2:
             import anyfw          # a backup the one-connection installer made: any slot, same unit only
-            return anyfw.Recover(self.env, ui, self.edl, folder, SITE, LOADER_SHA, USB_VID, PID_EDL).run()
+            with KeepAwake():
+                return anyfw.Recover(self.env, ui, self.edl, folder, SITE, LOADER_SHA, USB_VID, PID_EDL).run()
         if fm.get("kind") == "whole-device":
             return self.whole(folder)
         m = verify_backup(folder, ui)

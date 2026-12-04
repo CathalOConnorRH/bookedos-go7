@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
@@ -64,6 +65,51 @@ class Layout(unittest.TestCase):
         parts = {n: list(v) for n, v in layout["partitions"].items()}
         parts["userdata"][1] = THEIR_USERDATA
         gptcheck.check_layout(gpt_of(parts, THEIRS), layout)
+
+
+class BothSlots(unittest.TestCase):
+    """Installer 3.8: Onyx 4.3.1 is qualified on slot A too (2026-12-03, a user's device ran 4.3.1 from slot A; every
+    component the same as the slot B record, only the slot differs)."""
+
+    @unittest.skipUnless(PROFILE.exists(), "no staged profile")
+    def test_the_profile_lists_431_on_both_slots(self):
+        raw = json.loads(PROFILE.read_text())["profile"]
+        prof = json.loads(raw) if raw.lstrip().startswith("{") else json.loads(base64.b64decode(raw))
+        slots = {i["suffix"] for i in prof["identities"] if i["name"].startswith("Onyx 4.3.1")}
+        self.assertEqual(slots, {"_a", "_b"})
+
+
+class LockState(unittest.TestCase):
+    """Installer 3.8: a locked bootloader and an unreadable lock state are different messages (one log could be either)."""
+
+    def stop_for(self, devinfo: bytes) -> str:
+        job = anyfw.Install.__new__(anyfw.Install)
+        job.ui = mock.MagicMock()
+        job.edl = mock.MagicMock()
+        job.image_dir = job.backups_root = Path("unused")
+        job.keys, job.maintainer_keys = {}, {}
+        session = mock.MagicMock(disk=1 << 30, unit="1:2")
+        session.read = lambda off, n: devinfo
+        job._open = lambda: session
+        gpt = {"by_name": {"devinfo": {"offset": 0, "size": 4096}}}
+        with mock.patch.object(anyfw, "payload", return_value={"payload_id": "p"}), \
+                mock.patch.object(anyfw, "storage_ready"), mock.patch.object(anyfw, "_profile", return_value={}), \
+                mock.patch.object(anyfw.gptcheck, "read_gpt", return_value=gpt), \
+                mock.patch.object(anyfw.admit, "run", side_effect=anyfw.Stop("passed the lock check")), \
+                self.assertRaises(anyfw.Stop) as c:
+            job._run()
+        return str(c.exception)
+
+    def test_locked(self):
+        self.assertIn("is locked", self.stop_for(b"ANDROID-BOOT!" + bytes(4083)))
+
+    def test_unreadable_is_not_called_locked(self):
+        said = self.stop_for(bytes(4096))
+        self.assertIn("could not be read", said)
+        self.assertNotIn("is locked", said)
+
+    def test_unlocked_goes_on(self):
+        self.assertEqual(self.stop_for(b"ANDROID-BOOT!\x01" + bytes(4082)), "passed the lock check")
 
 
 class InstallPath(unittest.TestCase):

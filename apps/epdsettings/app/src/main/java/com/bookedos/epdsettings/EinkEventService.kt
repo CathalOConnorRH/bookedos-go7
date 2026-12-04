@@ -652,8 +652,10 @@ class EinkEventService : AccessibilityService() {
         suwInFront() && windows.firstOrNull { it.id == windowId }.let { w ->
             w == null || w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
     } catch (_: Exception) { false }
+    private val installCode by lazy { InstallCode(this) }
     private fun animBoxCheck(pkg: String) {
         var box = "off"
+        var codeSlot: android.graphics.Rect? = null
         if (pkg == SUW || suwInFront()) try {
             /* every window of setup's, not only the active one (its root can lag behind a page change) */
             val roots = (windows.mapNotNull { it.root } + listOfNotNull(rootInActiveWindow)).filter { it.packageName?.toString() == SUW }
@@ -663,9 +665,17 @@ class EinkEventService : AccessibilityService() {
                    button's first ancestor in this tree taller than half the screen); setup's content area */
                 val r = android.graphics.Rect(); var n = btn.parent
                 while (n != null) { n.getBoundsInScreen(r); if (r.height() > resources.displayMetrics.heightPixels / 2) break; n = n.parent }
-                if (n != null && r.width() > 0) box = "${r.left} ${r.top} ${r.right} ${r.bottom}"
+                if (n != null && r.width() > 0) {
+                    box = "${r.left} ${r.top} ${r.right} ${r.bottom}"
+                    /* the installer's check code goes in the page's free space (InstallCode) */
+                    fun bounds(list: (android.view.accessibility.AccessibilityNodeInfo) -> List<android.view.accessibility.AccessibilityNodeInfo>) =
+                        roots.firstNotNullOfOrNull { list(it).firstOrNull() }?.let { x -> android.graphics.Rect().also(x::getBoundsInScreen) }
+                    codeSlot = InstallCode.slot(r, bounds { it.findAccessibilityNodeInfosByText("Community Driven") }?.bottom,
+                        bounds { it.findAccessibilityNodeInfosByViewId("$SUW:id/welcome_title") }?.top)
+                }
             }
         } catch (e: Exception) { Log.w("EinkEvents", "anim box check", e) }
+        if (codeSlot != null || animBoxSent.isNotEmpty()) installCode.place(codeSlot)
         /* setup on top but the daemon last told of another app: on test system 16's first boot the theme pass recreated
            the launcher behind setup, its event was reported as the foreground and the daemon (which drives the box only
            for setup) drew the roll with full cleans. Setup is told again; this check runs 0.4 and 1.2 s after each event. */
@@ -772,6 +782,7 @@ class EinkEventService : AccessibilityService() {
      */
     private fun release() {
         hideCloseAll()
+        installCode.place(null)
         heartbeat.removeCallbacks(beat)
         try { (getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager).unregisterDisplayListener(displayListener) } catch (_: Exception) {}
         try { contentResolver.unregisterContentObserver(autoRotateObserver) } catch (_: Exception) {}

@@ -12,16 +12,25 @@ import android.os.Bundle
  * (core/Notice). The Quick Panel asks for it and shows it as a row.
  *
  * Open to every app on purpose, and safe to be: it takes no argument, changes nothing, and answers every caller with
- * the same sentence the System update page shows. Everything else a provider can do is refused.
+ * the same sentence the System update page shows (and, during setup only, the install check code). Everything else a provider can do is refused.
  */
 class NoticeProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
-        if (method != "notice") return null
         val context = context ?: return null
+        if (method == "install_code") return Bundle().apply { putString("code", installCode(context)) }
+        if (method != "notice") return null
         val text = try { Updates(context).notice() } catch (_: Exception) { null }
         return Bundle().apply { putString("text", text ?: "") }
+    }
+
+    /** The installer's check code for setup's first screen (E-Ink Settings draws it there: notifications are hidden until
+        setup is done, 2026-12-03). Empty once setup is finished; the code is of no use but to the installer's question. */
+    private fun installCode(context: android.content.Context): String {
+        if (android.provider.Settings.Secure.getInt(context.contentResolver, "user_setup_complete", 0) == 1) return ""
+        val check = try { Updates(context).status()?.get("install_check") as? Map<*, *> } catch (_: Exception) { null }
+        return (check?.get("code") as? String)?.takeIf { it.length == 6 && it.all(Char::isDigit) } ?: ""
     }
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? = null

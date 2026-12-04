@@ -3,7 +3,8 @@
 Build 2026120302, LineageOS 24 base (Android 17), no Google. Installer 3.7. Released 2026-12-03 (the first 1.1.5 kit the same day had installer 3.6).
 
 Kit: `go7-bookedos-1.1.5-installer.zip`, 1,188,691,370 bytes,
-sha256 `5bfb78c38ffe4407949b8912d4d98b8fef8980b77f914b34cf579c682b7211fa` (ota.bookedos.dev/installer/go7/1.1.5/3.7/).
+sha256 `5bfb78c38ffe4407949b8912d4d98b8fef8980b77f914b34cf579c682b7211fa` (no longer available for
+download; replaced by 1.1.6).
 
 ## Which devices
 

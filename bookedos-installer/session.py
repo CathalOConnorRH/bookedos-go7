@@ -199,7 +199,9 @@ class Session:
         return f"{info.get('manufacturer_id', 0)}:{info.get('serial_num')}"
 
     # ------------------------------------------------------------------ the guarded call
-    def _call(self, fn):
+    def _call(self, fn, good=lambda r: True, what="the command"):
+        """One loader command. good(r) says whether the answer is a success: a failed one ends the session before a held
+        Ctrl+C is delivered, since its reply may still be on the way and the loader must get nothing more."""
         if self.lost or self.fh is None:
             raise SessionLost("the session is closed")
         with _held_interrupt() as held:
@@ -207,7 +209,10 @@ class Session:
                 r = fn()
             except BaseException as e:  # noqa: BLE001 the tool raises many kinds; an interrupt mid-command loses it
                 self.lost = True
-                raise SessionLost(f"{type(e).__name__}: {e}")
+                raise SessionLost(f"{what} failed ({type(e).__name__}: {e})")
+            if not good(r):
+                self.lost = True
+                raise SessionLost(f"{what} failed")
         self.ops += 1
         if held:
             raise KeyboardInterrupt      # the command finished cleanly; the session stays usable (reset, close)
@@ -226,10 +231,8 @@ class Session:
         step = MAX_CHUNK // SECTOR
         while count:
             n = min(step, count)
-            data = self._call(lambda: self._read_raw(start, n))
-            if data is None or len(data) != n * SECTOR:
-                self.lost = True
-                raise SessionLost(f"read at sector {start} failed")
+            data = self._call(lambda: self._read_raw(start, n), lambda r: r is not None and len(r) == n * SECTOR,
+                              f"reading {n} sectors at sector {start}")
             out += data
             start += n
             count -= n
@@ -274,18 +277,13 @@ class Session:
         pos = 0
         while pos < len(data):
             chunk = data[pos:pos + step]
-            ok = self._call(lambda: self.fh.cmd_program_buffer(0, start + pos // SECTOR, chunk, display=False))
-            if not ok:
-                self.lost = True
-                raise SessionLost(f"write at sector {start + pos // SECTOR} failed")
+            self._call(lambda: self.fh.cmd_program_buffer(0, start + pos // SECTOR, chunk, display=False), bool,
+                       f"writing {len(chunk) // SECTOR} sectors at sector {start + pos // SECTOR}")
             pos += len(chunk)
 
     def erase(self, offset: int, length: int):
         start, count = self._span(offset, length)
-        ok = self._call(lambda: self.fh.cmd_erase(0, start, count, display=False))
-        if not ok:
-            self.lost = True
-            raise SessionLost(f"erase at sector {start} failed")
+        self._call(lambda: self.fh.cmd_erase(0, start, count, display=False), bool, f"erasing {count} sectors at sector {start}")
 
     def alive(self) -> bool:
         try:
@@ -295,11 +293,11 @@ class Session:
             return False
 
     # ------------------------------------------------------------------ closing
-    def reset(self) -> bool:
-        """Restart out of EDL. Only on a session this installer opened (never on a foreign loader)."""
+    def reset(self, to_edl=False) -> bool:
+        """Restart out of EDL, or with to_edl back into it: a later run only talks to a fresh EDL entry, never to a
+        loader that is already running. Only on a session this installer opened."""
         try:
-            self._call(lambda: self.fh.cmd_reset())
-            return True
+            return self._call(lambda: self.fh.cmd_reset("reset_to_edl" if to_edl else "reset")) is not False
         except SessionLost:
             return False
         finally:

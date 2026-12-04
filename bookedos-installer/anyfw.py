@@ -99,7 +99,8 @@ def first_start(ui, probe, nonce: bytes, build: str, suffix: str, wait=BOOT_WAIT
         ui.info("stopped watching USB")
     if not up:
         ui.warn("BookedOS did not show up over USB (USB may simply be off on it)")
-    ui.say("\n  When BookedOS has started it shows a notification: \"BookedOS started. Check code: ...\".")
+    ui.say("\n  The first setup screen on the device shows a check code within about a minute (\"Let's set you up\").")
+    ui.say("  Already past it? Finish the setup, then pull down the notifications: the code is there too.")
     for _ in range(3):
         try:
             typed = ui.ask("Type the 6-digit check code (or press Enter if the tablet shows none)", "")
@@ -211,8 +212,13 @@ class Install:
             raise Stop("the tablet did not report its storage size")
         gpt = gptcheck.read_gpt(self.s.read, disk)
         dv = gpt["by_name"].get("devinfo")
-        if dv is None or devinfo_unlocked(self.s.read(dv["offset"], 4096)) is not True:
-            raise Stop("this tablet's bootloader is not unlocked: BookedOS cannot be installed on it")
+        blob = self.s.read(dv["offset"], 4096) if dv else b""
+        unlocked = devinfo_unlocked(blob)
+        if unlocked is None:       # not the same thing as locked: the log must say which (2026-12-03, a user's report)
+            raise Stop("this tablet's bootloader lock state could not be read (devinfo starts with "
+                       f"{blob[:16].hex() or 'nothing'}); nothing was changed")
+        if not unlocked:
+            raise Stop("this tablet's bootloader is locked: BookedOS cannot be installed on it")
         ui.ok("bootloader unlocked")
 
         # admission, zero writes unless all pass
@@ -353,13 +359,52 @@ class BackupJob:
 
 
 class Recover:
-    """Put a tablet back from a capture this module made: the five partitions Install writes, each compared with the
-    capture and rewritten where it differs, then every other partition checked unchanged, then the restart."""
+    """Put a tablet back exactly as a capture this module made: every part of the storage is compared with the capture
+    and rewritten where it differs, the partition table (which holds the slot the tablet starts from) last, then the
+    restart. Until installer 3.7 only the five partitions Install writes were put back, so a tablet that had taken a
+    Boox update or changed slots since its backup stopped at the end, not restarted (2026-12-03)."""
+
+    FIRST = ("super", "metadata", "userdata", "misc")
+    UNFINISHED = "restore-unfinished.txt"       # in the backup's folder from the first write until everything is back
 
     def __init__(self, env, ui, edl, folder: Path, site: Path, loader_sha: str, vid: int, pid: int, session_factory=None):
         self.env, self.ui, self.edl, self.folder = env, ui, edl, Path(folder)
         self.site, self.loader_sha, self.vid, self.pid = site, loader_sha, vid, pid
         self.session_factory = session_factory
+
+    @staticmethod
+    def regions(live: dict, disk: int) -> list:
+        """(name, offset, size) for everything the capture holds that the tablet uses, the partition table last."""
+        order = [n for n in Recover.FIRST if n in live] + sorted((n for n in live if n not in Recover.FIRST), key=lambda n: live[n][0])
+        if "devinfo" in order:                  # the bootloader's lock state only once the images it checks are back
+            order.append(order.pop(order.index("devinfo")))
+        out = [(n, *live[n]) for n in order]
+        spans = sorted(live.values())
+        gaps = [("space between partitions", o + z, o2 - o - z) for (o, z), (o2, _) in zip(spans, spans[1:]) if o2 > o + z]
+        head, tail = spans[0][0], max(o + z for o, z in spans)
+        return gaps + out + [("partition table (copy)", tail, disk - tail), ("partition table", 0, head)]
+
+    def put_back(self, s, cap, log, name: str, off: int, size: int, step=16 << 20) -> int:
+        """Compare one region with the capture and rewrite what differs, each write read back. Returns bytes written."""
+        changed = 0
+        for pos in range(0, size, step):
+            k = min(step, size - pos)
+            data = cap.read(off + pos, k)
+            if s.read(off + pos, k) != data:
+                log.add(op=f"{name}@{pos}", phase="intent", length=k, sha256=hashlib.sha256(data).hexdigest())
+                if not (self.folder / self.UNFINISHED).exists():
+                    txlog.publish(self.folder / self.UNFINISHED, b"A restore of this backup has not finished. Run Restore again.\n")
+                self.wrote = True
+                s.program(off + pos, data)
+                if s.read(off + pos, k) != data:
+                    raise Stop(f"{name} did not read back as written")
+                log.add(op=f"{name}@{pos}", phase="verified")
+                changed += k
+            if size > 64 << 20:
+                self.ui.progress(f"{name}: {(pos + k) >> 20} of {size >> 20} MB checked")
+        if size > 64 << 20:
+            self.ui.progress_end()
+        return changed
 
     def run(self) -> bool:
         ui = self.ui
@@ -369,70 +414,109 @@ class Recover:
             ui.bad("this backup was not made by the one-connection installer; use the regular Restore")
             return False
         unit = (m.get("device_id") or {}).get("emmc", "")
+        if not unit:
+            ui.bad("this backup does not say which tablet it came from; nothing was written")
+            return False
+        ui.info("checking the backup's files (a few minutes) ...")
+        try:
+            takecapture.reopen_check(self.folder, progress=lambda k, n: ui.progress(f"backup file {k} of {n}"))
+        except Exception as e:  # noqa: BLE001 any unreadable file means this backup is not written
+            ui.progress_end()
+            ui.bad(f"this backup is damaged and cannot be put back ({e}); nothing was written")
+            return False
+        ui.progress_end()
+        ui.ok("the backup is complete and undamaged")
+        ui.say("  The whole device comes back exactly as it was then: system, firmware and personal data. This takes about")
+        ui.say("  two hours. What is on the device now is replaced.")
+        if not ui.confirm_word("RESTORE", "write this backup onto the device"):
+            ui.info("nothing was written")
+            return False
         if not self.edl.wait():
             return False
+        self.wrote = (self.folder / self.UNFINISHED).exists()        # an earlier run stopped halfway
+        self.at = ""
         inst = Install(self.env, ui, self.edl, self.folder, self.folder, {}, self.site, self.loader_sha, self.vid, self.pid,
                        "", session_factory=self.session_factory)
         try:
             s = inst._open(unit)
-        except Stop as e:
-            ui.bad(str(e))
+        except (Stop, sessmod.SessionLost, sessmod.SessionError) as e:
+            # a partly restored tablet must not start: never the shared advice to restart it with POWER
+            ui.bad("the tablet is partly restored and Restore cannot connect to it" if self.wrote else str(e))
+            ui.log(str(e))
+            self.by_cable()
             return False
-        wrote = False
+        try:
+            live = self.layout(s, m)
+            log = txlog.Log(self.folder / f"restore-{time.strftime('%Y%m%d-%H%M%S')}.log")
+            others = 0
+            for name, off, size in self.regions(live, m["disk_bytes"]):
+                self.at = name
+                changed = self.put_back(s, cap, log, name, off, size)
+                if name in self.FIRST:
+                    ui.ok(f"{name}: equal to the backup ({changed >> 20} MB rewritten)")
+                elif changed:
+                    others += 1
+                    ui.ok(f"{name}: put back")
+            log.close()
+            ui.ok("the tablet equals the backup" + (f" ({others} other parts put back)" if others else ""))
+        except KeyboardInterrupt:
+            ui.say("")
+            ui.bad("stopped")
+            self.leave(s)
+            return False
+        except Exception as e:  # noqa: BLE001 whatever went wrong, the tablet is left where Restore can finish
+            ui.bad((f"{self.at}: " if self.at else "") + (str(e) or type(e).__name__))
+            if isinstance(e, sessmod.SessionLost):
+                ui.info("Keep this backup. Try another USB port or cable and run Restore again. If it stops at the same sectors")
+                ui.info("every time, that spot of the tablet's storage may be worn out: ask for help and send this log.")
+            self.leave(s)
+            return False
+        (self.folder / self.UNFINISHED).unlink(missing_ok=True)
+        if s.reset():
+            ui.ok("restarting the tablet")
+        else:
+            ui.info("if the tablet does not restart by itself, hold its POWER button about 20 seconds")
+        return True
+
+    def layout(self, s, m: dict) -> dict:
+        """Where every partition is. A table that cannot be read (a restore stopped while writing it) is replaced by the
+        backup's own: the storage is the same one, by its serial and its size."""
+        want = {n: (x["offset"], x["size"]) for n, x in m["gpt"].items()}
+        disk = getattr(s, "disk", 0)                       # 0 when the storage did not say
+        if disk and disk != m["disk_bytes"]:
+            raise Stop("the tablet's storage is not the size the backup says; nothing was written")
         try:
             gpt = gptcheck.read_gpt(s.read, m["disk_bytes"])
-            live = {e["name"]: (e["offset"], e["size"]) for e in gpt["entries"]}
-            if live != {n: (x["offset"], x["size"]) for n, x in m["gpt"].items()}:
-                raise Stop("the tablet's partition table differs from the backup's; nothing was written")
-            suffix = "_" + m["active_slot"]
-            log = txlog.Log(self.folder / f"restore-{time.strftime('%Y%m%d-%H%M%S')}.log")
-            step = 16 << 20
-            for name in ("super", f"vbmeta{suffix}", "metadata", "userdata", "misc"):
-                off, size = live[name]
-                want, got, changed = hashlib.sha256(), hashlib.sha256(), 0
-                for pos in range(0, size, step):
-                    k = min(step, size - pos)
-                    data = cap.read(off + pos, k)
-                    want.update(data)
-                    if s.read(off + pos, k) != data:
-                        log.add(op=f"{name}@{pos}", phase="intent", length=k, sha256=hashlib.sha256(data).hexdigest())
-                        wrote = True
-                        s.program(off + pos, data)
-                        if s.read(off + pos, k) != data:
-                            raise Stop(f"{name} did not read back as written")
-                        log.add(op=f"{name}@{pos}", phase="verified")
-                        changed += k
-                    got.update(data)
-                    ui.progress(f"{name}: {(pos + k) >> 20} of {size >> 20} MB checked")
-                ui.progress_end()
-                if want.digest() != got.digest():
-                    raise Stop(f"{name} does not equal the backup")
-                ui.ok(f"{name}: equal to the backup ({changed >> 20} MB rewritten)")
-            log.close()
-            ui.info("checking every other partition against the backup ...")
-            for name, (off, size) in live.items():
-                if name in ("super", f"vbmeta{suffix}", "metadata", "userdata", "misc"):
-                    continue
-                h1, h2 = hashlib.sha256(), hashlib.sha256()
-                for pos in range(0, size, step):
-                    k = min(step, size - pos)
-                    h1.update(cap.read(off + pos, k))
-                    h2.update(s.read(off + pos, k))
-                if h1.digest() != h2.digest():
-                    raise Stop(f"{name} differs from the backup, though nothing writes it; the tablet was NOT restarted")
-            ui.ok("the tablet equals the backup")
-            s.reset()
-            ui.ok("restarting the tablet")
-            return True
-        except (Stop, sessmod.SessionLost, txlog.DurabilityError) as e:
-            ui.bad(str(e))
-            if not wrote and not s.lost:
-                s.reset()
-            else:
+        except gptcheck.GptError as e:
+            if not disk:
+                raise Stop(f"the tablet's partition table is damaged ({e}) and its storage does not say its size")
+            self.ui.info(f"the tablet's partition table is damaged ({e}); the backup's is put back")
+            self.wrote = True
+            return want
+        if {e["name"]: (e["offset"], e["size"]) for e in gpt["entries"]} != want:
+            raise Stop("the tablet's partition table differs from the backup's; nothing was written")
+        return want
+
+    def leave(self, s):
+        """After a stop: untouched, the tablet restarts normally; partly written (now or by an earlier run), it goes back
+        into EDL mode, where the next Restore finds it: a half-written tablet must not start, and a running loader is
+        never taken over."""
+        if not self.wrote:
+            if s.lost or not s.reset():
                 s.close()
-                if wrote:
-                    ui.bad("the tablet was NOT restarted: run Restore again")
-            return False
+                self.ui.info("nothing was written. If the tablet does not restart by itself, hold its POWER button about 20 seconds")
+            return
+        back = not s.lost and s.reset(to_edl=True)
+        s.close()
+        self.ui.bad("the tablet is partly restored: run Restore again, it writes only what still differs")
+        if not back:
+            self.by_cable()
+
+    def by_cable(self):
+        if self.wrote:
+            import bookedos
+            self.ui.say("  Put the tablet into EDL mode with the cable, then run Restore again:")
+            self.ui.say(bookedos.CABLE_STEPS)
 
 
 # helpers that live in bookedos.py; imported lazily so this module stays importable on its own in tests

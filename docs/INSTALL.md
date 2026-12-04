@@ -16,9 +16,11 @@ The installer backs up the whole device first, so you can always go back.
 - An internet connection the first time. The installer fetches two tools it may not ship itself, and asks first:
   the Go 7's Firehose loader (it belongs to the chip maker; it comes from a public loader collection on GitHub and is
   used only if its checksum matches) and Google's adb tool.
-- The BookedOS installer for your release, from bookedos.dev/install/ (choose Boox Go 7).
-  Each installer names the Boox firmware it installs over: BookedOS 1.1.5 (installer 3.7) is for Boox firmware
-  4.3.1, BookedOS 1.0.1 (installer 3.3) for 4.2. The firmware version is on the device information page of Boox's own
+- The BookedOS installer for your release, from bookedos.dev/install/ (choose Boox Go 7). Downloads there are paused while
+  contributors confirm the newest fixes.
+  Each installer names the Boox firmware it installs over: BookedOS 1.1.6 (installer 3.8) is for Boox firmware
+  4.3.1, BookedOS 1.0.1 (installer 3.3) for 4.2. The 1.1.6 kit is `go7-bookedos-1.1.6-installer.zip`, 1,188,691,019
+  bytes, sha256 `0fa3c0475bb6c9062278f3c9dd40678eac4421c546e0ff40a5d42a82cb4063d4`. The firmware version is on the device information page of Boox's own
   Settings. An installer that does not know the device's firmware stops before it writes anything.
 
 ## 1. Start the installer
@@ -73,12 +75,18 @@ then Upgrade to BookedOS, step by step.)
 
 ## 4. First start
 
-With installer 3.4 and later, BookedOS shows a 6-digit check code after its first start; type it into the
-installer when it asks, so it can confirm the install finished as intended. The setup screens ask for language, Wi-Fi and a screen lock. Updates then arrive by themselves; see UPDATES.md.
+The first setup screen ("Let's set you up") shows a 6-digit check code within about a minute. Type it into the
+installer when it asks, so it can confirm the install finished as intended. Already past that screen? Finish the setup,
+then pull down the notifications: the code is there too. (On BookedOS 1.1.5 and earlier it is only in the notifications.)
+
+The setup screens ask for language, Wi-Fi and a screen lock. Updates then arrive by themselves; see UPDATES.md.
 
 ## If something goes wrong
 
 If the cable is bumped or the computer sleeps, connect the device again (the cable steps, if it no longer
 starts): the installer carries on where it stopped
-after checking it is the same device. Ctrl+C stops a job, and the installer says what state the device is in. To go
-back to the stock software at any time, see RECOVERY.md.
+after checking it is the same device. Ctrl+C stops a job, and the installer says what state the device is in.
+
+To go back to the stock software at any time, choose **Restore a backup** and type `RESTORE` when asked. It replaces
+everything on the device with the backup, also when the device was updated since, and takes about two hours. If it stops
+partway, the device goes back into EDL mode: run Restore again to finish. See RECOVERY.md.
