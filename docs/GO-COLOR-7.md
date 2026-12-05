@@ -2152,3 +2152,11 @@ able to see it is not doing any work here.
 Build and suite as usual: 0 errors, the documented 95 warnings, 189 host cases 0 failed,
 `epdbridge.new` 1 472 528 bytes sha `7fa9b581d2387a4d…`, which is what is installed and running
 (`--status` says the same, and the running daemon's `/proc/<pid>/exe` points at that file).
+
+### 28.1 What the running daemon costs when nothing is happening
+
+`/proc/<pid>/stat` utime+stime, ten seconds apart, on the daemon the module starts:
+**263 → 268 jiffies**, i.e. 0.05 s of CPU in 10 s ≈ **0.5 %** at 100 Hz (`ps` reports 3.3 % because it
+averages over the process lifetime, startup refresh included). The untracked pre-existing binary that
+was on this unit before this session sat at **97 %**; a watcher that restarts a daemon would restart
+that one forever, so this number is worth having on the record next to the install.
