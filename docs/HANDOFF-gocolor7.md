@@ -35,6 +35,24 @@ that should not be committed.
 session has been read-only (§17, plus one `ls -ldZ` on 2026-12-04). The next step was presented to the
 owner as a ladder and **awaiting approval**; do not assume any of it was authorised until they say so.
 
+**Update 2026-12-05, three things changed at once — read before resuming:**
+
+* **Root is now authorised.** The owner said "lets root it then". That lifts ground rule 4's pending
+  question only. **Ground rule 3 still stands: no partition writes, so step 1 is RAM-only
+  (`fastboot boot`), never `fastboot flash`.**
+* **Ladder step 1's tool is chosen and dry-run verified on the host** — KernelPatch 0.13.9, not MagBoot or
+  KernelSU. A patched image exists (`/tmp/c7rs/boot_kp.img`, `patched=true`, AVB preserved, ramdisk
+  untouched) and the whole recipe, including two build gotchas and the root binary that avoids needing the
+  lost NDK, is in `GO-COLOR-7.md` **§24**. `fastboot boot` itself is still untested — no `fastboot` command
+  has ever been issued on this unit.
+* **The unit is currently unreachable: it fell into Qualcomm EDL/download mode by itself**
+  (USB `05c6:9008`, stable) between two read-only `adb shell` commands. Nothing was flashed or commanded;
+  §24.4 has the state, the hypotheses and the non-destructive recovery. Get that back first.
+* **The SEPolicy question the handoff kept deferring to a root session is answered without one** — the
+  policy sources are world-readable on the partitions. There is **no `epdbridge` domain on this product at
+  all**, and `/dev/ebc` is held by exactly two domains (`charger`, `surfaceflinger`). This kills the
+  "install the daemon with a `seclabel`" story as written. `GO-COLOR-7.md` **§23**.
+
 **Three claims in this file were believed for two sessions and are wrong** (there are more now — §4 is
 the full list). All three were load-bearing, all were discovered by *testing* something rather than
 re-reading the note, and none was flagged by re-reading — so treat assertions in these docs as
@@ -53,7 +71,9 @@ hypotheses until they have been run, **including the self-checks inside our own 
 * The **MagBoot** citation in step 1 was **not verified** — MagBoot is not installed here, there is no
   recipe for the 2024-A13 generation, and `docs/boot-patching.md` does not exist. Step 1 is now written
   as "a patched stock boot, tool not yet chosen", and the patching step itself is a write (of a local
-  file, not the device) requiring its own approval.
+  file, not the device) requiring its own approval. **Resolved 2026-12-05: the tool is KernelPatch 0.13.9
+  (`kptools` + `kpimg-android`), the patch ran clean against `stock/boot.img`, and the result verified by
+  unpacking it. §24.**
 * Step **0 has since been run** (see the row).
 
 **Resume from here:** step **0 is DONE**, its parse is DONE, and so is the code task that followed
@@ -250,7 +270,7 @@ Therefore:
 | step | writes | gets | worst case |
 |---|---|---|---|
 | ~~**0** offline extract~~ **DONE** | none | got `eink_waveform.wbf` (from **`system`**, not `vendor`); got **no** `.ied`/TCON fw — not in the OTA | took **~90 s**, not the ~16 min assumed; images are plain ext4 |
-| **1** `fastboot boot <a patched stock boot — tool not yet chosen, see above>` | **none** — RAM only | one root session: true dumps of `boot_a`/`vbmeta_a`/`super` metadata, firmware pull if 0 fails, **first `/dev/ebc` + DRM probes**, and now a fourth thing it should not leave without: `stress_wave=N stress_n=24` per offerable slot, the measurement that turns the daemon's pacing ceiling into a table (§20.5) | won't boot → power-cycle → stock, unchanged |
+| **1** `fastboot boot /tmp/c7rs/boot_kp.img` (KernelPatch 0.13.9; recipe §24) | **none** — RAM only | one root session: true dumps of `boot_a`/`vbmeta_a`/`super` metadata, firmware pull if 0 fails, **first `/dev/ebc` + DRM probes**, and now a fourth thing it should not leave without: `stress_wave=N stress_n=24` per offerable slot, the measurement that turns the daemon's pacing ceiling into a table (§20.5) | won't boot → power-cycle → stock, unchanged |
 | **2** flash patched boot to `boot_a` | one partition | persistent root for the dev loop | `fastboot flash boot_a downloads/goc7/stock/boot.img`, or `update.zip` sideload |
 | **3** GSI into `super` | the big one | D2/D3 system side | needs a `super` backup first; **stays deferred** — and `super` here is only **4 GiB** (`mmcblk0p13`) vs the Go 7's 6 GiB (§4), so the image set has to be sized before it is attempted |
 
@@ -544,6 +564,16 @@ Live truth (read-only session, §17): **bootloader unlocked** (`flash.locked=0`,
 idles off power — benign: `adb reboot`, then wait for `sys.boot_completed=1` (1–4 min; the boot
 animation holds SurfaceFlinger so `uiautomator` blocks until it finishes). `adb` needs USB.
 
+**State as of 2026-12-05 ~13:05: the unit is in EDL, not Android, not fastboot, not recovery.** USB
+enumerates only `idVendor 0x05c6 idProduct 0x9008` (`QUSB_BULK_CID:043A_SN:18461F6C`) and `adb devices`
+is empty; it stayed there across retries and an `adb kill-server`/`start-server` cycle. Last successful
+device command was a read-only `cat` of `plat_sepolicy.cil`. Two candidate causes, neither confirmed:
+the battery (§17 recorded discharge-while-charging and idle watchdog reboots; a 9008 enumeration with too
+little charge to finish booting looks like this) or the same idle fault that already drops it to recovery,
+later in the sequence. **Recovery is physical and non-destructive — charge, then a long power-button
+hold; do not `edl` or `fastboot flash` anything** (no loader exists for this SoC, §18). `kpatch` and the
+patched boot are staged on the **host only**: the `adb push` of them is what first revealed the dropout.
+
 Older note, kept because it was true of a different unit/state and is now **contradicted** by the
 above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
 `bootdevice/blk-sdcard`".
@@ -694,8 +724,11 @@ screen-driven measurement, and prove the picture moved.
    sentence.
 3. **No writes to system / boot / dtbo / vbmeta.** Restore images in `downloads/goc7/stock/`
    (+ `downloads/goc7/SHA256SUMS`); flashing is **not** authorised by "go ahead".
-4. **No root without a decision from the owner** (owner, `u4`). The reasons originally recorded here
-   were: `fastboot boot` unsupported; recovery `adbd` comes up `unauthorized` with no e-ink consent
+4. **No root without a decision from the owner** (owner, `u4`) — **decision given 2026-12-05: "lets root it
+   then".** Scope as understood here: a RAM-only root session for measurement (§24, `fastboot boot` of a
+   KernelPatch-patched image, nothing written, stock on reboot). It does **not** relax rule 3, and it does
+   not authorise step 2 (flashing the patched boot) — that needs its own ask. The reasons originally recorded
+   here were: `fastboot boot` unsupported; recovery `adbd` comes up `unauthorized` with no e-ink consent
    UI; `vbmeta` verifies boot+dtbo+recovery so a patch needs AVB off. **Re-read §0 first** — the unit
    is unlocked, which changes the arithmetic, and the `fastboot boot` claim is unevidenced.
    Specifically still true and useful: no "Rooted debugging" toggle in this build, no

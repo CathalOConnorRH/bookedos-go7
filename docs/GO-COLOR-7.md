@@ -1692,3 +1692,188 @@ first things to set on a rooted unit, which is precisely why this session wrote 
 
 Unit left as found: `mWakefulness=Awake`, `screen_brightness 102` (never written), focus returned to
 `com.onyx/.reader.main.ui.MainActivity`, no settings writes, no partition writes.
+
+## 23. The SEPolicy answer, read off the unit with no root and no reboot (2026-12-05)
+
+§22.6 and the handoff both left the same question for a glass/root session: *is the daemon's domain allowed
+rw on `/dev/ebc`?* It turns out to be answerable from the running unit as shipped, because Android's policy
+sources are **world-readable files on the partitions**. Pulled with `adb shell cat` (a plain `adb pull` of the
+same paths silently produced nothing — see §23.4):
+
+| file | bytes | `epdbridge` | `ebc_device` | `onyx` |
+|---|---|---|---|---|
+| `/vendor/etc/selinux/vendor_sepolicy.cil` | 731 993 | **0 hits** | declared + 2 rules | several |
+| `/system/etc/selinux/plat_sepolicy.cil` | 1 817 735 | 0 | 0 | 0 |
+| `/system_ext/etc/selinux/system_ext_sepolicy.cil` | 171 293 | 0 | 0 | 2 |
+| `/product/etc/selinux/product_sepolicy.cil` | 49 342 | 0 | 0 | 49 |
+| `/vendor/etc/selinux/precompiled_sepolicy` | 832 700 | (binary, not queried — the CIL above is complete for vendor) | | |
+
+### 23.1 `/dev/ebc` is a two-domain device
+
+`ebc_device` is declared at `vendor_sepolicy.cil:2176` (`roletype object_r ebc_device` at 2177) and is
+granted access in **exactly two rules**, both `(chr_file (ioctl read write map open))`:
+
+```
+7519: (allow charger_30_0 ebc_device (chr_file (ioctl read write map open)))
+7605: (allow surfaceflinger_30_0 ebc_device (chr_file (ioctl read write map open)))
+```
+
+(`_30_0` is the versioned alias the vendor policy uses for the platform type at mapping version 30, i.e.
+plain `charger` and `surfaceflinger`.) Nothing else — not `system_server`, not `init`, not `shell` — is in
+the list, which matches the live denial §22 measured (`avc: denied { write } … scontext=u:r:shell:s0
+tcontext=u:object_r:ebc_device:s0`).
+
+### 23.2 There is no `epdbridge` domain on this product
+
+`epdbridge` appears **zero times** in all four policy sources. The Go 7 Color's daemon domain is a Buildroot
+artifact of *that* product; the Color 7's vendor never carried it over. Consequences, in order of
+importance:
+
+1. **The vendor-sanctioned install story from the handoff is dead as written.** An init service with
+   `seclabel u:r:epdbridge:s0` would fail at `setexeccon` — the context does not exist in the loaded policy,
+   so init refuses the service, it does not run it unconfined. Adding the domain means shipping policy,
+   which means writing `vendor`/`odm` (forbidden: rule 3, and `vendor` is where the panel drivers live).
+2. The only pre-existing domain with the `/dev/ebc` grant is **`surfaceflinger`** — which is exactly the
+   `caller=RenderEngine` shape §20 saw in the driver's own sysfs. So the vendor's colour path is
+   *framework → SurfaceFlinger → `/dev/ebc`*, and any out-of-process injector is by design outside the ACL.
+3. For a dev session the practical route is therefore **not** "borrow the vendor domain" but "run as a task
+   the kernel lets through anyway" — see §24.
+
+### 23.3 The second injection path is app-only, and `shell` is not one of them
+
+`/dev/onyx/epdc-listener` (the JSON FIFO of §20.6, labelled `onyx_listener_file` by
+`/dev/onyx(/.*)?` in `vendor_file_contexts`) is writable by: `system_server_30_0`, `platform_app_30_0`,
+`priv_app_30_0`, `system_app_30_0`, `gmscore_app_30_0`, `permissioncontroller_app_30_0` and `oec_service`
+(the last three as `fifo_file (write getattr open)` plus `file (write create)` on the dir).
+**`untrusted_app` and `shell` are absent.** So a sideloaded helper APK cannot use the listener either — the
+FIFO is reserved for apps that live in system partitions, which is the same wall as 23.2(1).
+
+Also new here, and unexplained: `product_sepolicy.cil` declares a Boox domain **`onyx_shell`** with entrypoint
+`onyx_shell_exec` and full rw on `onyxconfig_file`, transitioned to from `init`:
+
+```
+(allow init onyx_shell (process (transition)))
+(allow onyx_shell onyx_shell_exec (file (read getattr map execute open entrypoint)))
+(allow onyx_shell onyxconfig_file (file (ioctl read write create getattr setattr lock append map unlink rename open …)))
+```
+
+What binary carries `onyx_shell_exec`, and whether an rc file starts it on this SKU, is **not** established —
+nor does it hold the `ebc_device` grant, so it is not an escape hatch for pacing work. Recorded so the next
+session does not mistake it for one.
+
+### 23.4 Two host-side traps found doing this
+
+* `adb pull /system/etc/selinux/plat_sepolicy.cil .` exits non-zero and writes **nothing**, while
+  `adb shell cat <same path> > file` returns the real 1 817 735 bytes. Use `cat`, and assert the byte count.
+* `sesearch`/`sesearch`-equivalents are not installed here (`setools` is not a brew formula). Do not reach for
+  a binary-policy parser while `vendor_sepolicy.cil` is sitting there as 732 KB of **readable text**: grep the
+  CIL, and keep `precompiled_sepolicy` as the authority to diff against only if the CIL grep is ambiguous.
+
+**Nothing was written to the unit in this section.** Reads only: `ls`, `cat`, `getprop`, `pm path`,
+`settings get`, `/proc/modules`.
+
+## 24. Root ladder step 1: the tool is chosen and dry-run verified offline (2026-12-05)
+
+The handoff's ladder step 1 said "a patched stock boot — **tool not yet chosen**", and §18 asked that a
+working recipe be written into these docs *as part of attempting it*. The tool has now been chosen and the
+whole pipeline run end-to-end **on the host, against `stock/boot.img`, with no device command at all**.
+
+**Choice: KernelPatch 0.13.9** (`kpimg-android`) driven by `kptools`, not Magisk and not KernelSU.
+Reasons, each checked rather than assumed:
+
+| option | why it is not the pick |
+|---|---|
+| Magisk / `magiskboot` | needs a ramdisk patch (this boot has a real CPIO ramdisk, 1 149 707 B) and `magiskboot` is not installed; KernelPatch leaves the ramdisk byte-identical |
+| KernelSU 3.x (LKM) | needs `ksu.ko` built against this kernel's source — the tree is gone from `/tmp/kc` and is not in this repo |
+| **KernelPatch** | patches the stripped kernel image directly; needs nothing but the boot image, and gives SELinux transparency without any policy file |
+
+### 24.1 The feasibility gate, passed: the stripped kernel still yields its symbols
+
+`CONFIG_KALLSYMS` is on and the tables are in the image, so `kptools` recovers everything it hooks (it needs
+no source and no System.map — which is why the loss of `/tmp/kc` does not block this):
+
+```bash
+cd /tmp/c7rs/KernelPatch/tools && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_C_FLAGS="-I$PWD/kpinc" && cmake --build build -j4   # see the gotcha below
+./build/kptools unpack stock/boot.img        # header v2, page 4096, GZIP kernel → 60 547 584 B
+./build/kptools -d -i kernel                 # 116 769 symbols; _stext, commit_creds, prepare_kernel_cred
+```
+
+Build gotcha, so nobody rediscovers it: `tools/` `#include "preset.h"` but does not add `kernel/include` to
+the path. **Copy** `kernel/include/preset.h` into a private dir and add only that dir — putting
+`kernel/include` on the include path shadows the SDK's `stdint.h` and dies on `typedef redefinition`, and a
+*symlink* there makes `cp` fail later through the dangling link.
+
+Symbols `kpimg` resolved on this kernel (`kptools -p` output, offsets from `_stext`):
+`rest_init` `0x01280860`, `kernel_init` `0x01280940`, `copy_process` `0x0003b968`, **`avc_denied`
+`0x0043ae88`**, `slow_avc_audit` `0x00439df8`, `input_handle_event` `0x009209a8`, `paging_init` `0x034482c8`.
+It reported **no CFI handler symbols** (`report_cfi_failure`, `__cfi_slowpath*`) — this is a clang-10 4.19
+build with **no kCFI**, which removes the "random reboots on any kpatched page" failure mode that KernelPatch
+warns about for Android 13+ GKI kernels. That is the single biggest reason this device is a better KernelPatch
+candidate than a modern one.
+
+### 24.2 The patched image, and how it was verified
+
+```bash
+curl -sSL -o kpimg-android https://github.com/bmax121/KernelPatch/releases/download/0.13.9/kpimg-android  # 299 312 B
+kptools -p -i stock/boot.img -k kpimg-android -S <superkey> -o /tmp/c7rs/boot_kp.img
+```
+
+`-S` (root superkey, stored as a hash, key changeable at runtime) mirrors what APatch's own `boot_patch.sh`
+does; the plaintext key used for the lab image is `bookedos7`, hash `84b12702862405f5…` — it protects nothing
+except a physically-connected USB session on a lab unit, and a future session needs it to run `kpatch`.
+
+Verification was done by unpacking the output, never by trusting the tool's exit code:
+
+* `kptools unpack boot_kp.img` → kernel **60 850 608 B** (stock 60 547 584 B; the +303 024 is `kpimg` + patch
+  trampolines).
+* `kptools -l -i kernel` → `patched=true`, `version=0xd09`, `config=android,release`, `arch=arm64`,
+  `root_superkey=84b12702…`, `[extras] num=0`.
+* the repacked `banner=` line is **byte-identical** to `/proc/version` read off the live unit
+  (`4.19.157-perf-g9166c6b52b21-dirty … #36 SMP PREEMPT Thu May 14 15:14:53 CST 2026`), which also proves
+  `stock/boot.img` (sha256 `8eabd804e9a893bd…`, re-verified against `downloads/goc7/SHA256SUMS`) **is the
+  kernel this unit is running**, slot `_a`. That was an assumption before today.
+* repack preserved AVB (`Preserved original AVB metadata at offset 38363136`) and left `second`/`recovery_dtbo`
+  at 0 as found.
+
+### 24.3 The userspace helper, without the NDK that §17 lost
+
+No root *binary* has to be compiled: APatch 11289's APK ships the KernelPatch CLI as an installable lib.
+
+```bash
+curl -sSL -o apatch.apk https://github.com/bmax121/APatch/releases/download/11289/APatch_11289_e5b8618_HEAD-release-signed.apk
+unzip -oq apatch.apk "lib/arm64-v8a/*"     # libkpatch.so 36 312 B (ELF aarch64 PIE), libapd.so, libbusybox.so, assets/kpimg
+adb push libkpatch.so /data/local/tmp/kpatch && adb shell chmod 755 /data/local/tmp/kpatch
+/data/local/tmp/kpatch <superkey> -c 'id; getenforce'          # root shell, no su domain needed
+```
+
+Why this is enough for our purpose, from `kernel/patch/common/accctl.c`: KernelPatch inline-hooks
+`avc_denied`, and for any task carrying its `task_ext.sel_allow` flag it fills the decision with
+**`avd->allowed = 0xffffffff`** (and `slow_avc_audit` returns silently, so no avc spam). `kpatch -Z <ctx>`
+docs in the binary say a non-existent context "bypass all selinux permission". So §23's ACL problem — no
+`epdbridge` domain, `ebc_device` held only by `charger`/`surfaceflinger` — is **moot for a measurement
+session**: the task is permitted by the hook, and policy on the partitions is never touched. KernelPatch also
+hooks `input_handle_event` for its superkey-entry combo; harmless for panel timing, but worth remembering if
+a pacing run ever shows odd input behaviour.
+
+### 24.4 What is *not* done, and the state the unit was left in
+
+* **`fastboot boot` has still never been run.** §18 lists it as untested and §982 refuses to believe the
+  folklore that Qualcomm LK lacks it; both stand — the first real test is the first `fastboot` command ever
+  issued on this unit, and it is still zero-write.
+* The sequence prepared for the unit, in order, is: push `kpatch` → `adb reboot bootloader` →
+  `fastboot boot /tmp/c7rs/boot_kp.img` → verify `id`/`getenforce` → then, and only then, the §20.5
+  `stress_wave` sweep, `dmesg` for wave ids, and the 128-slot frame table.
+* **Do not `fastboot flash` anything.** `boot_a` is not an OTA partition (§18), so `stock/boot.img` is the
+  only restore asset for it; and EDL is not a safety net (no SM6225/Onyx loader in
+  `downloads/edl/loaders_index.txt`).
+* **2026-12-05 ~13:05, the unit dropped off the bus by itself.** Between two read-only `adb shell` commands
+  it stopped enumerating as `6DE76BF0` and now sits stable at **USB VID `0x05c6` PID `0x9008`
+  (`QUSB_BULK_CID:043A_SN:18461F6C`) — Qualcomm EDL / download mode**. No write, no `fastboot` command, no
+  boot command and no patched image was ever sent to it; the last successful command was
+  `cat /system/etc/selinux/plat_sepolicy.cil`. Leading hypothesis is the battery: §17 already recorded
+  *discharge-while-charging* plus idle watchdog reboots on this unit, and a 9008 enumeration with the battery
+  too low to complete a boot looks exactly like this. Recovery is physical and non-destructive: leave it on
+  the charger, then a long power-button hold. **Nothing may be flashed over EDL.** No `edl` command has been
+  issued. Artefacts for a root session stay staged on the host: `/tmp/c7rs/boot_kp.img`, `/tmp/c7rs/kpatch`
+  (the push of these to the unit **failed** — they are *not* on the device).
