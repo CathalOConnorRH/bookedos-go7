@@ -2018,8 +2018,13 @@ Three device facts, each of which broke a first draft:
    "waited", got 0, concluded the daemon had stopped cleanly, and quit without ever supervising.
    `kill -0` is not a probe either (toybox prints usage). Liveness is `pgrep -x` on the daemon's name.
 2. **init restarts `adbd` on this unit about every 32 s and `libprocessgroup` kills its cgroup** (six
-   `Service 'adbd' ... received signal 9` in one dmesg, 32.0 s apart, with `service.adb.root=1`).
-   Anything started from an adb `su` session is therefore an unreliable stand-in for a boot-started one.
+   `Service 'adbd' ... received signal 9` in one dmesg, 32.0 s apart, with `service.adb.root=1`). This is
+   a hazard to keep in mind for anything started from an adb `su` session — but it is recorded here as an
+   observation, **not** as the cause of the deaths above: those turned out to be mine, a `pkill` in a
+   measurement script plus the broken pattern of the next item. The daemon, started from adb in
+   `u:r:magisk:s0`, was seen to run for over ten minutes straight across several of these restarts (its
+   cgroup is `memory:/apps`, not adbd's), so no case has been made that a boot-started daemon would be
+   more durable than this one. What a boot proves is *persistence across power-cycling*, nothing more.
 3. **`pgrep`/`pkill` match the command line that carries them.** The module id is `gocolor7-epdbridge`, so
    the script is `.../gocolor7-epdbridge/supervise.sh`; a pattern of `gocolor7/supervise.sh` matches
    nothing — it reported a live watcher as dead, let six pile up, and would have had `--stop` say
