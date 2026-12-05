@@ -35,7 +35,45 @@ that should not be committed.
 session has been read-only (§17, plus one `ls -ldZ` on 2026-12-04). The next step was presented to the
 owner as a ladder and **awaiting approval**; do not assume any of it was authorised until they say so.
 
-**Update 2026-12-05, three things changed at once — read before resuming:**
+**Update 2026-12-05, LATER THE SAME DAY — the device half of §0 is finished; read this before the
+older blocks below it, which describe a unit that is no longer on the table.**
+
+The unit came back out of EDL by itself, the owner rooted it, and **the daemon is running on real Color 7
+glass now**. What that changed, all of it measured and committed:
+
+* **The ladder is moot.** Root is Magisk 31.1 (`su` → `u:r:magisk:s0`), installed by the owner. No
+  session has written a partition and none needs to: persistence is a **Magisk module under
+  `/data/adb`**, `tools/epdbridge/gocolor7/install.sh` (`--status` / `--start` / `--stop` / `--remove`),
+  and `--remove` leaves nothing behind. KernelPatch, the patched boot, `fastboot boot` and the whole
+  consent question around a boot write are off the critical path. §26.
+* **Gate 1 in the readiness list below ("nothing can select the profile") is closed** without touching
+  the image recipe: `--device gocolor7` from the Magisk context reaches `/dev/ebc` and there is **no
+  `avc: denied` at all**, so the SEPolicy work §23 kept deferring is not needed for this install path.
+* **T2 (one frame on the glass) ran, and its false negative is fixed.** The driver takes our update
+  (`SET_EBC_SEND_UPDATE`, `put_last_image`, our marker echoed as `magic[N]`). `--frame` had been saying
+  "sent, not confirmed" because its Go 7 gate watches `fp9931_display_enable` and that is not this
+  board's PMIC (this one is a MAX17135). It now confirms on the marker round-trip and claims nothing
+  beyond it. §27, §28.
+* **The front light is left to the device.** Our `frontlight_tick` was mirroring a node the vendor
+  framework owns here, holding the lamp at 4 of 32 and pulsing it every few seconds — which is what the
+  owner had been reporting as *"the light seems to dim quickly"*. §25.
+* **Idle cost of the installed daemon: ~0.5 %**, not the 97 % of the stray pre-existing binary that was
+  on this unit before this session. §28.1.
+
+**What is still open, in the order I would take it:** (1) **boot persistence is unproven** — the module
+is staged and enabled and both scripts parse under the device's own `sh`, but nothing has rebooted, so
+`service.sh` at boot is a hypothesis; it needs one `reboot` (ask the owner: the unit is theirs and on
+their desk). (2) **Pacing is still a ceiling** — the start-up line says `UNCALIBRATED`; §27.2 got one
+real number out of the kernel log (≈0.49 s ioctl→waveform-release for a full 1264×1680 pass) but not the
+128-slot table. (3) **No per-update completion edge is readable on this kernel** (§27.3), so "the glass
+finished" is still not something `--frame` can say. (4) **Colour**, §3 gate 3, untouched: everything
+here was driven greyscale. (5) `suspend` through `/sys/power/state` is untested.
+
+---
+
+**Update 2026-12-05, three things changed at once — read before resuming:** (SUPERSEDED by the block
+above: the unit is not in EDL, it is on the cable and rooted. Kept because §24 still documents why
+`fastboot boot` is refused, which is a real finding.)
 
 * **Root is now authorised.** The owner said "lets root it then". That lifts ground rule 4's pending
   question only. **Ground rule 3 still stands: no partition writes, so step 1 is RAM-only
