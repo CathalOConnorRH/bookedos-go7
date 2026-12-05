@@ -58,6 +58,18 @@ case "${1:-}" in
     WP=$(S "cat $PIDF 2>/dev/null")
     echo "== supervisor: pid ${WP:-none} $(S "[ -d /proc/${WP:-0} ] && echo running || echo not-running")"
     echo "== process: $(S "pgrep -x epdbridge.c7 | tr '\n' ' '") $(S "pgrep -x epdbridge.c7 >/dev/null && ps -o pid,etime,args -p \$(pgrep -x epdbridge.c7 | head -1) | tail -1")"
+    # A daemon can be alive and still be the PREVIOUS build: see running_bin() under --start. Reporting
+    # the pid without this made --status agree with --start that all was well while the unit ran a
+    # binary the module folder no longer contained.
+    RP=$(S "pgrep -x epdbridge.c7 | head -1" | tr -dc '0-9')
+    if [ -n "$RP" ]; then
+        EXE=$(S "readlink /proc/$RP/exe" | tail -1)
+        case "$EXE" in
+        *"(deleted)"*) echo "== WARNING: pid $RP runs a binary the install replaced (inode unlinked): $EXE" ;;
+        "$DEV_BIN") ;;
+        *) echo "== WARNING: pid $RP executes $EXE, not $DEV_BIN" ;;
+        esac
+    fi
     echo "== binary on device: $(S "ls -l $DEV_BIN 2>/dev/null | tr -s ' ' | cut -d' ' -f5") bytes, sha $(S "sha256sum $DEV_BIN 2>/dev/null | cut -c1-64")"
     [ -f "$BIN_SRC" ] && echo "== binary in this repo: $(wc -c <"$BIN_SRC" | tr -d ' ') bytes, sha $(sha "$BIN_SRC")"
     echo "== off switch: $(S "ls $OFF 2>/dev/null || echo absent")"
@@ -88,9 +100,37 @@ case "${1:-}" in
         [ -z "$p" ] && { echo 0; return; }
         S2 "tr '\\0' ' ' </proc/$p/cmdline 2>/dev/null | grep -c supervise[.]sh" | tail -1 | tr -dc '0-9'
     }
+    # Which binary does the running daemon actually execute? `pgrep` alone cannot tell, and after a
+    # staging install that replaced the file under a live process, the old daemon keeps running the
+    # PREVIOUS build out of an inode the filesystem has already unlinked - /proc/<pid>/exe then reads
+    # ".../epdbridge.c7 (deleted)". Seen on the unit 2026-12-05: install.sh staged the rebased binary,
+    # --start printed "started: 27629" and the Color 7 went on running the pre-rebase code. So: ask,
+    # and if the answer is not "the installed file", take the stale daemon down before starting, since
+    # --start's whole promise is that it runs what this repo just built.
+    # The pid is read host-side and the device is asked about a literal number (see alive()).
+    running_bin() {
+        local p t
+        p=$(S2 "pgrep -x epdbridge.c7 | head -1" | tr -dc '0-9')
+        [ -z "$p" ] && { echo none; return; }
+        t=$(S2 "readlink /proc/$p/exe" | tail -1)
+        case "$t" in
+        *"(deleted)"*) echo "stale:$p" ;;
+        "$DEV_BIN") echo "installed:$p" ;;
+        *) echo "other:$p:$t" ;;
+        esac
+    }
     # </dev/null on both launches: a daemon that inherits the adb shell's pty keeps that pty open after
     # the shell exits, and the transport then resets a moment later - "adb: no devices/emulators found"
     # on the very next command, which is how a successful --start managed to report failure.
+    RB=$(running_bin)
+    case "$RB" in
+    stale:* | other:*)
+        # Only the daemon goes here. The watcher is left alone: it re-checks every pass and will not
+        # launch anything while the off switch is absent, and killing it would need a second start.
+        RBP=$(printf '%s' "$RB" | cut -d: -f2)
+        echo "restarting: pid $RBP runs $(case "$RB" in stale:*) echo 'a binary the install replaced (deleted inode)' ;; *) echo 'a different file' ;; esac), not $DEV_BIN"
+        S2 "pkill -x epdbridge.c7"; sleep 2; bus ;;
+    esac
     S2 "pgrep -x epdbridge.c7 >/dev/null || setsid $DEV_BIN --device gocolor7 >>$LOGF 2>&1 </dev/null & sleep 1"
     bus
     # The supervisor must outlive this adb session: setsid detaches it, but the session can still go
@@ -103,7 +143,14 @@ case "${1:-}" in
         bus
     done
     bus
-    echo "started: $(S2 "ps -o pid,etime,args -p \$(pgrep -x epdbridge.c7 | head -1) | tail -1")"
+    # "started" only when something was started; the line used to claim a start for a daemon that was
+    # already up (and, above, for one running the replaced inode).
+    WAS=$(running_bin)
+    case "$WAS" in
+    none) echo "!! nothing running - the launch did not take" ;;
+    installed:*) echo "running: $(S2 "ps -o pid,etime,args -p ${WAS#installed:} | tail -1")  [$DEV_BIN]" ;;
+    *) echo "!! running: $WAS - not the binary this repo built" ;;
+    esac
     echo "context: $(S2 "cat /proc/\$(pgrep -x epdbridge.c7 | head -1)/attr/current")"
     W=$(S2 "cat $PIDF 2>/dev/null")
     if ! adb get-state >/dev/null 2>&1; then
