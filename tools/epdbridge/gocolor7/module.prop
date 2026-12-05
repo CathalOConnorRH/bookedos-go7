@@ -1,0 +1,6 @@
+id=gocolor7-epdbridge
+name=BookedOS e-ink bridge (Go Color 7)
+version=v0.1-c7
+versionCode=1
+author=BookedOS
+description=Runs the epdbridge daemon at boot on the Boox Go Color 7: keeps the panel still while Android scrolls and drives the refresh waves. The front light is left to the device. Emergency off without root: adb shell touch /data/local/tmp/epdbridge.off, then reboot.

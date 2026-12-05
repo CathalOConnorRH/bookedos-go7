@@ -1,0 +1,133 @@
+#!/bin/sh
+# BookedOS / Boox Go Color 7: install the e-ink bridge as a boot service, and take it back off.
+#
+#   sh tools/epdbridge/gocolor7/install.sh            stage the module + the binary (activates next boot)
+#   sh tools/epdbridge/gocolor7/install.sh --status    what the device says right now
+#   sh tools/epdbridge/gocolor7/install.sh --start     start it now, no reboot (tests the same binary)
+#   sh tools/epdbridge/gocolor7/install.sh --stop      stop it now, and keep it stopped
+#   sh tools/epdbridge/gocolor7/install.sh --logs      the daemon's own log, tail
+#   sh tools/epdbridge/gocolor7/install.sh --remove    module and binary gone; nothing of ours is left
+#   sh tools/epdbridge/gocolor7/install.sh --reboot    stage, reboot, and report what came up
+#
+# WHY A MAGISK MODULE AND NOT A BOOT IMAGE. The unit already runs Magisk 31.1, and the Magisk root
+# domain is the context measured reaching /dev/ebc with no avc denial, so nothing needs a sepolicy
+# change and nothing needs a kernel patch. `boot_a` is never written: this whole path lives in
+# /data/adb, which an OTA cannot touch and `--remove` deletes. That is the difference between a
+# reversible dev loop and the one-way door docs/GO-COLOR-7.md §24 warns about.
+#
+# NOTHING REBOOTS UNLESS ASKED. Staging a module changes the next boot; run --status and --start
+# first, and --remove before you decide it is wrong.
+#
+# Requires: adb on PATH (or ANDROID_HOME set), and a binary built by docs/BUILD.md's podman recipe
+# at tools/epdbridge/cleanbuild/epdbridge.new.
+set -e
+# three levels up: tools/epdbridge/gocolor7/ -> the repo root. (Two levels put the repo-relative
+# paths below under tools/ and made the build check report a binary that was sitting right there.)
+cd "$(dirname "$0")/../../.." || exit 1
+D=tools/epdbridge/gocolor7
+BIN_SRC=tools/epdbridge/cleanbuild/epdbridge.new
+DEV_DIR=/data/adb/gocolor7-epdbridge
+DEV_BIN=$DEV_DIR/epdbridge.c7
+MOD=/data/adb/modules/gocolor7-epdbridge
+LOGF=/data/local/tmp/epdbridge.log
+PIDF=/data/local/tmp/.epdbridge-watch
+OFF=/data/local/tmp/epdbridge.off
+
+if ! command -v adb >/dev/null 2>&1; then
+    for c in "$HOME/Library/Android/sdk/platform-tools" "$ANDROID_HOME/platform-tools" /opt/homebrew/bin; do
+        [ -x "$c/adb" ] && { PATH="$c:$PATH"; export PATH; break; }
+    done
+fi
+command -v adb >/dev/null 2>&1 || { echo "!! adb not on PATH"; exit 1; }
+adb get-state >/dev/null 2>&1 || { echo "!! no device on the bus (adb devices)"; exit 1; }
+S() { adb shell "su -c \"$*\"" 2>&1 | tr -d '\r'; }
+sha() { shasum -a 256 "$1" | cut -c1-64; }
+
+case "${1:-}" in
+--status)
+    echo "== module"
+    S "ls -l $MOD/ 2>&1 | tail -4; cat $MOD/module.prop 2>/dev/null | head -3"
+    echo "== boot scripts Magisk will run: $(S "ls $MOD/service.sh $MOD/supervise.sh 2>/dev/null | tr '\n' ' '")  disable/remove markers: $(S "ls $MOD/disable $MOD/remove 2>/dev/null | wc -l") (0 = enabled)"
+    WP=$(S "cat $PIDF 2>/dev/null")
+    echo "== supervisor: pid ${WP:-none} $(S "[ -d /proc/${WP:-0} ] && echo running || echo not-running")"
+    echo "== process: $(S "pgrep -x epdbridge.c7 | tr '\n' ' '") $(S "pgrep -x epdbridge.c7 >/dev/null && ps -o pid,etime,args -p \$(pgrep -x epdbridge.c7 | head -1) | tail -1")"
+    echo "== binary on device: $(S "ls -l $DEV_BIN 2>/dev/null | tr -s ' ' | cut -d' ' -f5") bytes, sha $(S "sha256sum $DEV_BIN 2>/dev/null | cut -c1-64")"
+    [ -f "$BIN_SRC" ] && echo "== binary in this repo: $(wc -c <"$BIN_SRC" | tr -d ' ') bytes, sha $(sha "$BIN_SRC")"
+    echo "== off switch: $(S "ls $OFF 2>/dev/null || echo absent")"
+    echo "== last 6 log lines"; S "tail -6 $LOGF 2>/dev/null"
+    exit 0 ;;
+--stop)
+    # The off switch first, always: the supervisor checks it before every pass, so a kill without
+    # the switch would just be restarted five seconds later.
+    S "touch $OFF; pkill -f 'gocolor7-epdbridge/supervise[.]sh' 2>/dev/null; pkill -x epdbridge.c7 2>/dev/null; true"
+    sleep 2
+    S "rm -f $PIDF"
+    echo "daemon: $(S "pgrep -c -x epdbridge.c7") processes, supervisor: $(S "[ -d /proc/\$(cat $PIDF 2>/dev/null || echo 0) ] && echo running || echo stopped")"
+    echo "the off switch is in place, so the supervisor and the next boot both leave it down"
+    echo "undo with --start (or --remove to take it off for good)"; exit 0 ;;
+--start)
+    S "rm -f $OFF"
+    S "pgrep -x epdbridge.c7 >/dev/null || setsid $DEV_BIN --device gocolor7 >>$LOGF 2>&1 &"
+    S "setsid sh $MOD/supervise.sh >>$LOGF 2>&1 &"
+    sleep 3
+    echo "started: $(S "ps -o pid,etime,args -p \$(pgrep -x epdbridge.c7 | head -1) | tail -1")"
+    echo "context: $(S "cat /proc/\$(pgrep -x epdbridge.c7 | head -1)/attr/current")"
+    echo "supervisor: pid $(S "cat $PIDF 2>/dev/null") $(S "[ -d /proc/\$(cat $PIDF 2>/dev/null || echo 0) ] && echo running || echo not-running")"
+    exit 0 ;;
+--logs)
+    S "tail -40 $LOGF"; exit 0 ;;
+--remove)
+    S "touch $OFF; pkill -f 'gocolor7-epdbridge/supervise[.]sh' 2>/dev/null; pkill -x epdbridge.c7 2>/dev/null; true"
+    S "rm -rf $MOD $DEV_DIR; rm -f $OFF $LOGF /data/local/tmp/.epdbridge-boot $PIDF"
+    echo "removed: module dir $(S "ls -d $MOD 2>&1 | tail -1" | grep -c 'No such file') / 1 present-as-absent"
+    echo "binaries of ours left on the device: $(S "ls /data/local/tmp/epdbridge* 2>/dev/null | wc -l")"
+    echo "boot_a was never written by this script; Magisk itself (boox-ams-fix) is untouched."
+    exit 0 ;;
+""|--reboot) ;;
+*) echo "unknown option: $1 (see the header)"; exit 2 ;;
+esac
+
+[ -f "$BIN_SRC" ] || { echo "!! $BIN_SRC missing - build it first (docs/BUILD.md, podman recipe)"; exit 1; }
+SRC_SHA=$(sha "$BIN_SRC")
+echo "== staging  binary $(wc -c <"$BIN_SRC" | tr -d ' ') bytes  sha ${SRC_SHA%% *}"
+
+adb push "$BIN_SRC" /data/local/tmp/epdbridge.c7.new >/dev/null
+S "mkdir -p $DEV_DIR"
+adb push "$D/module.prop" "$D/service.sh" "$D/supervise.sh" /data/local/tmp/ >/dev/null
+S "mkdir -p $DEV_DIR; mv -f /data/local/tmp/epdbridge.c7.new $DEV_BIN; chmod 755 $DEV_BIN"
+S "mkdir -p $MOD; mv -f /data/local/tmp/module.prop /data/local/tmp/service.sh /data/local/tmp/supervise.sh $MOD/"
+# root-owned: adb push lands the files as shell, and a boot script that shell can rewrite is a
+# local root path we would be handing to any adb session.
+S "chown -R 0:0 $MOD $DEV_DIR; chmod 755 $MOD/service.sh $MOD/supervise.sh; chmod 644 $MOD/module.prop; chmod 755 $DEV_BIN"
+
+DEV_SHA=$(S "sha256sum $DEV_BIN" | cut -c1-64)
+[ "$DEV_SHA" = "$SRC_SHA" ] || { echo "!! the binary on the device ($DEV_SHA) is not the one this repo built ($SRC_SHA)"; exit 1; }
+echo "== verified on device: sha matches, 755, at $DEV_BIN"
+for f in service.sh supervise.sh; do sh -n "$D/$f" || { echo "!! $f does not parse"; exit 1; }; done
+echo "== both boot scripts parse on the host; module: $(S "cat $MOD/module.prop" | head -2 | tr '\n' ' ')"
+S "sh -n $MOD/service.sh && sh -n $MOD/supervise.sh" && echo "== and they parse under the device's own toybox sh"
+# NOTE: this reads the *output*, not the exit status - S() pipes through tr, so $? there is tr's
+# and would report a marker that does not exist.
+MARK=$(S "ls $MOD/disable $MOD/remove 2>/dev/null")
+[ -n "$MARK" ] && echo "!! the module folder carries a marker: $MARK" || echo "== module enabled for the next boot"
+echo "== ownership: $(S "ls -l $MOD | tail -3" | awk '{print $3":"$4}' | sort -u | tr '\n' ' ')"
+
+if [ "${1:-}" = "--reboot" ]; then
+    echo "== rebooting (consent given by --reboot)"
+    adb reboot
+    echo "   waiting for the unit..."
+    adb wait-for-device
+    for i in $(seq 1 60); do
+        [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
+        sleep 3
+    done
+    sleep 8
+    echo "== boot id $(adb shell getprop ro.boot.slot_suffix | tr -d '\r')"
+    echo "== processes: $(S "ps -o pid,ppid,etime,args | grep epdbridge.c7 | grep -v grep")"
+    echo "== service log"; S "grep service: $LOGF | tail -4"
+    echo "== daemon log"; S "tail -6 $LOGF"
+else
+    echo
+    echo "staged. Nothing has rebooted. Check it with --status, run it now with --start,"
+    echo "undo with --remove. Persistence is only proven by a boot (--reboot)."
+fi
