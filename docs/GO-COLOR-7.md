@@ -1564,3 +1564,131 @@ through `getTurbo()`, so it is not display decoration.
   modes are **2 (A2) for readers and 0 (NORMAL) for everything else**, mode 3 is not selected by any
   app in the sample, and the two raw `updateMode: 2`s are dead code while the alias resolves. Note
   the dump is 40 apps, a slice rather than the whole config.
+
+## 22. Pacing measured on the Color 7, without root (2026-12-05)
+
+Section 20.5 left the pacing of this panel entirely open and said a device session was needed. Part of it
+turned out to need only half a session: **root is required to *inject* an update, not to *measure* one.** The
+distinction is the whole of this section, and it is not stated anywhere in §1-§20.
+
+### 22.1 The observation half of the panel driver is world-readable
+
+Re-measured on this unit (stock 9661, `user`, SELinux **Enforcing**, `adb shell` as uid 2000, no `su`):
+
+| node | mode | from `shell` |
+| --- | --- | --- |
+| `/dev/ebc` | `crw------- root root` | **no** — still `EACCES`, so `stress_wave` and every waveform number still need root |
+| `/dev/onyx` | `d---------` | no |
+| `/sys/class/sepdc/debug/status` | `-r--r--r--` | **yes** |
+| `/sys/class/sepdc/debug/{update_err,dump_list,cut_frame_num,debug_level,time_test_level,update_disable}` | `-rw-r--r--` / `-r--r--r--` | **yes** |
+| `/sys/class/ebc/{chipid,power,sleep,verity,version}` | world-readable | **yes** (`chipid 0x43202b41`, `version mxo1300-0x1e81978`) |
+
+`status` is the file `ebc_frames()` and `driver_busy()` already read, and `update_err` is the file
+`stress_wave` counts fails in. So the frame-count-per-waveform experiment can be *read* by anyone who can
+plug a USB cable in; only the sending side is gated. The §17 line "a probe daemon as root must stay bound to
+one fd" is about writes and still stands; it should not be read as saying the measurement needs root.
+
+Tool: **`tools/epdbridge/probe/c7-pace.py`** (added here). Read-only by construction — the only thing it
+sends to the device is `input` key events and one `am start`, it never opens a sysfs node for writing, and it
+never touches a setting.
+
+### 22.2 Sampling the counter: one shell loop is not enough, and a flat counter is not a finding
+
+Two operational facts learned the hard way, both now built into the tool.
+
+**Rate.** A host-side `adb shell cat` loop costs a round trip per sample and lands near 30 Hz, which is
+coarser than most of the events being measured. The fix is a loop *on the device* (`while :; do printf
+"$(date +%s.%N) $(cat status)"; done`, toybox `date +%s.%N` works on this build), whose floor is the two forks
+per line — still ~30 Hz. Loops are independent and share one device clock, so N parallel loops merge into one
+trace at N × 30 Hz. Three loops measured 82-106 Hz, six measured 135 Hz.
+
+**A flat counter means nothing until the picture is shown to have moved.** The first drag run sampled 0 frames
+over 4 s and looked like a discovery about the video path. It was not: the unit had dropped into Boox's dream
+screensaver (focus window `Sys2043:dream`), `input swipe` was going nowhere, and the screen was static. The
+tool now takes `screencap -p | md5sum` either side of the gesture and prints `CHANGED`/`identical`, and a run
+whose picture did not change is discarded rather than reported. This is the same discipline that made §10.4
+withdraw its screenshot comparison, for the same reason.
+
+### 22.3 The frame counter counts ordinary scrolling (closes §20.2's biggest unknown, off real Color 7 glass)
+
+4.1 s held drag over a scrolling list in Settings, 3 loops, picture digest confirmed moving:
+
+```
+sampled 706 lines in 8.63 s (82 Hz)
+frame counter 5575 -> 6027 (452 frames)   epdctask_status seen: [0, 10, 11, 12]
+per-0.25 s buckets during the drag: 24 56 68 88 72 68 84 80 80 60 84 68 84 76 76 80 72 72 76 72 60 80 16 Hz
+```
+
+The counter advances continuously at **60-88 Hz (median ~76)** for the whole gesture, keeps driving for about
+**1.4 s after the finger lifts**, and `epdctask_status` sits at **11 for every one of the 310 samples taken
+during the drive**.
+
+That resolves, on the actual Color 7 panel rather than by argument, the question §20.2 called the port's
+biggest unknown: on this glass the panel's own frame counter **is** fed by the everyday video path, so
+`frames` and "updates we asked for" are not the same quantity. It reproduces the rooted Go 7 result (§13)
+without root, and it is the reason §20.2's warning matters operationally: `driver_busy()` in this tree is
+`epdctask_status == 11` alone (line 6789, no profile gate, ~40 gated send paths), and on this unit that
+predicate is **true for the entire duration of an ordinary scroll**. Paths that must not send during a fling
+are therefore correctly held; a path that waits on `driver_busy()` expecting it to mean "our update is over"
+will wait until scrolling stops.
+
+### 22.4 The first timed full pass on this panel: 58 frames, above the shipped ceiling
+
+Three full-screen passes, caught while the vendor itself triggered them (Quick Settings pull, wake, home):
+
+| drive | frames | wall | scan time at 11.25 ms |
+| --- | --- | --- | --- |
+| after `qs` | 58 | 1037 ms | 652 ms |
+| unmarked | 58 | 861 ms | 652 ms |
+| unmarked | 58 | 854 ms | 652 ms |
+
+All three are **exactly 58 = 2 × 29 frames** — the 29-frame full pass of the Go 7 table (§12), twice. First
+timed full pass on Color 7 hardware, and it is **longer than `PACE_C7_CEILING_MS` (533 ms)**, the constant
+that §20.5 set up as a placeholder and that the clamp currently reports for every waveform.
+
+What that does and does not put at risk, read through the call sites: a whole-screen update is gated by the
+fixed `busy_until` at line 9970 (1.3 s / 0.7 s), not by `wave_ms()`, so the common full pass is covered.
+`wave_ms()` governs the **tile flight bar** (`wave_ms(wave) + 10`, line 2609) and the **small-box** gates
+(lines 3265, 7482), which for the Color 7 are all 543 ms and 633 ms respectively. Since 543 ms is less than
+the 652 ms a 58-frame pass actually takes, a GC-class send could have its tile unbarred while the panel is
+still driving it. That is not yet a demonstrated defect — the only passes measured here were whole-screen and
+used the fixed gate, and small boxes may well use much shorter partial waveforms — but it is the specific
+number to re-check in the rooted session, and it argues against treating 533 as "conservative" for anything
+other than partial updates.
+
+### 22.5 `all_frames_completed` is stuck at 0 here, so §13's recommended signal must not be built
+
+§13 reports that `all_frames_completed` in this same status line "flops 0,1,0 in video mode and holds 1 only
+when idle", measured on a rooted Go 7, and §20.5 item 3 accordingly proposes it as the completion test for a
+Color 7 `driver_busy`. On this unit it never leaves zero:
+
+```
+idle trace    217 samples  all_frames_completed: {0: 217}   epdctask_status: {0: 217}
+events trace  443 samples  all_frames_completed: {0: 443}
+drag trace    706 samples  all_frames_completed: {0: 706}   (310 of them epdctask_status 11)
+135 Hz trace 1769 samples  all_frames_completed: {0: 1769}  across two full-screen flashes
+12 direct `cat status` reads at idle: 12 × all_frames_completed[0]
+```
+
+Roughly 3,150 reads, including a quiescent panel and mid-pass samples, all zero, parsed from the raw text and
+separately confirmed by grep on the unparsed line. Two explanations remain open — the bit is not maintained
+by this driver build, or it is only set on a path reached through `/dev/ebc` that `shell` cannot drive — and
+telling them apart needs the root the rest of §22 does not. Either way the engineering consequence is
+immediate and identical: **a Color 7 `driver_busy` written as `all_frames_completed == 1`, exactly as §20.5
+suggests, would never clear on this unit.** The port is currently safe only by accident: `all_frames_completed`
+appears nowhere in `epdbridge.c` (grep: zero occurrences). Do not implement §13's recommendation on the Color
+7 profile until the rooted session shows the bit going to 1.
+
+### 22.6 What is still open, and which half needs the reboot into ADB root
+
+Answered here, off the unit as shipped: video path vs frame counter (22.3), the first full-pass duration
+(22.4), whether the recommended completion bit exists (22.5), and the sampling method (22.2).
+
+Still needing `/dev/ebc`: the 128-slot per-waveform frame table (§20.5's main request, now readable at 80-135
+Hz once something can *send*), the real per-waveform `busy` durations to replace 533 ms, temperature 14-vs-1
+(§20.3), and whether the panel really runs 600 Hz internal against a 90 Hz scan. `cut_frame_num` currently
+reads 3, `debug_level` 0, `time_test_level` 0, `update_disable` 0 — all four are `-rw-r--r--` and would be the
+first things to set on a rooted unit, which is precisely why this session wrote to none of them.
+
+Unit left as found: `mWakefulness=Awake`, `screen_brightness 102` (never written), focus returned to
+`com.onyx/.reader.main.ui.MainActivity`, no settings writes, no partition writes.

@@ -85,6 +85,18 @@ which is gated on the owner's rule 1, not on anything left to write. The remaini
 the **Settings pickers** (`apps/epdsettings/`, Kotlin): never touched, and they may still offer the
 refused numbers (§21.4's mode-3 tension is the same hole seen from the app side).
 
+**Corrected 2026-12-05: that paragraph overstates how much of the measurement needs root.** Only the
+*injecting* half does. `/sys/class/sepdc/debug/status` is `-r--r--r--` on this unit, and it is the same
+file `ebc_frames()` and `driver_busy()` read — so the panel's frame counter and task status are
+measurable by plain `adb shell`, and three of §20.5's open items closed that way (GO-COLOR-7 §22).
+`tools/epdbridge/probe/c7-pace.py` (added there) does it: parallel on-device sampling loops (~30 Hz per
+shell loop, 82–135 Hz at 3–6), `screencap` digests either side of a gesture so a flat counter cannot be
+read as a finding, and it never writes a sysfs node or a setting. Measured: the frame counter **does**
+run with ordinary scrolling (452 frames over a 4.1 s drag, 60–88 Hz, ~1.4 s after finger-up,
+`epdctask_status` 11 throughout); a full-screen pass is **58 frames ≈ 652 ms scan / 854–1037 ms wall**,
+the first one ever timed here and *above* the shipped 533 ms ceiling; and `all_frames_completed` never
+leaves 0. What still needs `/dev/ebc` is the 128-slot table, because nothing can *ask* for a waveform.
+
 **Readiness for a test on a Go Color 7 Gen1, asked on 2026-12-04 — answer: not yet, and the two gates
 left are not code-quality ones.** Closed that day: `test/run.sh` is green (**189 cases, 0 failed**), on
 the host's clang *and* inside the product image under musl gcc 14, and the daemon **builds** (the
@@ -536,7 +548,34 @@ Older note, kept because it was true of a different unit/state and is now **cont
 above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
 `bootdevice/blk-sdcard`".
 
+**Re-checked read-only 2026-12-05** (§22): same unit and state — `6DE76BF0`, `user` /
+`ro.debuggable=0`, Enforcing, uid 2000, `verifiedbootstate orange`, `flash.locked 0`, firmware `9661`,
+no `/system/bin/epdbridge`, no `epdbridge` process, nothing under `/data/local/tmp`. **Nothing written
+to the device in that session**: the only things sent were `input` key/swipe events and one `am start
+settings`; it left the unit `Awake`, focus back on `com.onyx/.reader.main.ui.MainActivity`,
+`screen_brightness` untouched at 102. The trap it found: idling off power lands the screen in the Boox
+**dream** (focus window `Sys2043:dream`), where `input` goes nowhere and `screencap` comes back
+byte-identical — a gesture run in that state measures nothing. Check `mWakefulness` before trusting any
+screen-driven measurement, and prove the picture moved.
+
 ## 4. Corrections on the record (so they are not re-believed)
+
+* **§13's `all_frames_completed` is not a usable completion signal on the Color 7, and building
+  §20.5's proposed `driver_busy` on it would hang the sender.** §13 states, measured on a *rooted Go 7*,
+  that the bit "flops 0,1,0 in video mode and holds 1 only when idle", and §20.5 item 3 proposes a Color
+  7 `driver_busy` that waits on it. Measured here it is **0 in every sample**: 217 (idle) + 443 (event
+  walk) + 706 (drag) + 1769 (135 Hz across two full-screen flashes), plus 12 direct `cat` reads at idle —
+  ~3,150 reads, quiescent and mid-pass, all `all_frames_completed[0]`, confirmed both by parsing and by
+  grepping the raw line. Either this driver build does not maintain it, or it is only set on a path
+  reached through `/dev/ebc`; telling those apart is itself a rooted question. **The engineering
+  consequence does not wait for that**: a `driver_busy` that waits for the bit to read 1 would never
+  clear on this unit. `grep -c all_frames_completed` over `epdbridge.c` is **0** — the port does not read
+  it, so nothing is broken today; this is a warning about the next change, not a bug report. §22.5.
+* **Related, and it changes how `driver_busy` should be read on this profile:** it is
+  `epdctask_status == 11` alone (`epdbridge.c:6789`), it is not profile-gated, and on this glass that
+  predicate holds for **the whole of an ordinary 4.1 s scroll** plus ~1.4 s of settling. So "not busy"
+  means "nothing is scrolling", not "our update landed" — which is what §20.2 warned and is now measured
+  on Color 7 hardware rather than argued. §22.3.
 
 * `epd_lut_map_idx` / `epd_lut_map_waveform` **do not exist** in `kernel-9661`
   (`grep -c` = 0). An earlier version of this handoff named them from memory.
@@ -680,8 +719,12 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
   panel-driving probe needs a rooted context and the root decision moved upstream of G1b. Open,
   owner's; §0 is the ask.
 * **Committed, never pushed.** First was `69c882a` (the three docs, `scripts/gsi/survey-device.sh`,
-  the probe scripts) on snapshot parent `e8cc90d`; **no upstream is configured**, so `git push`
-  alone will not help — the whole history for this model lives on one disk. **No commit count is
+  the probe scripts) on snapshot parent `e8cc90d`. Wording corrected 2026-12-05, because "no upstream
+  is configured" reads as "there is no remote" and that is **false**: there is one — `origin
+  git@github.com:CathalOConnorRH/bookedos-go7.git`, whose `origin/main` sits at the `e8cc90d` snapshot.
+  What has no upstream is the *branch*: `@{u}` on `GoColor7Gen1` is `fatal: no upstream configured`. So
+  `git push origin GoColor7Gen1` **would** work and has deliberately not been run — `origin/main` still
+  predates every Color 7 commit, which is the fact that bullet was reaching for. **No commit count is
   written here any more:** the last two that were (`14` at `ea8a929`) were stale the moment the next
   session committed, which is the same failure this file keeps recording about other people's claims.
   The only honest form is the command, run it: `git rev-list --count origin/main..HEAD`.
@@ -755,7 +798,8 @@ above: "serial `M2526B3003681`, completely unmodified, `flash.lock=true`, no
 | `tools/epdbridge/probe/kimage.py` | `refs` / `disasm` / `imm` / `str` / `strings` over a raw `Image`; needs `pip install capstone` |
 | `tools/epdbridge/probe/ioctlmap.py` | annotate a dispatcher: cmd → arm → strings → calls |
 | `tools/epdbridge/probe/ebcdisp.py` | immediate compares in a function range (weak for jump tables — use `ioctlmap`) |
-| `tools/epdbridge/probe/vendor-colour.py` | vendor `oec_service` probe (`get`/`sweep`/`mode`/`sat`/`restore`/`codes`) |
+| `tools/epdbridge/probe/vendor-colour.py` | vendor `oec_service` probe (`get`/`sweep`/`mode`/`sat`/`restore`/`codes`) — reads and writes `oec_service`, and §10.4 says the writes are refused on this build |
+| `tools/epdbridge/probe/c7-pace.py` | **read-only** panel-pacing sampler, no root: watches `/sys/class/sepdc/debug/status` from `shell` through parallel on-device loops (3–6 → 82–135 Hz), marks `input` gestures, proves the picture moved with `screencap` digests, and prints frames-per-drive with wall and 90 Hz scan time beside each other (`--watch N`, `--drag S`, `--events …`, `--threads N`, `--out f.json`). Source of §22; it never opens a sysfs node for writing |
 | `tools/epdbridge/probe/epdprobe.c` | raw `/dev/ebc` probe — **no longer on disk** (uncommitted, lost with the NDK); rewrite when a root session is authorised |
 | `downloads/goc7/device/config-4.19.157-perf-g9166c6b52b21.gz` (+ `config-4.19.157.txt`) | **the vendor's own kernel config**, read off the device via `/proc/config.gz` — largely gate G3 |
 | `downloads/goc7/device/oec_service-eac-appconfigs.txt` | the 40 `EACAppConfig` blobs (§17 knobs); §21.4 reads `refreshModeIndex` / `updateMode` / `supportRegal` out of them — note it is a **slice**, not the whole app config |
