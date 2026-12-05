@@ -78,8 +78,9 @@ Calculator, Clock and Blocker are the apps' own screen renders at the Go 7's siz
 
 ## Install
 
-Read [docs/INSTALL.md](docs/INSTALL.md) all the way through first. In short: download the Go 7 installer from
-[bookedos.dev/install](https://bookedos.dev/install/) (choose Boox Go 7), back up the whole device with it, then choose Upgrade. Going back to stock is [docs/RECOVERY.md](docs/RECOVERY.md).
+Read [docs/INSTALL.md](docs/INSTALL.md) all the way through first. In short: download the newest Go 7 installer from
+the [releases page](https://github.com/bookedos/bookedos-go7/releases) and choose Install BookedOS. It backs up the whole device first, then erases it.
+The newest release is a test release; downloads on bookedos.dev are paused while testers confirm it. Going back to stock is [docs/RECOVERY.md](docs/RECOVERY.md).
 
 ## Updates
 
