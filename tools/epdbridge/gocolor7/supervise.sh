@@ -41,13 +41,15 @@ log "supervisor up"
 OTHER=$(cat "$PIDF" 2>/dev/null)
 if [ -n "$OTHER" ] && [ "$OTHER" != "$$" ] && [ -r "/proc/$OTHER/cmdline" ]; then
     OC=$(tr '\0' ' ' <"/proc/$OTHER/cmdline" 2>/dev/null)
-    case "$OC" in
-    *supervise.sh*)
+    # exact match on the launcher's own argv ("sh <this script>"), not a substring: the `su -c`
+    # line that starts us contains this path too, plus redirections, and pids get recycled - a
+    # substring test would let a dead watcher's pid, handed to some later adb command, persuade
+    # every new watcher that an older one was on the job.
+    if [ "$OC" = "sh $0 " ]; then
         # the older one keeps the job; "any other exists -> exit" would let two simultaneous
         # starters see each other and both walk away, leaving the daemon unwatched
         [ "$OTHER" -lt "$$" ] && { log "watcher $OTHER is already on the job, this one exits"; exit 0; }
-        ;;
-    esac
+    fi
 fi
 echo "$$" >"$PIDF" 2>/dev/null
 while :; do
