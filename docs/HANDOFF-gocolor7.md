@@ -40,11 +40,11 @@ owner as a ladder and **awaiting approval**; do not assume any of it was authori
 * **Root is now authorised.** The owner said "lets root it then". That lifts ground rule 4's pending
   question only. **Ground rule 3 still stands: no partition writes, so step 1 is RAM-only
   (`fastboot boot`), never `fastboot flash`.**
-* **Ladder step 1's tool is chosen and dry-run verified on the host** — KernelPatch 0.13.9, not MagBoot or
-  KernelSU. A patched image exists (`/tmp/c7rs/boot_kp.img`, `patched=true`, AVB preserved, ramdisk
-  untouched) and the whole recipe, including two build gotchas and the root binary that avoids needing the
-  lost NDK, is in `GO-COLOR-7.md` **§24**. `fastboot boot` itself is still untested — no `fastboot` command
-  has ever been issued on this unit.
+* **Ladder step 1's tool is chosen, dry-run verified on the host, and then FAILED ON THE DEVICE.**
+  KernelPatch 0.13.9 patched image exists (`downloads/goc7/root/boot_kp.img`, `patched=true`, AVB preserved,
+  ramdisk untouched; recipe + two build gotchas in `GO-COLOR-7.md` **§24**), but **`fastboot boot` is refused
+  by this bootloader: `FAILED (remote: 'unknown command')`.** The step as written is **impossible on this
+  unit** — see the next bullet, and read §24.4/§24.5 before proposing root again.
 * **The unit is currently unreachable: it fell into Qualcomm EDL/download mode by itself**
   (USB `05c6:9008`, stable) between two read-only `adb shell` commands. Nothing was flashed or commanded;
   §24.4 has the state, the hypotheses and the non-destructive recovery. Get that back first.
@@ -270,7 +270,7 @@ Therefore:
 | step | writes | gets | worst case |
 |---|---|---|---|
 | ~~**0** offline extract~~ **DONE** | none | got `eink_waveform.wbf` (from **`system`**, not `vendor`); got **no** `.ied`/TCON fw — not in the OTA | took **~90 s**, not the ~16 min assumed; images are plain ext4 |
-| **1** `fastboot boot /tmp/c7rs/boot_kp.img` (KernelPatch 0.13.9; recipe §24) | **none** — RAM only | one root session: true dumps of `boot_a`/`vbmeta_a`/`super` metadata, firmware pull if 0 fails, **first `/dev/ebc` + DRM probes**, and now a fourth thing it should not leave without: `stress_wave=N stress_n=24` per offerable slot, the measurement that turns the daemon's pacing ceiling into a table (§20.5) | won't boot → power-cycle → stock, unchanged |
+| ~~**1** `fastboot boot <patched stock boot>`~~ **ATTEMPTED 2026-12-05, IMPOSSIBLE** | — | the bootloader has no `boot` verb: `Sending 'boot.img' OKAY` then `Booting FAILED (remote: 'unknown command')`. `adb root` is refused (`ro.debuggable=0`, `user` build) and recovery adbd comes up **`unauthorized`**, so there is **no zero-write root on this device at all**. §24.4 | one root session: true dumps of `boot_a`/`vbmeta_a`/`super` metadata, firmware pull if 0 fails, **first `/dev/ebc` + DRM probes**, and now a fourth thing it should not leave without: `stress_wave=N stress_n=24` per offerable slot, the measurement that turns the daemon's pacing ceiling into a table (§20.5) | won't boot → power-cycle → stock, unchanged |
 | **2** flash patched boot to `boot_a` | one partition | persistent root for the dev loop | `fastboot flash boot_a downloads/goc7/stock/boot.img`, or `update.zip` sideload |
 | **3** GSI into `super` | the big one | D2/D3 system side | needs a `super` backup first; **stays deferred** — and `super` here is only **4 GiB** (`mmcblk0p13`) vs the Go 7's 6 GiB (§4), so the image set has to be sized before it is attempted |
 
@@ -718,7 +718,12 @@ screen-driven measurement, and prove the picture moved.
      nothing about storage or hostile apps.
 
    So the discipline stays (don't infer an actor from a file on shared storage), but the "verified
-   hostile / `/data/local` is world-writable" premise must not be repeated as fact. If the original
+   hostile / `/data/local` is world-writable" premise must not be repeated as fact.
+
+   **Two claims §0 told the next session to distrust turned out to be TRUE when finally measured
+   (2026-12-05), so "unevidenced" must not be read as "probably wrong":** `fastboot boot` really is
+   unsupported (LK answers `unknown command`), and recovery `adbd` really does come up `unauthorized` with no
+   way to accept the key. Both were re-tested because §18 called them folklore; both are now evidence. §24.4 If the original
    intent was different — e.g. that the vendor stack can observe or alter on-device state, or that a
    screenshot/sysdump can be spoofed by an app — write that out explicitly instead of inheriting this
    sentence.

@@ -1856,11 +1856,71 @@ session**: the task is permitted by the hook, and policy on the partitions is ne
 hooks `input_handle_event` for its superkey-entry combo; harmless for panel timing, but worth remembering if
 a pacing run ever shows odd input behaviour.
 
-### 24.4 What is *not* done, and the state the unit was left in
+### 24.4 The attempt ran (2026-12-05 ~13:13) and it killed the RAM-only plan
 
-* **`fastboot boot` has still never been run.** §18 lists it as untested and §982 refuses to believe the
-  folklore that Qualcomm LK lacks it; both stand — the first real test is the first `fastboot` command ever
-  issued on this unit, and it is still zero-write.
+The unit came back (charger + power button, by the owner), was confirmed healthy — `sys.boot_completed=1`,
+slot `_a`, Enforcing, `id -u` 2000, `uname -r` unchanged — and `kpatch`/`apd` were pushed to
+`/data/local/tmp` and confirmed to execute. Then the first `fastboot` command ever issued on this unit:
+
+```
+$ fastboot devices
+6DE76BF0         fastboot                       # came up in 8 s from `adb reboot bootloader`
+$ fastboot boot downloads/goc7/root/boot_kp.img
+Sending 'boot.img' (98304 KB)                      OKAY [  2.262s]
+Booting                                            FAILED (remote: 'unknown command')
+```
+
+**So §5 ground rule 4's original claim was right and §18's doubt was wrong: this LK's fastboot has no `boot`
+command.** The image transferred fine (the download path works, `max-download-size: 789915648`) and the
+bootloader rejected the *verb*. `fastboot reboot` afterwards returned the unit to stock Android in ~30 s,
+so the test cost nothing and changed nothing.
+
+Three zero-write root routes were then tried, in order of preference, and all three are closed on evidence:
+
+| route | result |
+|---|---|
+| `fastboot boot` (RAM) | **`FAILED (remote: 'unknown command')`** — LK has no `boot` verb |
+| `adb root` | **`adbd cannot run as root in production builds`** — measured `ro.debuggable=0`, `ro.secure=1`, `ro.build.type=user`. (Build is `test-keys`, which is *not* what gates this.) |
+| recovery-mode adbd (would run as root, and our host key is already authorised on the unit) | **`device unauthorized`** — recovery came up at `6DE76BF0 unauthorized` and never became authorised. §5's "no e-ink consent UI" claim is now *measured*, not inherited; on an FBE unit recovery does not have `/data/misc/adb/adb_keys` available to it. It did exit recovery by itself into Android a minute later (`bootreason=recovery`). |
+
+Consequence, stated plainly because it changes the decision in front of the owner: **KernelPatch on this
+device cannot be tried without writing a boot partition.** There is no RAM-boot path, no root-debuggable
+adbd, and no usable recovery shell. That is the whole of the option set.
+
+### 24.5 The lowest-risk way to write a boot partition, if the owner approves one
+
+Rule 3 says flashing is not authorised by "go ahead", so this is a proposal, not a plan of record. But the
+obvious target is the wrong one: **do not `fastboot flash boot_a` — `boot_a` is the only copy of the running
+kernel and is not in the OTA.**
+
+Flash the **inactive** slot instead, and leave `boot_a` byte-intact:
+
+```bash
+fastboot flash boot_b downloads/goc7/root/boot_kp.img   # boot_a untouched
+fastboot --set-active=b && fastboot reboot
+# if it does not come up:
+fastboot --set-active=a && fastboot reboot              # back to the untouched stock kernel, no image write
+```
+
+Why this is the shape to argue for: the revert is a **slot-metadata flag**, not a re-flash, so a bad patched
+kernel costs a reboot rather than depending on the stock image re-flashing cleanly. Before doing any of it,
+read the A/B metadata (`fastboot getvar all` is read-only) to confirm what is actually in slot `_b` and
+whether the bootloader auto-falls-back on repeated boot failure (`slot-retry-count`) — neither is known yet.
+
+Residual risks that stay on the record whatever gets chosen: `vbmeta` is already unlocked
+(`flash.locked=0`, `verifiedbootstate=orange`) so AVB will not block a modified boot (that is in our favour),
+but a kernel that panics very early on an e-ink device shows nothing on screen, and **EDL is not a way back**
+(no SM6225/Onyx loader in `downloads/edl/loaders_index.txt`). Recovery for a hard failure is therefore
+physical power-cycle plus slot flag only.
+
+### 24.6 State as left
+
+* `boot_a`, `boot_b`, `vbmeta`, `dtbo`, `recovery`, `persist`: **not written, not once, in any session.**
+* On the unit: `/data/local/tmp/kpatch` (36 312 B) and `/data/local/tmp/apd` (3 728 240 B), both `755`,
+  both inert without a patched kernel — harmless, and they survived the recovery excursion.
+* On the host: `downloads/goc7/root/` holds `boot_kp.img` (sha256 `09b21097d3404073…`), `kpatch`, `apd`,
+  `kpimg-android`, `kptools`, the five policy files, and `SHA256SUMS`.
+* Unit: slot `_a`, stock, Awake, Enforcing, `uid 2000`, nothing left running.
 * The sequence prepared for the unit, in order, is: push `kpatch` → `adb reboot bootloader` →
   `fastboot boot /tmp/c7rs/boot_kp.img` → verify `id`/`getenforce` → then, and only then, the §20.5
   `stress_wave` sweep, `dmesg` for wave ids, and the 128-slot frame table.
