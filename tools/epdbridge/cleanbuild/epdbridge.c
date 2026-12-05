@@ -7574,8 +7574,9 @@ static void charger_tick(double t) { SECT("charger_tick");
    (walked 255, 200, 128, 64, 16, 1: br and ct never budged from 4 and 23), and the node frontlight_tick mirrors,
    panel0-backlight, is a live node the vendor framework owns: the setting 102 lands there as 13, cold_of_android(13)
    is 4, and so the bridge sat the lamp at 4 of 32 and pulsed it 4 <-> 17 every few seconds -- the owner saw it as
-   "the light seems to dim quickly". Palma's premise (Android's backlight node is a dead carrier for the slider,
-   mirror it into the lamp and write the setting back) simply does not hold here. Until this device's own level
+   "the light seems to dim quickly". The Go 7 premise (epdbridge.c:6493: panel0-backlight is
+   0..255 "what Android's slider drives (a dead DSI backlight)", so mirroring it into the lamp and
+   writing the setting back is consistent there) simply does not hold here. Until this device's own level
    source is found, nothing automatic touches the lamp. The brightness and warmth KEYS keep working at 5704 and
    5712: those read the node and write the node back, and that path was measured good. */
 static int lamp_mine(void) { return !IS_COLOR7; }

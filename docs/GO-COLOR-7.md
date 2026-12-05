@@ -1952,9 +1952,10 @@ and §24's boot-image patch was never needed: `boot_a`, `boot_b`, `vbmeta`, `dtb
 ### 25.1 The mirror is wrong here, and the way it is wrong is a dimming
 
 `frontlight_tick` mirrors Android's backlight node into the two Onyx channels and writes the Android
-setting back. On the Palma the sysfs node that carries the slider is a dead carrier, so mirroring is
-harmless and the two writes agree. Here the node is **live and owned by the vendor framework**, so the
-value the mirror reads is a curve output, not the user's level:
+setting back. On the Go 7 that is coherent, because the node it mirrors is inert by that code's own
+description — `epdbridge.c:6493`: `panel0-backlight` is 0..255, "what Android's slider drives (a dead
+DSI backlight)". On the Color 7 the same node is **live and owned by the vendor framework**, so the
+value the mirror reads is a curve output rather than the user's level:
 
 ```
 settings system screen_brightness                 102   the owner's chosen level
@@ -1966,7 +1967,10 @@ dmesg: frontlight android=102 -> cold=17 / android=13 -> cold=4, trading places 
 
 A lamp alternating between 12 % and 53 % of full every few seconds is what the owner saw as "the light
 seems to dim quickly". §5's panel facts already said why: the backlight is **`bl_ctrl_dcs`, 0..255**
-behind Onyx's 0..32 sysfs, and `panel0-backlight` is the DCS-side node.
+behind Onyx's 0..32 sysfs, and `panel0-backlight` is the DCS-side node. (Naming, since the code carries
+three profiles: this is the **Go 7** comparison — `enum { DEV_GO7, DEV_PALMA1, DEV_GOCOLOR7 }`, and
+Palma1 is a different, 1648x824 machine. An earlier draft of this section said "Palma", and commit
+`5701817` repeated it; the mirror's premise comes from the Go 7 work.)
 
 ### 25.2 Ownership, measured with the bridge stopped
 
@@ -2028,3 +2032,75 @@ for 14 s and the watcher logged `off switch present, supervisor exiting`.
 
 **Not proven: that it comes up by itself.** Persistence needs a boot, and `install.sh` does not reboot
 unless `--reboot` is asked for.
+
+## 27. What actually confirms an update on this panel: the marker round-trip, not the supply (2026-12-05)
+
+`--frame` on this unit ends with `sent, not confirmed (panel frames 27098 -> 27185)` and, per attempt,
+`ioctl N: supply never switched on`. That is a **false negative, not a failed write**: the shipped gate
+decides "driven" from the panel supply switching on, and it looks for it in the kernel lines
+`fp9931_display_enable` / `fp9931_display_disable` (`epdbridge.c:5322-5323`). `fp9931` is not this
+board's PMIC — the Color 7's panel regulator is a **MAX17135** (§4, `max17135@48`, and the driver's own
+`Unable to get VCOM regulator`) — so those two lines can never appear in this kernel and the gate can
+never be satisfied here, however well the glass is being driven.
+
+### 27.1 The signal we already have: our own marker, echoed by the kernel
+
+The bridge stamps every update with `magic = update_marker`, and this driver logs it:
+
+```
+epdc_ioctl(): SET_EBC_SEND_UPDATE -- magic[5001] [x=0 y=0 w=1264 h=1680]!flags = 0x0!
+onyx_epdc_put_last_image(): layer_buffer ion fd[138] map vaddr[000000006c821089]!
+```
+
+`km_parse` already parses it (`epdbridge.c:5321`, `sc_on_send`). The question is whether anything *else*
+on this device emits it. Measured with the bridge and its watcher stopped, `/dev/kmsg` streamed to a
+file, and the phases delimited by sentinel records written into `/dev/kmsg` itself — with a real reader
+app on screen, focus confirmed (`mCurrentFocus=Window{… org.koreader.launcher/…MainActivity}`):
+
+| window | records | `SET_EBC_SEND_UPDATE` | `put_last_image` | `waveform_clean` |
+|---|---|---|---|---|
+| idle, 12 s | 26 | **0** | 0 | 3 |
+| ko Reader, 10 slow swipes, 20 s | 19 | **0** | 0 | 0 |
+| our three `--frame` sends | 165 | **3** | **3** | 3 |
+
+The vendor UI refreshes this panel without ever logging `SET_EBC_SEND_UPDATE`. **The marker round-trip is
+ours alone**, so it is a legitimate confirmation that the kernel took our update — which is exactly what
+`--frame` should be claiming on this device, instead of borrowing a Palma PMIC's log line.
+
+### 27.2 What it must not be confused with: `waveform_clean_work_handler` is not ours
+
+Each of our full-screen sends is followed by `waveform_clean_work_handler(): will release
+work_waveform_desc.` at **0.484 / 0.484 / 0.485 s** (first run) and **0.489 / 0.492 / 0.490 s** (second).
+That looks like a completion edge and nearly is one, but the same line appears **3 times in a 12 s idle
+window with no bridge running**, and under the running daemon 9 updates produced 8 cleans with
+partial-update gaps of **avg 0.378 s, min 0.001 s, max 0.524 s** — a 1 ms gap means the clean belongs to
+the *previous* update. So "the next clean after my send" is not a per-update completion test. What the
+number is good for is pacing: **about 0.49 s from ioctl to waveform release for a full 1264×1680 pass**,
+against the uncalibrated ceiling the profile currently costs every update at (§20.5, and the daemon says
+so on every start: `waveform pacing is UNCALIBRATED on this panel`).
+
+### 27.3 The other candidates, and why none of them work today
+
+| candidate | on this unit |
+|---|---|
+| `all_frames_completed` (`/sys/class/sepdc/debug/status`) | stuck at 0 across ~3 150 reads (§22.5) |
+| `update_snapshot` | mode `--w-------`: **write-only**; root cannot read it back |
+| `submit_upd_work` | `Permission denied` even as root |
+| `panel_last`, `panel_clean` | hold `ok` before and after our sends: they do not move |
+| the frame counter (`ebc_frames`) | counts composer frames, not our paint: 27 098 → 27 185 while our three updates went out |
+
+So the Color 7 gate has one honest rung today — *the kernel echoed our marker* — and no measured rung for
+*the glass finished*. Building the second one is the open item; `--frame` should report acceptance and stop
+short of claiming more.
+
+### 27.4 Four measurement traps on this kernel, each of which produced a wrong number first
+
+1. **A fresh `cat /dev/kmsg` replays the whole ring buffer.** Windowing by record count gave a 20 s "idle"
+   phase containing 232 `SET_EBC_SEND_UPDATE` lines that had been sent an hour earlier. Phases must be cut
+   by records written at the edges (`echo "ZZ PHASE idle" > /dev/kmsg`), not by counts.
+2. **`/dev/kmsg` timestamps are `CLOCK_MONOTONIC`, `/proc/uptime` is boottime** — about 3 100 s apart on
+   this unit, so windowing by uptime selected *nothing* (three phases, zero records each).
+3. **The ring saturates** (9.4 MB read in one go), so `dmesg | tail -n +N` returns only the newest burst.
+4. **`pkill -f epdbridge.c7` inside `su -c "…"` matches the command line that carries it** and kills the
+   script running it. Use `-x`, or a bracketed pattern. This is the same class of bug as §26's watcher
+   check, and it is worth assuming of any `pgrep`/`pkill -f` in a one-liner here.
