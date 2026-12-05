@@ -2175,3 +2175,61 @@ lamp-after-20s:  br=24 ct=23 android=13
 `br=24` of 32 is the vendor's level, not the 4 the mirror was holding it at, and it does not move while
 the daemon runs. The line appears once per daemon process (`static int said`), so seeing it three times
 in `dmesg` means three daemons started — which is what had happened, not a repeating write.
+
+## 29. "Suspend" does not happen on this unit; the transition to test is doze (2026-12-05)
+
+The plan's T2c was "`/sys/power/state` suspend — does the vendor keep the panel quiet through it?" It
+cannot be asked that way, because **this unit never enters kernel suspend**:
+
+```
+/sys/power/suspend_stats: success 0, fail 0, every failed_* counter 0, last_failed_dev empty
+/sys/power/autosleep: off
+/sys/power/state: freeze mem          (so the state exists; nothing has ever used it)
+```
+
+Those counters are since boot and the unit had been on and in use for hours. Pressing the power key puts
+Android into **`mWakefulness=Dozing`** — an always-on/lock screen drawn without suspending — and the key
+again returns it to `Awake`. So the transition that matters for the bridge, and the one its `screen_off`
+and `sleeping` paths actually see, is **doze**, and that is what was measured instead.
+
+### 29.1 The panel is quiet in doze, and our own freeze is what holds it
+
+A 25 s window with the screen off, `/dev/kmsg` captured between two sentinels (the §27.4 method):
+**640 records, one `SET_EBC_SEND_UPDATE`**. The bridge's half of that:
+
+```
+epdbridge: display off, panel frozen
+epdbridge: waves in force: live=2 small=1 big=2 dither=0
+```
+
+One update across 25 s of doze is as quiet as this gets, and it is the behaviour we want: nothing is
+being pushed at the glass while the screen is off.
+
+### 29.2 Two things the bridge fights with Android while the screen is off
+
+Fifteen seconds into the same window:
+
+```
+epdbridge: live wallpaper had been dropped, restoring it (fix 13)
+epdbridge: accessibility service had been turned off, re-enabling it (fix 13)
+```
+
+Both are Go 7 repairs (the vendor used to drop them and the bridge puts them back — "fix 13"). On the
+Color 7 in doze, Android turning the accessibility service off is *normal housekeeping for the low-power
+state*, and re-enabling it is the bridge working against the thing the system was trying to do. Nothing
+broke in the 25 s observed, but this is a battery-shaped question and it is the kind of thing that reads
+as "the Color 7 drains differently" without ever naming itself. **Open item, not yet a fix:** the two
+restorations should probably be suspended while `screen_off`/`sleeping`, and re-checked on the Color 7
+profile specifically rather than assumed from the Go 7.
+
+### 29.3 The per-profile clamp is firing on real glass
+
+Also in that log, unremarkable at the time and worth stating:
+
+```
+epdbridge: color7: wave 12 has no entry in this panel's table, sent 2 (1 fixed)
+```
+
+`WAVE 12` is one of the modes §20.2's offline map says this panel's `.wbf` has no waveform for, and the
+clamp refused it and sent a legal one instead — the §2 profile clamp doing its job under a real app's
+demand rather than in the host cases.
