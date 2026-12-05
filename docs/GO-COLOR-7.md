@@ -2233,3 +2233,53 @@ epdbridge: color7: wave 12 has no entry in this panel's table, sent 2 (1 fixed)
 `WAVE 12` is one of the modes §20.2's offline map says this panel's `.wbf` has no waveform for, and the
 clamp refused it and sent a legal one instead — the §2 profile clamp doing its job under a real app's
 demand rather than in the host cases.
+
+## 30. The Go 7 installer will not refuse a Color 7 today (2026-12-05)
+
+Ran the real installer from this repo against the unit on the cable — every step stopped at Quit, nothing
+written. It gets all the way there now that `payload/` is staged (§ `installer-stage` commit):
+
+```
+[ok]  installer files complete                      (1311 files, payload.sha256)
+      Fetch it now? (y/n) [y]:  [ok]  device loader fetched and checked
+                                                        bkerler/Loaders@afb01ac1, sha 1eadbcd4c5e64d7f…
+[ok]  USB ready
+      1. Install … 6. Quit  →  Bye.
+```
+
+`bookedos.py --usb probe` while the Color 7 sits attached in adb mode:
+
+```json
+{"edl": false, "dump": false, "adb": ["18d1:4ee2"], "edl_count": 0,
+ "adb_usb": {"id": "18d1:4ee2", "speed": "USB 2 (480 Mbit/s)", "hubs": 0}}
+```
+
+**That `edl: false` is the only thing standing between this kit and that unit.** Not a model check:
+
+* `MODEL_CHECK = False` (`bookedos.py:130`), which is the documented "ships OFF until qualified on
+  hardware".
+* …and stricter than that: the check is not merely disabled, it is **never installed**. The kit passes
+  `MODEL_OPT + GO7_MODEL` (`:1213`) and `GO7_MODEL = ""`, so the tool receives `--bookedos-model=`, which
+  is falsy in `_edl_guards()` (`:796`), so the `sahara.upload_loader` wrapper that would compare
+  `hwidstr`/`pkhash` is not applied at all.
+* The guard that *does* run, Rule A (`expect`), compares the storage **maker:serial** of the connection
+  against the unit the operation was started for. That is a same-session "a second device appeared
+  mid-write" guard. It cannot tell a Go 7 from a Color 7 — it never looks at the model.
+
+So the failure mode is open, not closed: put this Color 7 into 9008, start *Install BookedOS*, and the Go 7
+Firehose loader is uploaded and the writes go ahead. Two hardware families, one tool, no identity test.
+§7 already lists the Color 7's Sahara identity as wanted and destructive-ish; this is why it is wanted, and
+it is more urgent than "wanted": the values recorded so far have never been reconciled either — §7 has the
+Go 7's pkhash as `bdaf51b59ba21d8a`, while `bookedos.py:131` carries `hwid 0013f0e100000000 / pkhash
+d40eee56f3194665` as "seen in this project's logs, not yet qualified".
+
+In cost order, what closes it:
+
+1. **Fail closed.** No qualified model → no real (non-dry) write, with a documented dev override. One
+   value is already recorded and the guard's own comment says the values are unqualified — that should
+   stop a flash, not skip the test.
+2. **One short 9008 visit on this unit** (owner's go-ahead; §7 treats it as destructive-ish, and no loader
+   is needed for the Sahara answers alone). That gives the Color 7's `hwid`/`pkhash`, which both selects
+   its own `<hwid>_<pkhash>_fhprg.bin` out of the 883-file index at `downloads/edl/loaders_index.txt` and
+   lets the installer refuse a kit built for the other family.
+3. Reconcile the two Go 7 identities above before either goes into a "known models" list.
