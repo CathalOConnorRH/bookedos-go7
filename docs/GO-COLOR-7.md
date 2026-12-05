@@ -2160,3 +2160,18 @@ Build and suite as usual: 0 errors, the documented 95 warnings, 189 host cases 0
 averages over the process lifetime, startup refresh included). The untracked pre-existing binary that
 was on this unit before this session sat at **97 %**; a watcher that restarts a daemon would restart
 that one forever, so this number is worth having on the record next to the install.
+
+### 25.1 It is quiet on the lamp now (checked against the installed daemon)
+
+With the module's daemon running (`--status` green, sha `7fa9b581d2387a4d…`):
+
+```
+epdbridge: front light left to the device: this model's level source is not measured
+           (the brightness and warmth keys still move it)
+lamp-now:        br=24 ct=23 android=13
+lamp-after-20s:  br=24 ct=23 android=13
+```
+
+`br=24` of 32 is the vendor's level, not the 4 the mirror was holding it at, and it does not move while
+the daemon runs. The line appears once per daemon process (`static int said`), so seeing it three times
+in `dmesg` means three daemons started — which is what had happened, not a repeating write.
