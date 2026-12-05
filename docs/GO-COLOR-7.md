@@ -2096,7 +2096,7 @@ so on every start: `waveform pacing is UNCALIBRATED on this panel`).
 
 So the Color 7 gate has one honest rung today — *the kernel echoed our marker* — and no measured rung for
 *the glass finished*. Building the second one is the open item; `--frame` should report acceptance and stop
-short of claiming more.
+short of claiming more. (Done in §28 the same day.)
 
 ### 27.4 Four measurement traps on this kernel, each of which produced a wrong number first
 
@@ -2109,3 +2109,46 @@ short of claiming more.
 4. **`pkill -f epdbridge.c7` inside `su -c "…"` matches the command line that carries it** and kills the
    script running it. Use `-x`, or a bracketed pattern. This is the same class of bug as §26's watcher
    check, and it is worth assuming of any `pgrep`/`pkill -f` in a one-liner here.
+
+## 28. `--frame` now confirms on Color 7 terms (2026-12-05), and what that took
+
+Following §27 up: `frame_main` had one rung — wait for `fp9931_display_enable` followed by
+`fp9931_display_disable`, and call the frame driven if the supply stayed on ≥ 0.45 s. That is the Go 7's
+PMIC. On this board the two lines never appear, so the attempt loop ran all three tries, printed
+`supply never switched on` three times, and returned `sent, not confirmed` for a frame that had been
+taken (three `SET_EBC_SEND_UPDATE`, three `put_last_image`).
+
+The Color 7 branch now accepts the round-trip of our own marker and claims nothing beyond it:
+
+```
+epdbridge: --frame: ioctl 1: the driver took our update (magic[5001], 0 panel frames)
+epdbridge: --frame …: taken by the panel driver (the drive itself is not measurable on this board)
+```
+
+Three rules went into that one line, each because it was wrong without it:
+
+1. **The echo must be *ours*.** `update_marker` starts at 5000 in every process, so a daemon running
+   beside a hand-run `--frame` is answering its own 5001 while we wait for ours. The gate therefore
+   requires the echoed value both to equal what this attempt stamped and to have *moved* since just
+   before the send. That removes an answer already sitting on the ring; it does not remove a live
+   concurrent sender, so:
+2. **A second bridge process makes the answer unknowable, and then nothing is claimed.** `other_bridges()`
+   counts `/proc/<pid>/comm` matches, and if it finds one the run prints why and reports
+   `sent, not confirmed` rather than guessing. Measured, daemon up:
+   ```
+   epdbridge: --frame: 1 other epdbridge process(es) running: every bridge numbers its
+     updates from 5000, so a driver echo of our number may not be our update. …
+   epdbridge: --frame …: sent, not confirmed (panel frames 28315 -> 28315)
+   ```
+   It sends once and stops: resending cannot make an echo any more ours. `comm`, not the command line,
+   because the `su -c` line that runs `--frame` contains `epdbridge --frame` and counts itself (§27.4).
+3. **The summary line says what was observed, per device.** "on the panel" stays reserved for a device
+   where the drive was seen; here the sentence ends at the driver.
+
+`0 panel frames` in the accepted line is not a contradiction: the counter counts composer frames, and
+nothing was composing (§27.3). It is printed because it used to be the whole test, and a reader should be
+able to see it is not doing any work here.
+
+Build and suite as usual: 0 errors, the documented 95 warnings, 189 host cases 0 failed,
+`epdbridge.new` 1 472 528 bytes sha `7fa9b581d2387a4d…`, which is what is installed and running
+(`--status` says the same, and the running daemon's `/proc/<pid>/exe` points at that file).

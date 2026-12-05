@@ -1027,6 +1027,7 @@ static unsigned char *sc_pix; static int sc_pix_ok; static double sc_pix_at;
 static int panel_final = 0;   /* power off: the powered-off frame is (being) put on the panel; nothing else may send an update */
 /* the panel driver's own log lines, read from /dev/kmsg by hall_kmsg_tick: kernel time (s) of the last update request and of
    the panel supply (fp9931) switching on and off */
+static uint32_t km_send_marker = 0;   /* the magic[N] the driver echoed for the last SET_EBC_SEND_UPDATE it took (GO COLOR 7: the only confirmation this kernel gives, docs/GO-COLOR-7.md 27) */
 static double km_send_ts = -1, km_pmic_on_ts = -1, km_pmic_off_ts = -1, km_lastimg_ts = -1, km_wfclean_ts = -1; static uint32_t km_layer_fb = 0;   /* the buffer the driver last took an update's picture from (put_last_image's ion fd, the same number as the DRM framebuffer id) */   /* wfclean: the driver released an update's waveform (waveform_clean_work_handler) */   /* lastimg: the driver took its source picture for an update */
 static void sc_on_send(unsigned marker, double ks); static void sc_on_off(double ks);   /* the supply cut guard (sc_*), defined after refresh_rect */
 /* who sent an update, for the send trace and the supply cut guard */
@@ -5462,7 +5463,7 @@ static void km_parse(const char *b) {
     unsigned long long us = 0; const char *msg = strchr(b, ';');
     if (!msg || sscanf(b, "%*d,%*u,%llu", &us) != 1) return;
     double ks = us / 1e6;
-    if (strstr(msg, "SET_EBC_SEND_UPDATE")) { km_send_ts = ks; const char *m = strstr(msg, "magic["); if (m) sc_on_send((unsigned)strtoul(m + 6, NULL, 10), ks); }   /* magic = our update_marker */
+    if (strstr(msg, "SET_EBC_SEND_UPDATE")) { km_send_ts = ks; const char *m = strstr(msg, "magic["); if (m) { km_send_marker = (unsigned)strtoul(m + 6, NULL, 10); sc_on_send(km_send_marker, ks); } }   /* magic = our update_marker */
     else if (strstr(msg, "fp9931_display_enable")) km_pmic_on_ts = ks;
     else if (strstr(msg, "fp9931_display_disable")) { km_pmic_off_ts = ks; sc_on_off(ks); }
     else if (strstr(msg, "onyx_epdc_put_last_image")) { km_lastimg_ts = ks; const char *f = strstr(msg, "ion fd["); if (f) km_layer_fb = (uint32_t)strtoul(f + 7, NULL, 10); }
@@ -10517,6 +10518,25 @@ static int open_all(void) {
    atomic commit), then the FULL GC16 update, checked against the panel supply in the kernel log and resent if cut.
    FRAME_PROBE=1: stop before taking the CRTC (a dry run for a running Android, where SurfaceFlinger holds it). */
 static int km_fd = -1;
+/* How many other bridge processes are up. Matched on /proc/<pid>/comm, not on the command line: the
+   `su -c` one-liner that runs --frame over adb mentions "epdbridge --frame" in its argv, so a command-line
+   search counts itself (docs/GO-COLOR-7.md 27.4, the same trap as pgrep -f epdbridge.c7 killing its own
+   shell). The newline comm keeps is stripped, which is what made that earlier count read zero. */
+static int other_bridges(void) {
+    DIR *d = opendir("/proc"); if (!d) return 0;
+    struct dirent *e; int n = 0;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] < '0' || e->d_name[0] > '9') continue;
+        if ((pid_t)strtol(e->d_name, NULL, 10) == getpid()) continue;
+        char path[320], c[64] = {0}; snprintf(path, sizeof path, "/proc/%s/comm", e->d_name);   /* 320, not 64: d_name is NAME_MAX long and gcc says so, and the warning baseline this repo carries is 95 */
+        int f = open(path, O_RDONLY | O_CLOEXEC); if (f < 0) continue;
+        int r = read(f, c, sizeof c - 1); close(f); if (r <= 0) continue;
+        c[r] = 0; while (r > 0 && (c[r - 1] == '\n' || c[r - 1] == '\r')) c[--r] = 0;
+        if (!strcmp(c, "epdbridge") || !strcmp(c, "epdbridge.c7") || !strcmp(c, "epdbridge.new")) n++;
+    }
+    closedir(d);
+    return n;
+}
 static void km_drain(void) {
     if (km_fd < 0) { km_fd = open("/dev/kmsg", O_RDONLY | O_NONBLOCK | O_CLOEXEC); if (km_fd < 0) return; lseek(km_fd, 0, SEEK_END); }
     char b[1024]; int n, guard = 0;
@@ -10843,7 +10863,7 @@ static int off_theme_light_file(double wait) {
     return !strncmp(w, "light", 5);
 }
 static int frame_main(const char *path, int wait_epdc) {
-    if (IS_PALMA) return 1;   /* Go 7 hardware only (device profile) */
+    if (IS_PALMA) return 1;   /* Palma1 is a different machine (1648x824) and this path has never been run on one; the Go 7 and the Color 7 share it, each with its own confirmation (see the ok==1 rules below) */
     frame_path = path;
     int probe = getenv("FRAME_PROBE") != NULL; fb_debug = getenv("FB_DEBUG") != NULL;
     for (int i = 0; i < 100 && open_all() < 0; i++) { if (ebc >= 0) close(ebc); if (drm >= 0) close(drm); ebc = drm = -1; usleep(100000); }
@@ -10878,27 +10898,62 @@ static int frame_main(const char *path, int wait_epdc) {
     { double w0 = now(); km_drain(); while (km_pmic_on_ts > km_pmic_off_ts && now() - w0 < 3.0) { usleep(100000); km_drain(); } }
     uint32_t pl[4]; int npl = src == 2 ? own_planes(pl, 4) : 0;
     int attempts = src == 2 ? npl + 1 : 3, ok = 0; uint32_t last_plane = 0;
+    /* Measured once, at the point where an echo could still be somebody else's: a daemon that starts
+       halfway through is not going to make an already-accepted marker any less ours. */
+    int others = IS_COLOR7 ? other_bridges() : 0, ambiguous = 0;
+    if (others) fprintf(stderr, "epdbridge: --frame: %d other epdbridge process(es) running: every bridge numbers its\n"
+                                "  updates from 5000, so a driver echo of our number may not be our update. This run will\n"
+                                "  not claim a confirmation; stop the daemon (pkill -x epdbridge.c7) for a readable answer.\n", others);
     long f0 = ebc_frames();
-    for (int a = 0; a < attempts && ok != 1; a++) {
+    for (int a = 0; a < attempts && ok != 1 && !ambiguous; a++) {   /* ambiguous stays: resending cannot make an echo any more ours */
         km_drain(); double on0 = km_pmic_on_ts; long fa = ebc_frames(); int r; const char *how;
+        unsigned sent_marker = 0, echo_before = km_send_marker;   /* what the driver has to echo back for this attempt to be believed (Color 7), and what it had echoed already */
         if (src == 2 && a < npl) { r = own_commit(pl[a], last_plane && last_plane != pl[a] ? last_plane : 0); if (r == 0) last_plane = pl[a]; how = "commit"; }
-        else { r = final_update(ebc); how = "ioctl"; fprintf(stderr, "epdbridge: --frame: ioctl update sent (rc %d%s)\n", r, r < 0 ? strerror(errno) : ""); }
+        else { r = final_update(ebc); sent_marker = marker; how = "ioctl"; fprintf(stderr, "epdbridge: --frame: ioctl update sent (rc %d%s)\n", r, r < 0 ? strerror(errno) : ""); }
         if (r < 0) continue;
         double sent = now(); ok = 2;
         while (now() - sent < 2.5) {
             usleep(50000); km_drain();
+            /* GO COLOR 7, measured 2026-12-05 (docs/GO-COLOR-7.md 27): the supply edge below cannot exist on this
+               board. The driver it runs logs fp9931_display_enable/disable and fp9931 is not this panel's PMIC
+               (this one is a MAX17135), so those two lines never appear here and the gate below could never be
+               satisfied however well the glass were driven -- every real write was reported "sent, not confirmed".
+               What this kernel does log, and logs for nobody else (12 s idle and 20 s of swiping through ko Reader
+               logged none, our three sends logged three), is our own marker coming back: epdc_ioctl stamps the
+               request's update_marker as magic[N]. So on this device the honest rung is "the panel driver took our
+               update"; nothing here claims the glass finished, because no per-update completion edge is readable
+               (27.3: all_frames_completed stuck 0, update_snapshot write-only, submit_upd_work denied, and
+               waveform_clean_work_handler also fires in idle, so it cannot be paired to a send). */
+            if (IS_COLOR7) {
+                /* A fresh echo AND our number: `marker` starts at 5000 in every process, so a daemon running
+                   beside this one could be answering its own 5001 while we wait for ours. Requiring that the
+                   echo moved removes an answer that was already on the ring before we sent, which is the bulk of
+                   that window; it does not remove it entirely, so --frame on this device is meant to be run with
+                   the daemon stopped (as the boot and charger paths do), and a --frame run by hand over adb
+                   should stop it first. */
+                if (sent_marker && km_send_marker == sent_marker && km_send_marker != echo_before) {
+                    if (others) { ambiguous = 1; break; }   /* the echo is real, whose it is is not knowable */
+                    ok = 1; fprintf(stderr, "epdbridge: --frame: %s %d: the driver took our update (magic[%u], %ld panel frames)\n", how, a + 1, km_send_marker, ebc_frames() - fa); break;
+                }
+                continue;
+            }
             if (km_pmic_on_ts > on0 && km_pmic_off_ts > km_pmic_on_ts) {
                 double held = km_pmic_off_ts - km_pmic_on_ts;
                 fprintf(stderr, "epdbridge: --frame: %s %d: panel supply on for %.3f s, %ld panel frames%s\n", how, a + 1, held, ebc_frames() - fa, held < 0.45 ? " (cut)" : "");
                 ok = held < 0.45 ? 0 : 1; break;
             }
         }
-        if (ok == 2) fprintf(stderr, "epdbridge: --frame: %s %d: supply %s, %ld panel frames\n", how, a + 1, km_pmic_on_ts > on0 ? "on and still on" : "never switched on", ebc_frames() - fa);
+        if (ok == 2 && !ambiguous) fprintf(stderr, "epdbridge: --frame: %s %d: %s, %ld panel frames\n", how, a + 1,
+            IS_COLOR7 ? "no echo of our marker from the driver" : km_pmic_on_ts > on0 ? "supply on and still on" : "supply never switched on", ebc_frames() - fa);
         if (ok == 2 && km_pmic_on_ts > on0 && ebc_frames() - fa >= 20) ok = 1;   /* on, not yet off, and driving */
         if (ok != 1) { double w0 = now(); while (km_pmic_on_ts > km_pmic_off_ts && now() - w0 < 3.0) { usleep(100000); km_drain(); } }   /* let it go off before the next try */
     }
     long f1 = ebc_frames();
-    fprintf(stderr, "epdbridge: --frame %s: %s (panel frames %ld -> %ld)\n", path, ok == 1 ? "on the panel" : ok == 2 ? "sent, not confirmed" : "FAILED", f0, f1);
+    /* "on the panel" is only said where the drive itself was observed. On the Color 7 the most that was
+       observed is that the kernel accepted the update, so that is what is said. */
+    fprintf(stderr, "epdbridge: --frame %s: %s (panel frames %ld -> %ld)\n", path,
+        ok == 1 ? (IS_COLOR7 ? "taken by the panel driver (the drive itself is not measurable on this board)" : "on the panel")
+                : ok == 2 ? "sent, not confirmed" : "FAILED", f0, f1);
     if (frame_charging && ok != 0) {   /* the line's child keeps the display open; the parent returns the frame's result */
         frame_src = src; frame_plane = last_plane;
         fflush(stderr);

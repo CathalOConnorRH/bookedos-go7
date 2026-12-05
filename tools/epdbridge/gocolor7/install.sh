@@ -41,6 +41,13 @@ fi
 command -v adb >/dev/null 2>&1 || { echo "!! adb not on PATH"; exit 1; }
 adb get-state >/dev/null 2>&1 || { echo "!! no device on the bus (adb devices)"; exit 1; }
 S() { adb shell "su -c \"$*\"" 2>&1 | tr -d '\r'; }
+# Starting the bridge is followed on this unit by a transport hiccup - the poll shows exactly one
+# "no devices/emulators found" second about three seconds after a launch, then recovery. Anything that
+# asks the device a question right after a start therefore has to wait for the bus rather than report
+# what the failure looked like (it did: "started: adb: no devices/emulators found" next to a daemon
+# that was running fine, and a supervisor the script believed was down because the check went to the wall).
+bus() { for i in 1 2 3 4 5 6 7 8 9 10; do adb get-state >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }
+S2() { for i in 1 2 3; do out=$(S "$*"); case "$out" in *"no devices/emulators"*|*"device not found"*|*"closed"*) bus || break; sleep 1; continue ;; esac; printf '%s\n' "$out"; return 0; done; printf '%s\n' "$out"; }
 sha() { shasum -a 256 "$1" | cut -c1-64; }
 
 case "${1:-}" in
@@ -67,12 +74,47 @@ case "${1:-}" in
     echo "undo with --start (or --remove to take it off for good)"; exit 0 ;;
 --start)
     S "rm -f $OFF"
-    S "pgrep -x epdbridge.c7 >/dev/null || setsid $DEV_BIN --device gocolor7 >>$LOGF 2>&1 &"
-    S "setsid sh $MOD/supervise.sh >>$LOGF 2>&1 &"
-    sleep 3
-    echo "started: $(S "ps -o pid,etime,args -p \$(pgrep -x epdbridge.c7 | head -1) | tail -1")"
-    echo "context: $(S "cat /proc/\$(pgrep -x epdbridge.c7 | head -1)/attr/current")"
-    echo "supervisor: pid $(S "cat $PIDF 2>/dev/null") $(S "[ -d /proc/\$(cat $PIDF 2>/dev/null || echo 0) ] && echo running || echo not-running")"
+    # Is the watcher alive? Judged by its own argv, read out of /proc, and not by the pid file alone:
+    # pids get recycled, and the `su -c` line that starts the watcher contains this script's path too
+    # (so it would satisfy a pid-exists check while being something else entirely).
+    # Which shell is whose, here: S hands its argument through adb to a device shell, and command
+    # substitution written inside it is eaten on the way (the first version of this ran `P=$(cat ...)`
+    # remotely and the device reported /proc//cmdline, i.e. the kernel command line, for every pid).
+    # So: read the pid host-side as --status does, then ask the device about that literal number, and
+    # accept only digits back -- an adb error string filtered by tr was "00", which is not "0", and
+    # made --start claim a watcher was running when nothing was.
+    alive() {
+        local p; p=$(S2 "cat $PIDF 2>/dev/null" | tr -dc '0-9')
+        [ -z "$p" ] && { echo 0; return; }
+        S2 "tr '\\0' ' ' </proc/$p/cmdline 2>/dev/null | grep -c supervise[.]sh" | tail -1 | tr -dc '0-9'
+    }
+    # </dev/null on both launches: a daemon that inherits the adb shell's pty keeps that pty open after
+    # the shell exits, and the transport then resets a moment later - "adb: no devices/emulators found"
+    # on the very next command, which is how a successful --start managed to report failure.
+    S2 "pgrep -x epdbridge.c7 >/dev/null || setsid $DEV_BIN --device gocolor7 >>$LOGF 2>&1 </dev/null & sleep 1"
+    bus
+    # The supervisor must outlive this adb session: setsid detaches it, but the session can still go
+    # away before it has recorded itself, and "started" would then describe a watcher that is not
+    # running (seen on the unit: daemon up, supervisor gone, and nothing restarted the daemon when it
+    # was killed minutes later). So: start, check, and try again up to three times.
+    for k in 1 2 3; do
+        A=$(alive); case "$A" in ''|0) : ;; *) break ;; esac
+        S2 "setsid sh $MOD/supervise.sh >>$LOGF 2>&1 </dev/null & sleep 1"
+        bus
+    done
+    bus
+    echo "started: $(S2 "ps -o pid,etime,args -p \$(pgrep -x epdbridge.c7 | head -1) | tail -1")"
+    echo "context: $(S2 "cat /proc/\$(pgrep -x epdbridge.c7 | head -1)/attr/current")"
+    W=$(S2 "cat $PIDF 2>/dev/null")
+    if ! adb get-state >/dev/null 2>&1; then
+        echo "!! the device dropped off adb during --start: nothing here is known to be running"
+    else
+        A=$(alive)
+        case "$A" in
+        ''|0) echo "!! supervisor: NOT running after 3 tries (pid ${W:-none}) - the daemon will not be restarted if it dies" ;;
+        *) echo "supervisor: pid $W running" ;;
+        esac
+    fi
     exit 0 ;;
 --logs)
     S "tail -40 $LOGF"; exit 0 ;;
