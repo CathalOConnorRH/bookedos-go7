@@ -1063,6 +1063,7 @@ static double full_wait_since = 0;   /* want_full == 2: waiting for a frame; giv
 static void begin_wake(double t, const char *why);   /* show-the-sleep-screen-then-sleep sequence */
 /* forward: the button block below uses these, defined further down */
 static int read_int(const char *path, int dflt); static void write_int(const char *path, int v); static int driver_busy(double t);
+static int lamp_mine(void);   /* does THIS device's front light belong to us? see the note at the definition */
 #define BL_COLD "/sys/class/backlight/onyx_bl_br/brightness"
 #define BL_WARM "/sys/class/backlight/onyx_bl_ct/brightness"
 static int last_android = -1, last_warm = -1, last_cold_written = -1, last_warm_written = -1;
@@ -5395,7 +5396,7 @@ static void icon_refresh_retry(void) {
 }
 static void begin_wake(double t, const char *why) {
     if (strcmp(why, "cover")) lc_armed = 0;   /* light_cover: only the cover's own opening keeps it */
-    { int c, w; light_want(&c, &w); c = c >= 0 ? (c > 32 ? 32 : c) : 8; if (w > 32) w = 32; write_int(BL_COLD, c); write_int(BL_WARM, w); last_cold_written = c; last_warm_written = w; }   /* light back at the saved level */
+    if (lamp_mine()) { int c, w; light_want(&c, &w); c = c >= 0 ? (c > 32 ? 32 : c) : 8; if (w > 32) w = 32; write_int(BL_COLD, c); write_int(BL_WARM, w); last_cold_written = c; last_warm_written = w; }   /* light back at the saved level */
     /* wake Android and put our own lock screen over the keyguard; the panel stays frozen on
        the sleep image until that lock screen reports itself (LOCK_SHOWN), then one clean redraw */
     sleep_shown = 0; sleeping = 1; wake_at = t; sleep_stage = 0; wake_tries = 0;
@@ -5508,7 +5509,7 @@ static void cover_tick(double t) {
 static void begin_sleep_for(double t, int purpose) {
     /* the front light goes out the moment a sleep is asked for (cover close, power press, Sleep tile), not when
        Android gets round to it (2026-09-16); wake_release() brings it back */
-    write_int(BL_COLD, 0); write_int(BL_WARM, 0); last_cold_written = 0; last_warm_written = 0;
+    if (lamp_mine()) { write_int(BL_COLD, 0); write_int(BL_WARM, 0); last_cold_written = 0; last_warm_written = 0; }
     /* show the sleep screen; the main loop sleeps / restarts / powers off once that frame is on the panel */
     if (sleep_stage) return;
     if (sleeping && purpose == 1) return;
@@ -7567,7 +7568,19 @@ static void charger_tick(double t) { SECT("charger_tick");
         fprintf(stderr, "epdbridge: charger change settled: status bar strip painted (rc %d)\n", r);
     }
 }
+/* The front light belongs to us only on a device whose lamp we have measured. GO COLOR 7, measured 2026-12-05 on
+   the unit: onyx_bl_br and onyx_bl_ct (max 32 each) ARE the lamp, and a root write to either lands and shows --
+   but the VENDOR drives them from its own UI, `settings put system screen_brightness` moves them not at all
+   (walked 255, 200, 128, 64, 16, 1: br and ct never budged from 4 and 23), and the node frontlight_tick mirrors,
+   panel0-backlight, is a live node the vendor framework owns: the setting 102 lands there as 13, cold_of_android(13)
+   is 4, and so the bridge sat the lamp at 4 of 32 and pulsed it 4 <-> 17 every few seconds -- the owner saw it as
+   "the light seems to dim quickly". Palma's premise (Android's backlight node is a dead carrier for the slider,
+   mirror it into the lamp and write the setting back) simply does not hold here. Until this device's own level
+   source is found, nothing automatic touches the lamp. The brightness and warmth KEYS keep working at 5704 and
+   5712: those read the node and write the node back, and that path was measured good. */
+static int lamp_mine(void) { return !IS_COLOR7; }
 static void frontlight_tick(void) { SECT("frontlight_tick");
+    if (!lamp_mine()) { static int said; if (!said) { said = 1; fprintf(stderr, "epdbridge: front light left to the device: this model's level source is not measured (the brightness and warmth keys still move it)\n"); } return; }
     int a = read_int(BL_ANDROID, -1);           /* Android brightness, 0..255 */
     bl_pump();
     if (!booted) {                              /* Android drives its backlight to a boot default first; keep the saved level */
