@@ -1937,3 +1937,94 @@ physical power-cycle plus slot flag only.
   the charger, then a long power-button hold. **Nothing may be flashed over EDL.** No `edl` command has been
   issued. Artefacts for a root session stay staged on the host: `/tmp/c7rs/boot_kp.img`, `/tmp/c7rs/kpatch`
   (the push of these to the unit **failed** — they are *not* on the device).
+
+---
+
+## 25. The front light is not ours on this panel, and Palma's mirror was dimming it (2026-12-05, rooted)
+
+Root arrived by a different road than §24 planned: the unit came back with **Magisk 31.1** already
+installed by its owner (`31.1:MAGISK:R`, `/data/adb/magisk`, one module `boox-ams-fix`). `su` gives
+`uid 0` in `u:r:magisk:s0` and `/dev/ebc` (`crw------- root root u:object_r:ebc_device:s0`) opens with
+no avc denial, so **§23's SEPolicy wall is a no-root answer and does not apply to a rooted device** —
+and §24's boot-image patch was never needed: `boot_a`, `boot_b`, `vbmeta`, `dtbo`, `recovery` and
+`persist` remain unwritten, slot `_a`, `verifiedbootstate` orange.
+
+### 25.1 The mirror is wrong here, and the way it is wrong is a dimming
+
+`frontlight_tick` mirrors Android's backlight node into the two Onyx channels and writes the Android
+setting back. On the Palma the sysfs node that carries the slider is a dead carrier, so mirroring is
+harmless and the two writes agree. Here the node is **live and owned by the vendor framework**, so the
+value the mirror reads is a curve output, not the user's level:
+
+```
+settings system screen_brightness                 102   the owner's chosen level
+/sys/class/backlight/panel0-backlight/brightness   13   what the framework actually applied
+cold_of_android(13)                                 4   what we then wrote to onyx_bl_br
+onyx_bl_ct                                          0   we forced the warmth out
+dmesg: frontlight android=102 -> cold=17 / android=13 -> cold=4, trading places every 3-6 s
+```
+
+A lamp alternating between 12 % and 53 % of full every few seconds is what the owner saw as "the light
+seems to dim quickly". §5's panel facts already said why: the backlight is **`bl_ctrl_dcs`, 0..255**
+behind Onyx's 0..32 sysfs, and `panel0-backlight` is the DCS-side node.
+
+### 25.2 Ownership, measured with the bridge stopped
+
+* Walking `settings system screen_brightness` 255 → 200 → 128 → 64 → 16 → 1 moved `onyx_bl_br` and
+  `onyx_bl_ct` **not at all** (they held 4 and 23). Android's setting is not the lamp path on this unit.
+* A direct write to the two channels lands and is visible: 0/0, 32/0, 0/32, 16/16, each read back.
+* Sleep drives both to 0/0 and wake restores 24/23 **with us doing neither**.
+
+So the device has a working vendor lamp path, and there is no readable source for the level the mirror
+wants. `lamp_mine()` returns false on the Color 7 (commit `5701817`): `frontlight_tick` returns before
+it reads anything and both sleep and wake leave the channels alone. The brightness and warmth keys still
+write the nodes directly — that is the path measured good — so an owner action moves the light and
+nothing else does, until this device's own level source is found.
+
+**A claim of mine that was wrong, recorded so it does not get re-inferred:** I asserted that this repo's
+plan named `lcd_power` as the lamp and that `onyx_bl_br`/`onyx_bl_ct` were Palma leftovers. `grep` finds
+`lcd_power` **nowhere in the repo**, and `GO-COLOR-7.md:53` had the Onyx nodes at `max_brightness 32`
+and §5's `bl_ctrl_dcs` note all along. The plan was right; the claim was mine, and it came from
+summarising rather than reading.
+
+Still open, and it needs eyes: whether the 0 → 32 → 0, /32, 16/16 test blink was actually visible on
+the glass. Every number above is a sysfs read.
+
+## 26. A boot install that never touches `boot` (2026-12-05)
+
+`tools/epdbridge/gocolor7/` installs the daemon as a Magisk module: `module.prop`, `service.sh` (waits
+for `sys.boot_completed`, bounded at 180 s, refuses a second daemon, starts the binary, hands the
+lifetime to a detached watcher) and `supervise.sh` (restarts a dead daemon, five times per boot, stops
+when the off switch appears), driven by `install.sh` with
+`stage | --status | --start | --stop | --logs | --remove | --reboot`.
+
+* **No boot write.** `/data/adb` is not reachable by an OTA and `--remove` deletes every trace, which is
+  the whole difference from the §24 one-way door. No `sepolicy.rule`: the Magisk domain already opens
+  `/dev/ebc`.
+* **The binary lives outside the module folder** (`/data/adb/gocolor7-epdbridge/epdbridge.c7`) and
+  `install.sh` stops unless its sha256 equals what this repo built — a module reinstall must not leave a
+  stale daemon running. Everything is `chown`ed `root:root`, because `adb push` lands files as `shell`
+  and a boot script any adb session can rewrite is a local root.
+* **Emergency off needs no root**: `adb shell touch /data/local/tmp/epdbridge.off`, and both scripts
+  check for it before starting.
+
+Three device facts, each of which broke a first draft:
+
+1. **toybox `wait -n` does not exist and returns rc 0 anyway.** A wait-based supervisor therefore
+   "waited", got 0, concluded the daemon had stopped cleanly, and quit without ever supervising.
+   `kill -0` is not a probe either (toybox prints usage). Liveness is `pgrep -x` on the daemon's name.
+2. **init restarts `adbd` on this unit about every 32 s and `libprocessgroup` kills its cgroup** (six
+   `Service 'adbd' ... received signal 9` in one dmesg, 32.0 s apart, with `service.adb.root=1`).
+   Anything started from an adb `su` session is therefore an unreliable stand-in for a boot-started one.
+3. **`pgrep`/`pkill` match the command line that carries them.** The module id is `gocolor7-epdbridge`, so
+   the script is `.../gocolor7-epdbridge/supervise.sh`; a pattern of `gocolor7/supervise.sh` matches
+   nothing — it reported a live watcher as dead, let six pile up, and would have had `--stop` say
+   "stopped" while the watcher restarted the daemon five seconds later. Detection is a pidfile plus a
+   cmdline check on that pid now, and every pattern that must not self-match has a bracketed dot.
+
+Measured: sha verified and module enabled; daemon live from the module path in `u:r:magisk:s0`; `kill -9`
+on the daemon produced a new pid within 9 s (`watch: no daemon; starting again`); `--stop` held both down
+for 14 s and the watcher logged `off switch present, supervisor exiting`.
+
+**Not proven: that it comes up by itself.** Persistence needs a boot, and `install.sh` does not reboot
+unless `--reboot` is asked for.
