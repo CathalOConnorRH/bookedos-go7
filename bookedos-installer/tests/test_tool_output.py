@@ -11,7 +11,20 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent
 
 
+def _bundled_tool() -> bool:
+    sys.path.insert(0, str(HERE))
+    try:
+        import bookedos
+        return (Path(bookedos.SITE) / "edlclient").is_dir()
+    except Exception:
+        return False
+    finally:
+        sys.path.remove(str(HERE))
+
+
 class TheToolsOwnLines(unittest.TestCase):
+    # the flashing tool is part of a built kit, not of the source: without it there is no process to run
+    @unittest.skipUnless(_bundled_tool(), "no bundled flashing tool in this folder (a source checkout)")
     def test_log_lines_reach_the_installer(self):
         # a USB id no device has: the tool starts, logs, and waits; nothing is ever sent anywhere
         p = subprocess.Popen([sys.executable, str(HERE / "bookedos.py"), "--edl", "--loader=none.bin", "--vid=0x0001",
