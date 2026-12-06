@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
     inputs:
       url:
-        description: The kit zip's address
-        required: true
+        description: The kit zip's address. Leave empty for the kit on the site (its address is the repository secret KIT_GO7_URL and is not printed).
+        required: false
       sha256:
         description: The zip's SHA-256
         required: true
@@ -26,7 +26,7 @@ jobs:
       - name: Download, check, unpack, start, quit
         shell: python
         env:
-          KIT_URL: ${{ inputs.url }}
+          KIT_URL: ${{ inputs.url || secrets.KIT_GO7_URL }}
           KIT_SHA256: ${{ inputs.sha256 }}
         run: |
           import hashlib, os, subprocess, sys, urllib.request, zipfile
@@ -34,7 +34,11 @@ jobs:
           url, want = os.environ["KIT_URL"], os.environ["KIT_SHA256"].strip().lower()
           zpath = Path("kit.zip")
           h = hashlib.sha256()
-          with urllib.request.urlopen(url) as r, open(zpath, "wb") as f:
+          if not url:
+              sys.exit("no address: give one, or set the repository secret KIT_GO7_URL")
+          # the update host refuses Python's own client name
+          req = urllib.request.Request(url, headers={"User-Agent": "bookedos-kit-check/1"})
+          with urllib.request.urlopen(req) as r, open(zpath, "wb") as f:
               for block in iter(lambda: r.read(1 << 20), b""):
                   h.update(block)
                   f.write(block)
