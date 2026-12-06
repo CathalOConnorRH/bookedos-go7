@@ -113,7 +113,7 @@ data class PageState(
                 }
                 i.phase == Phase.INSTALLING -> {
                     heading = working?.let { "Installing BookedOS $it" } ?: "Installing the update"
-                    lines = listOf("This can take up to 15 minutes. Keep the device on.")
+                    lines = listOf("This can take up to 45 minutes. Keep the device on.")
                     notes = if (offered != null) i.offeredNotes else null
                 }
                 offered != null -> {

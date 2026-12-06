@@ -572,11 +572,81 @@ def zstd_window(frame_start):
     return base + (base // 8) * (w & 7)
 
 
+FIELD_DECODER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "field-decoder")
+ZSTD_LEVELS = (19, 18, 17, 16, 15)   # tried in turn until the decoder in the field unpacks the result
+
+
+def _java_home():
+    """A JDK to run the field decoder with (javac and java), or None."""
+    homes = [os.environ.get("JAVA_HOME"), "/Applications/Android Studio.app/Contents/jbr/Contents/Home"]
+    on_path = shutil.which("javac")
+    if on_path and not on_path.startswith("/usr/bin/"):      # macOS keeps a stub there that only asks for a download
+        homes.append(os.path.dirname(os.path.dirname(os.path.realpath(on_path))))
+    elif on_path and sys.platform != "darwin":
+        homes.append(os.path.dirname(os.path.dirname(os.path.realpath(on_path))))
+    for h in homes:
+        if h and os.path.isfile(os.path.join(h, "bin", "javac")) and os.path.isfile(os.path.join(h, "bin", "java")):
+            return h
+    return None
+
+
+_field_classes = None
+
+
+def field_unpack(zst):
+    """
+    Unpacks a payload with the zstd decoder exactly as devices in the field carry it (tools/release/field-decoder, the
+    copy shipped up to 1.1.7), read as the engine reads it. Returns (size, sha256). That decoder cannot read a frame
+    whose block header falls on the last three bytes of its full input buffer (2026-12-05, the first 1.1.8: "The new
+    system cannot be unpacked" on the device), and a device can only take the fixed decoder through an update it
+    can unpack, so every system payload is tried here before it is recorded.
+    """
+    global _field_classes
+    home = _java_home()
+    if home is None:
+        raise Refused("no Java to try the payload on the field decoder with: set JAVA_HOME to a JDK")
+    if _field_classes is None:
+        d = tempfile.mkdtemp(prefix="field-decoder-")
+        srcs = [os.path.join(r, f) for r, _, fs in os.walk(FIELD_DECODER) for f in fs if f.endswith(".java")]
+        r = subprocess.run([os.path.join(home, "bin", "javac"), "-nowarn", "-d", d] + srcs, capture_output=True)
+        if r.returncode != 0:
+            raise Refused("the field decoder does not compile: " + r.stderr.decode(errors="replace").strip()[-400:])
+        _field_classes = d
+    r = subprocess.run([os.path.join(home, "bin", "java"), "-cp", _field_classes, "FieldUnpack", zst], capture_output=True)
+    words = r.stdout.decode(errors="replace").strip().split(None, 2)
+    if r.returncode != 0 or len(words) != 3 or words[0] != "OK":
+        raise Refused("the decoder in the field cannot unpack this payload: " + " ".join(words[1:])[:300])
+    return int(words[1]), words[2]
+
+
 def compress_system(image, out):
     """
-    The raw image as one zstd frame (level 19, window 8 MiB, checksum), streamed, then read back: the frame's window
-    is checked and the unpacked bytes are hashed again. Returns (size, sha256, unpacked_size, unpacked_sha256).
+    The raw image as one zstd frame (window 8 MiB, checksum), read back by the decoder devices in the field carry
+    (field_unpack). Level 19 first; when that decoder cannot read the result, the next level down gives other block
+    boundaries. Returns (size, sha256, unpacked_size, unpacked_sha256).
     """
+    last = None
+    for level in ZSTD_LEVELS:
+        got = _compress_system(image, out, level)
+        try:
+            back = field_unpack(out)
+        except Refused as e:
+            if "cannot unpack" not in str(e):
+                os.remove(out)
+                raise
+            last = e
+            print(f"level {level}: {e}; trying the next level")
+            os.remove(out)
+            continue
+        if back != (got[2], got[3]):
+            os.remove(out)
+            raise Refused("the decoder in the field unpacks this payload to other bytes")
+        return got
+    raise last
+
+
+def _compress_system(image, out, level=19):
+    """One zstd frame at [level], streamed, then read back: the window is checked and the unpacked bytes hashed again."""
     raw_size, raw_sha = os.path.getsize(image), sha256_file(image)
     tmp = out + ".tmp"
     try:
@@ -585,7 +655,7 @@ def compress_system(image, out):
         z = None
     if z is not None:
         P = z.CompressionParameter
-        c = z.ZstdCompressor(options={P.compression_level: 19, P.window_log: 23, P.checksum_flag: 1})
+        c = z.ZstdCompressor(options={P.compression_level: level, P.window_log: 23, P.checksum_flag: 1})
         with open(image, "rb") as src, open(tmp, "wb") as dst:
             for block in iter(lambda: src.read(1 << 20), b""):
                 dst.write(c.compress(block))
@@ -598,7 +668,7 @@ def compress_system(image, out):
                 h.update(piece); n += len(piece)
         back = (n, h.hexdigest())
     else:
-        r = subprocess.run(["zstd", "-q", "-f", "-19", "--zstd=wlog=23", "--no-content-size", "-o", tmp, image], capture_output=True)
+        r = subprocess.run(["zstd", "-q", "-f", f"-{level}", "--zstd=wlog=23", "--no-content-size", "-o", tmp, image], capture_output=True)
         if r.returncode != 0:
             raise Refused("zstd failed: " + r.stderr.decode(errors="replace").strip())
         p = subprocess.Popen(["zstd", "-q", "-d", "-c", tmp], stdout=subprocess.PIPE)
@@ -1498,7 +1568,8 @@ def publish(channel_dir, store, components, ledger=None, out=None):
 # ---------------------------------------------------------------- verify --remote
 
 def http_call(method, url, headers=None):
-    req = urllib.request.Request(url, method=method, headers={"Accept-Encoding": "identity", **(headers or {})})
+    # the public address refuses Python's own client name (403, 2026-12-05); devices send Android's
+    req = urllib.request.Request(url, method=method, headers={"Accept-Encoding": "identity", "User-Agent": "bookedos-release-check/1", **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             return r.status, r.headers, r.read()

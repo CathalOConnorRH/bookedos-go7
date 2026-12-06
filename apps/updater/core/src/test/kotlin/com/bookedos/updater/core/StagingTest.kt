@@ -68,4 +68,29 @@ class StagingTest {
         }
         assertThrows(Refused::class.java) { Unpack.zstd(ByteArrayInputStream("not zstd at all".toByteArray()), size).use { it.copyTo(ByteArrayOutputStream()) } }
     }
+
+    /** A frame of plain (raw) blocks of [k] bytes each: enough to move a block header to any place in the input. */
+    private fun rawFrame(k: Int, blocks: Int): Pair<ByteArray, ByteArray> {
+        val frame = ByteArrayOutputStream(); val plain = ByteArrayOutputStream()
+        frame.write(byteArrayOf(0x28, 0xb5.toByte(), 0x2f, 0xfd.toByte(), 0x00, 0x50))     // no checksum, window 1 MiB
+        for (i in 0 until blocks) {
+            val h = (k shl 3) or (if (i == blocks - 1) 1 else 0)
+            frame.write(h and 0xff); frame.write((h shr 8) and 0xff); frame.write((h shr 16) and 0xff)
+            for (j in 0 until k) { val b = (i * 31 + j) and 0xff; frame.write(b); plain.write(b) }
+        }
+        return frame.toByteArray() to plain.toByteArray()
+    }
+
+    @Test
+    fun aBlockHeaderInTheLastThreeBytesOfTheInputBufferUnpacks() {
+        // 2026-12-05: the first 1.1.8 could not be unpacked on the device ("length=131072; index=131069"). Its
+        // block header fell on the last three bytes of the decoder's full input buffer, and the decoder read four.
+        // Block sizes 29, 58, 61, 64, 125, 253, 509 and 1021 put a header there with the small starting buffer.
+        for (k in 1..1100) {
+            val (frame, plain) = rawFrame(k, 400)
+            val out = ByteArrayOutputStream()
+            try { Unpack.zstd(ByteArrayInputStream(frame), plain.size.toLong()).use { it.copyTo(out) } } catch (e: Exception) { throw AssertionError("block size $k: $e") }
+            assertArrayEquals("block size $k", plain, out.toByteArray())
+        }
+    }
 }

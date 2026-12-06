@@ -152,7 +152,7 @@ class Updates(context: Context) {
         val channel = channel(status) ?: throw Fetch.Failed("No update channel is set on this device")
         val version = version(status) ?: throw Fetch.Failed("This device has no version file")
         downloads.mkdirs()
-        Fetch.file(channel.payloadUrl(version, release), File(downloads, "payload"), release.size, release.sha256, progress)
+        Fetch.fileKeptGoing(channel.payloadUrl(version, release), File(downloads, "payload"), release.size, release.sha256, progress)
     }
 
     /** An install wants 30% of battery or a charger, so the device does not go dark half way through. */

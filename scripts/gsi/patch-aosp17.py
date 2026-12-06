@@ -139,11 +139,13 @@ BOOKED_APPS = ((READER_APK, "BookedReader"), (NOTES_APK, "BookedNotes"), (KEYBOA
 # engine's word at a start comes before the app may start and was dropped; was 1.4.1 800c2bea8464
 # 1.4.3 (2026-12-03): answers E-Ink Settings with the check code for the first setup screen; was 1.4.2 28465b0f7f72
 # 1.4.4 (2026-12-04): no check code notification, the setup screen shows it; was 1.4.3 d0b7173b89c3
-UPDATER_APK = f"{BASE}/apps/updater/dist/bookedupdater-1.4.4.apk"
+# 1.4.5 (2026-12-05): the zstd decoder reads a block header in the last three bytes of its input buffer (the first
+# 1.1.8 could not be unpacked), and the page waits 90 minutes for an install, not 15; was 1.4.4 001383681725
+UPDATER_APK = f"{BASE}/apps/updater/dist/bookedupdater-1.4.5.apk"
 # 1.2.0 was 5da143b8: (system updates, module guard,
 # Settings' Google Play system update row), on the unit since 17.0.10; the 1.0 the June rebake had (d068f88e) is
 # superseded (2026-11-11); the frozen 1.0 in the rebake folder keeps its own pin in PINNED
-UPDATER_PIN = "001383681725"
+UPDATER_PIN = "d58220db50a6"
 UPDATER_SYS = f"{BASE}/apps/updater/system"
 EARLYGUARD = f"{UPDATER_SYS}/earlyguard/bookedos-earlyguard"     # static, built by tools/gsi/build-earlyguard.sh
 BOOXCHARGER_SH = f"{BASE}/tools/epdbridge/booxcharger.sh"            # off-mode charging frame, called by booxboot.rc

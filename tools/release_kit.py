@@ -29,7 +29,7 @@ SRC = BASE / "bookedos-installer"
 TOP = ["Start on Mac.command", "Start on Windows.bat", "start-on-linux.sh", "README.md"]
 # kit 3.4: the any-firmware modules (the any-firmware design) beside the installer
 MODULES = ["anyfw.py", "admit.py", "assemble.py", "avbverify.py", "capture.py", "devprofile.py", "devstate.py",
-           "diag.py", "ext4ro.py", "gptcheck.py", "install.py", "lpmeta.py", "sendlog.py", "session.py", "takecapture.py", "txlog.py"]
+           "diag.py", "ext4ro.py", "gptcheck.py", "install.py", "lpmeta.py", "qualify.py", "sendlog.py", "session.py", "takecapture.py", "txlog.py"]
 FILES = ["bookedos.py", "wholedisk.py"] + MODULES + ["payload", "tests"]
 SHIP = TOP + FILES
 SKIP_NAMES = {".DS_Store", "__pycache__", ".state"}
@@ -96,6 +96,18 @@ def main():
     if m.get("release") and m["release"] != out_dir.name:
         print(f"!! the staged image is release {m['release']}, not {out_dir.name}"); bad += 1
     print(f"== payload: every file and image archive matches its record ({m['display']})" if not bad else "")
+    # the signed firmware profile: there, accepted with the keys the installer pins, and for the image beside it (a kit
+    # without one, or with another kit's, would turn every tablet away)
+    check = ("import sys; from pathlib import Path; import bookedos, anyfw; d = Path('payload/bookedos-image'); "
+             "p = anyfw._profile(d, bookedos.profile_keys(Path('/nonexistent'))[0]); "
+             "sys.exit(0 if not p['_maintainer'] and p['payload'] == anyfw.payload(d)['payload_id'] and p['releases'] else 1)")
+    r = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, '.'); " + check], cwd=kit / "installer-files",
+                       capture_output=True, text=True)
+    if r.returncode:
+        print("!! the firmware profile is missing, not signed with a pinned key, or not for this image: "
+              + (r.stderr.strip().splitlines() or ["refused"])[-1]); bad += 1
+    else:
+        print("== firmware profile: signed with a pinned key, for this image")
     # the chip maker's loader is never shipped (the installer fetches it): no file in the kit may be it
     import hashlib
     loader_sha = "1eadbcd4c5e64d7f7ae6b13f51f548148d53c7163fe960e50840e03daa742e73"

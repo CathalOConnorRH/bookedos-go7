@@ -19,7 +19,9 @@ data class Marker(val id: String, val action: String, val at: Long, val name: St
     companion object {
         const val INSTALL = "install"
         const val RESTART = "restart"
-        const val INSTALL_MS = 15 * 60_000L
+        // A whole system took 25 minutes to unpack and check on a Go 7 (2026-12-05, 1.1.8: the page gave up at 15 and
+        // offered the install again while the engine was still writing it).
+        const val INSTALL_MS = 90 * 60_000L
         const val RESTART_MS = 90_000L
     }
 }

@@ -59,7 +59,7 @@ if __name__ == "__main__":
     # wholedisk.py imports this module as "bookedos": one module, so its errors are this file's errors
     sys.modules.setdefault("bookedos", sys.modules[__name__])
 
-VERSION = "3.9"
+VERSION = "3.15"
 HERE = Path(__file__).resolve().parent
 # The kit a person downloads shows only the starters, README.md, backups and logs at its top; this file, the tests and
 # the payload sit in its installer-files folder. What the person keeps (backups, logs, the fetched loader, resume
@@ -800,11 +800,15 @@ def _edl_guards(expect: str, model: str):
     handle = fc.firehose_client.handle_firehose
 
     def guarded(self, cmd, options):
+        info = self.get_storage_info()
+        got = None
+        if isinstance(info, dict) and info.get("serial_num") is not None:
+            got = f"{info.get('manufacturer_id', 0)}:{info.get('serial_num')}"
+            # said on every connection: a loader that is already running (a second try after a stop) sends no
+            # storage report of its own, and the installer would not know which tablet it reached
+            print(f"[installer] storage manufacturer_id:{info.get('manufacturer_id', 0)} serial_num:{info.get('serial_num')}",
+                  flush=True)
         if expect:
-            info = self.get_storage_info()
-            got = None
-            if isinstance(info, dict) and info.get("serial_num") is not None:
-                got = f"{info.get('manufacturer_id', 0)}:{info.get('serial_num')}"
             if got != expect:
                 print(f"[installer] another unit: this connection reports {got or 'no storage serial'}, "
                       f"the operation's unit is {expect}; nothing was sent")
@@ -835,6 +839,16 @@ def run_bundled_edl(args) -> int:
     expect = next((a[len(EXPECT_OPT):] for a in args if a.startswith(EXPECT_OPT)), "")
     model = next((a[len(MODEL_OPT):] for a in args if a.startswith(MODEL_OPT)), "")
     args = [a for a in args if not a.startswith("--bookedos-")]
+    import contextlib, io, logging
+    quiet = io.StringIO()
+    sys.argv = ["edl.py"] + list(args)
+    with contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(quiet):   # optional-module notices (session.py)
+        from edlclient import edl as tool   # reads sys.argv when imported
+    # the tool's log handler is made during that import and kept the quiet stream: every line it logged afterwards was
+    # lost, with it the storage report that says which tablet this is (Restore of an older backup stopped, 2026-12-05)
+    for h in logging.getLogger().handlers:
+        if getattr(h, "stream", None) is quiet:
+            h.setStream(sys.stdout)
     if expect or model:
         try:
             import usb.core
@@ -846,11 +860,7 @@ def run_bundled_edl(args) -> int:
         if n > 1:
             print(f"[installer] more than one device in flashing mode ({n}); nothing was sent")
             return 1
-        _edl_guards(expect, model)
-    sys.argv = ["edl.py"] + list(args)
-    import contextlib, io
-    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):   # optional-module notices (session.py)
-        from edlclient import edl as tool   # reads sys.argv when imported
+    _edl_guards(expect, model)
     try:
         tool.run()
     except SystemExit as e:
@@ -1200,6 +1210,7 @@ class Edl:
         self.workdir = LOGS / "edl-work"
         self.unit = None               # the storage maker:serial this operation confirmed (rule A); every command checks it
         self.entries = 0               # EDL connections made (a resumed backup is re-checked against the live device)
+        self.left_edl = False          # after an unconfirmed reset: the device is no longer in flashing mode
 
     # -- running the tool
     def argv(self, verb: str, *args) -> list:
@@ -1681,25 +1692,54 @@ class Edl:
             self.ui.progress_end()
         return True
 
-    def restart_blocker(self, scratch: Path):
+    def restart_blocker(self, scratch: Path, slot: str = "a", clear_command: bool = False, ask=None):
         """Rule B's state checks on this connection before any restart: why the device must not be restarted, or None.
-        The partition table is read again (slot A, positively), misc is read twice (the two reads must agree, and no
-        recovery command may be pending: a pending wipe would run at the start)."""
+        The partition table is read again (the slot, positively), misc is read twice (the two reads must agree, and no
+        recovery command may be pending: a pending wipe would run at the start).
+        A whole-device Restore names the slot its backup ran on (it put the partition table back, so that slot is the
+        one that starts) and clears a command that was waiting when the backup was made, as anyfw.Recover does: until
+        2026-12-05 a backup of a tablet on its second slot, or with a harmless note in misc, was put back in full and
+        then left in flashing mode with "ask for help"."""
         self.gpt()
-        if self.active_slot() != "a":
-            return "the device would start from its second system slot (or the slot cannot be read)"
+        now = self.active_slot()
+        if slot is None and now in ("a", "b"):
+            slot = now          # a full restore of a backup that does not say its slot: the table just put back decides
+        if now != slot:
+            if slot == "a":
+                return "the device would start from its second system slot (or the slot cannot be read)"
+            return "the device would not start from the system slot the backup ran on (or the slot cannot be read)"
         e = self.table.get("misc")
         if not e:
             return "the misc partition is missing from the table"
-        reads = []
-        for _ in (1, 2):
-            if self.read("misc", scratch, e["size"]) is None:
-                return "misc could not be read"
-            reads.append(scratch.read_bytes())
+
+        def twice():
+            reads = []
+            for _ in (1, 2):
+                if self.read("misc", scratch, e["size"]) is None:
+                    return "misc could not be read"
+                reads.append(scratch.read_bytes())
+                scratch.unlink()
+            return reads[0] if reads[0] == reads[1] else "two reads of misc differ"
+
+        got = twice()
+        if isinstance(got, str):
+            return got
+        if any(got[:32]) and clear_command:
+            if ask is not None and not ask():
+                return "a recovery command is pending in misc and was not cleared"
+            want = clear_bcb(got[:4096]) + got[4096:]
+            scratch.write_bytes(want[:4096])
+            ok = self.write_sectors(e["offset"], scratch)
             scratch.unlink()
-        if reads[0] != reads[1]:
-            return "two reads of misc differ"
-        if any(reads[0][:32]):
+            if not ok:
+                return "the waiting recovery command in misc could not be cleared"
+            got = twice()
+            if isinstance(got, str):
+                return got
+            if got != want:
+                return "misc did not read back as written"
+            self.ui.info("a recovery command was waiting in the backup (such as a factory reset); it was not run")
+        if any(got[:32]):
             return "a recovery command is pending in misc (it would run at the next start)"
         return None
 
@@ -1767,7 +1807,20 @@ class Edl:
     def reset(self) -> bool:
         """Restart the device out of EDL. True only when the tool reports it was sent."""
         rc, out = self.run("reset", timeout=300)
-        return rc == 0 and "Usage:" not in out and "Reset succeeded" in out
+        if rc == 0 and "Usage:" not in out and "Reset succeeded" in out:
+            return True
+        # a tablet that restarts before its answer arrives leaves a USB error in place of "Reset succeeded"
+        # (2026-12-05). That is not proof: a cable pulled before the command arrived looks the same, so the restart stays
+        # unconfirmed and the caller only says what was seen
+        self.left_edl = False
+        if "Mode detected" in out:
+            time.sleep(3)
+            try:
+                seen = self.present()
+                self.left_edl = seen.get("edl") is False and not seen.get("dump")
+            except Exception:   # noqa: BLE001 the bus could not be listed
+                pass
+        return False
 
     # -- checked steps
     def verify_written(self, name: str, want_sha: str, chunk_shas: list, length: int, scratch: Path) -> str | None:
@@ -2366,6 +2419,10 @@ class Restore:
                 return False
         ui.say("  " + ("Personal data is included: apps, settings, notes and books come back." if with_ud
                        else "System only: the device comes back with this system and no personal data."))
+        if m.get("active_slot") == "b":
+            ui.bad("this backup is of a device that ran from its second system slot, and this kind of backup cannot put")
+            ui.info("that back: the device would not start from it. Nothing was written. Use a whole-device backup.")
+            return False
         # rule C: this Restore does not write the partition table, so it cannot change the active slot
         if self.edl.active_slot() != "a":
             ui.bad("this device starts from its second system slot (or its slot cannot be read). This backup cannot")
@@ -2516,7 +2573,8 @@ class Restore:
                 ui.bad("this backup was taken from ANOTHER Go 7. A backup only goes back onto the device it came from")
                 ui.info("(the personal data and the encryption keys belong to that device); nothing was written")
                 return False
-            if not wholedisk.restore(ui, self.edl, folder, m, scope):
+            told = {}
+            if not wholedisk.restore(ui, self.edl, folder, m, scope, report=told):
                 return False
         except Abort as e:
             ui.bad(f"{e}. The device was NOT restarted; run Restore again to finish.")
@@ -2528,16 +2586,20 @@ class Restore:
             ui.say("")
             ui.bad("stopped. The device was NOT restarted; run Restore again: it writes only what still differs")
             return False
-        return self.restart(folder)
+        return self.restart(folder, whole=m, confirmed=bool(told.get("confirmed")))
 
-    def restart(self, folder: Path = None) -> bool:
+    def restart(self, folder: Path = None, whole: dict = None, confirmed: bool = True) -> bool:
         """Rule B: restart only after the whole Restore finished on this connection, and only from a state that starts:
         slot A read positively, misc read twice and equal, no recovery command pending. Otherwise no restart."""
         ui = self.ui
         scratch = (folder or self.edl.workdir) / ".misc.tmp"
         self.edl.workdir.mkdir(parents=True, exist_ok=True)
+        slot = (whole or {}).get("active_slot")
         try:
-            why = self.edl.restart_blocker(scratch)
+            ask = None if confirmed else (lambda: ui.confirm_word(
+                "RESTORE", "clear a restart command that was waiting in the backup, then restart the device"))
+            why = (self.edl.restart_blocker(scratch, slot if slot in ("a", "b") else None, clear_command=True, ask=ask)
+                   if whole else self.edl.restart_blocker(scratch))
         except TransportDead:
             why = "the EDL connection was lost before the restart"
         finally:
@@ -2551,7 +2613,11 @@ class Restore:
             ui.ok("restore complete; the device is restarting")
         else:
             ui.ok("restore complete")
-            ui.info("the restart was not confirmed: hold the device's POWER button about 20 seconds until its light blinks twice, then tap POWER")
+            if getattr(self.edl, "left_edl", False):
+                ui.info("the device left flashing mode and is probably restarting. If its screen has not changed in a minute,")
+                ui.info("hold its POWER button about 20 seconds until its light blinks twice, then tap POWER")
+            else:
+                ui.info("the restart was not confirmed: hold the device's POWER button about 20 seconds until its light blinks twice, then tap POWER")
         return True
 
 class Heal:

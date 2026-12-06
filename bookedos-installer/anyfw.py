@@ -10,6 +10,7 @@ outcomes (verified, user-confirmed, not observed). Nothing here restarts the tab
 
 bookedos.py calls Install (menu "Install BookedOS") and Recover (menu "Restore", for captures this module made).
 """
+import errno
 import gzip
 import hashlib
 import json
@@ -36,6 +37,10 @@ BOOT_WAIT = 15 * 60
 
 class Stop(Exception):
     """A refusal or failure; the message says what happened and what was (not) written."""
+
+
+class NoRoom(Stop):
+    """This computer's drive is too full: the person can fix that, so their log is not asked for."""
 
 
 class Declined(Stop):
@@ -132,20 +137,71 @@ EXPECTED = (Stop, sessmod.SessionLost, sessmod.SessionError, txlog.DurabilityErr
             assemble.AssembleError, install.InstallError, gptcheck.GptError)
 
 
+def full(e) -> bool:
+    return isinstance(e, OSError) and (e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", -1)) or getattr(e, "winerror", None) == 112)
+
+
 def explain(ui, e: Exception):
     """One line for the person; anything unforeseen also leaves its details in the session's log."""
     if isinstance(e, Declined):
         ui.info(str(e))
+    elif isinstance(e, NoRoom) or full(e):
+        ui.bad(str(e) if isinstance(e, NoRoom) else "this computer's drive is full. Free some space, delete any unfinished backup, then start again")
+        ui.trouble = []            # nothing for BookedOS to fix
     elif isinstance(e, EXPECTED):
         ui.bad(str(e))
     elif isinstance(e, OSError):
-        import errno
-        full = e.errno == errno.ENOSPC or getattr(e, "winerror", None) == 112
-        ui.bad("this computer's drive is full" if full else f"this computer could not read or write a file ({e})")
+        ui.bad(f"this computer could not read or write a file ({e})")
     else:
         ui.bad(f"unexpected error ({type(e).__name__}: {e}); please send this session's log")
     if not isinstance(e, EXPECTED):
         ui.log("".join(traceback.format_exception(type(e), e, e.__traceback__)))
+
+
+def outstanding(backups_root: Path, unit: str):
+    """The backup folder that says this unit is partly written (an install or a restore stopped before it finished), or
+    None. While it exists no menu choice may restart the tablet: until 3.14, choosing Install or Back up again on such
+    a tablet ended with a normal restart of a system that cannot start."""
+    root = Path(backups_root)
+    if not unit or not root.is_dir():
+        return None
+    found = []
+    for p in root.iterdir():
+        if not (p / Recover.UNFINISHED).exists():
+            continue
+        try:
+            m = json.loads((p / "manifest.json").read_text())
+        except (OSError, ValueError):
+            continue
+        if ((m.get("device_id") or {}).get("emmc") or "") == unit:
+            found.append((m.get("created_utc", ""), p))
+    return max(found)[1] if found else None
+
+
+def after_a_lost_connection(ui, folder_name: str = ""):
+    """What to do when the tablet left USB while it was partly written (2026-12-05, a user's tablet left twice, hours in:
+    "try another port" was all the installer said)."""
+    ui.say("")
+    ui.say("  What to do now:")
+    ui.say("   1. Keep the backup folder" + (f" ({folder_name})" if folder_name else "") + ". It is complete and nothing in it changed.")
+    ui.say("   2. Plug the cable straight into another USB port of this computer (no hub, no front-panel or dock port);")
+    ui.say("      use another cable if you have one. Keep the computer awake and the cable still.")
+    ui.say("   3. If the tablet was connected for hours, or it drops off again within a minute: unplug it and leave it on")
+    ui.say("      a wall charger for two hours. In this mode it may run its battery down, and an empty one cuts out.")
+    ui.say("   4. Choose Restore a backup and pick that backup. It writes only what still differs, so it can be run")
+    ui.say("      again as often as needed. Do not try to start the tablet before Restore has finished.")
+    ui.say("   5. If it stops again, send the log (the next question) with a way to reach you.")
+
+
+def note_loss(ui, env, s, opened, e):
+    """Evidence for a connection that went away, in the log only: how long it had been open and what is on the bus now."""
+    if not isinstance(e, sessmod.SessionLost):
+        return
+    try:
+        mins = f"{(time.time() - opened) / 60:.0f} min after it opened" if opened else "at an unknown time"
+        ui.log(f"connection lost {mins}, after {getattr(s, 'ops', '?')} commands; on USB now: {env.usb_probe()}")
+    except Exception:  # noqa: BLE001 evidence only
+        pass
 
 
 def park(s) -> bool:
@@ -174,6 +230,8 @@ class Install:
         self.maintainer_keys = maintainer_keys or {}
         self.s = None
         self.wrote = False         # partly written: it must not start
+        self.left = None           # the backup folder of an operation that stopped on this unit before this run
+        self.opened = None         # when this run's connection opened
         self.done = False          # BookedOS is complete on it
 
     # ------------------------------------------------------------------ the session
@@ -217,11 +275,13 @@ class Install:
                 ui.info("stopped")
         except Exception as e:  # noqa: BLE001 whatever went wrong, the tablet is never left in a running loader
             explain(ui, e)
+            note_loss(ui, self.env, self.s, self.opened, e)
         if self.wrote:
             park(self.s)
             self.s = None
             ui.bad("The tablet is partly written and cannot start like this. Choose Restore a backup (menu) and pick the")
-            ui.bad("backup this installer just made: it puts everything back. If it cannot connect, it shows what to do.")
+            ui.bad("backup " + (self.left.name if self.left else "this installer just made") + ": it puts everything back.")
+            after_a_lost_connection(ui, self.left.name if self.left else "")
         else:
             ui.info("BookedOS is written and complete" if self.done else "nothing was written to the tablet")
             self._end(restart=True)
@@ -233,16 +293,26 @@ class Install:
         ui.head(f"Install {man.get('display', 'BookedOS')}")
         storage_ready(self.backups_root)   # before the tablet is asked for, not an hour into it
         ui.say("  1. The tablet is checked: only firmware this installer knows is changed.")
-        ui.say("  2. The whole tablet is copied to this computer, read twice (about 60 GB, an hour or more).")
+        ui.say("  2. The whole tablet is copied to this computer, read twice (an hour or more). The copy usually takes 5 to 10 GB.")
         ui.say("  3. BookedOS is written, every write read back, and checked once more before the restart.")
         ui.say("  Your personal data is wiped from the tablet; the backup holds it.")
+        ui.say("  All of it takes two to three hours. Charge the tablet to 80% or more first, plug the cable straight into")
+        ui.say("  this computer and leave it alone, and keep the computer awake.")
         if not self.edl.wait():
             raise Stop("no EDL connection")
         self.s = self._open()
+        self.opened = time.time()
         ui.ok(f"connected (unit {diag.scrub(self.s.unit)})")
+        left = outstanding(self.backups_root, self.s.unit)
+        if left is not None:
+            self.wrote, self.left = True, left      # it must not start, whatever happens from here on
+            raise Stop(f"this tablet is partly written: an install or a restore stopped before it finished (backup {left.name})")
         prof = _profile(self.image_dir, self.keys, self.maintainer_keys, self.s.unit)
         if prof.get("_maintainer"):
             ui.warn("using a maintainer profile bound to this tablet (qualification run)")
+        if prof.get("payload") != man["payload_id"]:
+            # the profile says which firmware THIS image was proven on: one from another kit proves nothing about it
+            raise Stop("this installer folder's firmware profile belongs to another BookedOS image; download the kit again")
         disk = self.s.disk   # the size this tablet reports: chips differ (2026-12-03, a user's SCA64G is 8 MiB smaller)
         if not disk:
             raise Stop("the tablet did not report its storage size")
@@ -263,32 +333,33 @@ class Install:
         ui.info("checking the firmware (signatures, slots, update state) ...")
         a = admit.run(self.s.read, disk, prof, payload_id, progress=lambda m: ui.info(m))
         report = self.backups_root.parent / "logs" / f"firmware-identity-{time.strftime('%Y%m%d-%H%M%S')}.json"
+        saved = False
         try:
             report.parent.mkdir(parents=True, exist_ok=True)
             report.write_text(json.dumps({"refusals": a.refusals, "facts": a.facts, "suffix": a.suffix,
                                           "identity": a.identity, "components": a.components}, indent=1))
+            saved = True
         except OSError:
             pass
         if not a.admitted:
-            for why in a.refusals:
+            # the reason itself is the last word: until 3.10 every stop here ended with "firmware not known", also for a
+            # waiting update or an unreadable partition, and named a report file even when it could not be saved
+            for why in a.refusals[1:]:
                 ui.bad(why)
-            raise Stop(f"this tablet's firmware is not one this installer knows (details saved to {report.name}; "
-                       "sending that file to BookedOS helps add it)")
+            raise Stop((a.refusals[0] if a.refusals else "this tablet was not accepted; nothing was changed")
+                       + (f" (details saved to {report.name})" if saved else ""))
         ident = a.matched
         name, slot_word = ident.get("name", a.facts.get("release_tag", "")), f"slot {a.suffix[1:].upper()}"
         ui.ok(f"firmware known: {name}" + ("" if name.endswith(slot_word) else f", {slot_word}"))
         if a.facts.get("over_bookedos"):
             ui.say("\n  This tablet already runs BookedOS. The backup made now is of BookedOS as it is today: keep your earlier")
             ui.say("  backup too, it is the way back to Boox's own system.")
+        room_for_backup(ui, self.s, disk, self.backups_root)
         if not self.confirmed and not ui.confirm_word("INSTALL", "back up the tablet, then install BookedOS"):
             raise Declined("not confirmed")
 
         # the fresh capture: the way back, and the source of the tablet's own vendor and odm
         dest = self.backups_root / time.strftime("%Y-%m-%d_%H%M%S-go7-whole")
-        need = disk + (1 << 30)
-        free = free_space(self.backups_root)
-        if free is not None and free < need:
-            raise Stop(f"this computer needs {need >> 30} GB free for the backup (it has {free >> 30} GB)")
         ui.info(f"backing up the whole tablet to {dest} ...")
         t0 = time.time()
         takecapture.take(self.s, dest, disk, self.tool,
@@ -308,6 +379,8 @@ class Install:
         transform = ident.get("transform", "none")
         vendor = assemble.apply_transform(stock["vendor"], stock["vendor"].size, transform)
         vsha = transform["output_sha256"] if isinstance(transform, dict) else a.components["vendor"]
+        if isinstance(transform, dict) and assemble.sha_reader(vendor, stock["vendor"].size) != vsha:
+            raise Stop("the vendor image did not come out as qualified; nothing was written")     # before the first write
         imgs = man["images"]
 
         def src(name):
@@ -364,23 +437,28 @@ class BackupJob:
     def run(self):
         ui, inst = self.ui, self.inst
         ui.head("Back up the tablet")
-        ui.say("  Every byte of the tablet is copied to this computer and read twice (about 60 GB, an hour or more).")
+        ui.say("  Every byte of the tablet is copied to this computer and read twice (an hour or more). The copy usually takes 5 to 10 GB.")
         try:
             storage_ready(self.backups_root)
         except (Stop, txlog.DurabilityError) as e:
-            ui.bad(str(e))
+            explain(ui, e)
             return None
         if not self.edl.wait():
             return None
         try:
             inst.s = inst._open()
             ui.ok(f"connected (unit {diag.scrub(inst.s.unit)})")
+            left = outstanding(self.backups_root, inst.s.unit)
+            if left is not None:
+                park(inst.s)
+                inst.s = None
+                ui.bad(f"this tablet is partly written: an install or a restore stopped before it finished (backup {left.name}).")
+                ui.bad("It was not backed up and not restarted. Choose Restore a backup and pick that backup.")
+                return None
             disk = inst.s.disk
             if not disk:
                 raise Stop("the tablet did not report its storage size")
-            free = free_space(self.backups_root)
-            if free is not None and free < disk + (1 << 30):
-                raise Stop(f"this computer needs {(disk >> 30) + 1} GB free for the backup (it has {free >> 30} GB)")
+            room_for_backup(ui, inst.s, disk, self.backups_root)
             dest = self.backups_root / time.strftime("%Y-%m-%d_%H%M%S-go7-whole")
             t0 = time.time()
             takecapture.take(inst.s, dest, disk, self.tool,
@@ -489,6 +567,7 @@ class Recover:
             ui.log(str(e))
             self.by_cable()
             return False
+        opened = time.time()
         try:
             live = self.layout(s, m)
             log = txlog.Log(self.folder / f"restore-{time.strftime('%Y%m%d-%H%M%S')}.log")
@@ -512,10 +591,10 @@ class Recover:
             return False
         except Exception as e:  # noqa: BLE001 whatever went wrong, the tablet is left where Restore can finish
             ui.bad((f"{self.at}: " if self.at else "") + (str(e) or type(e).__name__))
-            if isinstance(e, sessmod.SessionLost):
-                ui.info("Keep this backup. Try another USB port or cable and run Restore again. If it stops at the same sectors")
-                ui.info("every time, that spot of the tablet's storage may be worn out: ask for help and send this log.")
+            note_loss(ui, self.env, s, opened, e)
             self.leave(s)
+            if isinstance(e, sessmod.SessionLost):
+                after_a_lost_connection(ui, self.folder.name)
             return False
         txlog.remove(self.folder / self.UNFINISHED)
         if s.reset():
@@ -534,6 +613,11 @@ class Recover:
         was = s.read(off, 4096)
         now = bookedos.clear_bcb(was)
         if now != was:
+            # a write like any other: recorded before it is sent, so a stop here leaves a tablet that Restore finishes
+            # and that is never restarted with the command still in place
+            if not (self.folder / self.UNFINISHED).exists():
+                txlog.publish(self.folder / self.UNFINISHED, self.NOTE)
+            self.wrote = True
             s.program(off, now)
             if s.read(off, 4096) != now:
                 raise Stop("misc did not read back as written")
@@ -585,13 +669,14 @@ def devinfo_unlocked(blob: bytes):
     return bookedos.devinfo_unlocked(blob)
 
 
-GO7_DISK = 62_537_072_640    # the largest Go 7 storage seen; the backup needs about this much
+SMALLEST = 3 << 30           # no Go 7 backup fits in less (the smallest seen is 3.6 GB); what a device really needs is
+                             # measured once it is connected
 
 
 def storage_ready(backups_root: Path):
     """The backup folder's drive, checked before the tablet is asked for (2026-12-03, a Linux user: the file system and
     the free space were only refused after connecting, "jebaited a handful of times"): a file system the backup can
-    rely on, and room for the whole tablet. The exact size is checked again once the tablet reports it."""
+    rely on, and room for the smallest backup. Until installer 3.9 it wanted 59 GB, for backups of 4 to 8 GB."""
     root = Path(backups_root)
     probe = root
     while not probe.exists() and probe != probe.parent:
@@ -603,13 +688,32 @@ def storage_ready(backups_root: Path):
         txlog.flush_existing(test)
         txlog.remove(test)
     except OSError as e:
+        if full(e):
+            raise
         raise Stop(f"this computer cannot save files reliably in {probe} ({e}). Move this installer folder to another place "
                    "on the computer's own drive, then start again")
     free = free_space(root)
-    need = GO7_DISK + (1 << 30)
-    if free is not None and free < need:
-        raise Stop(f"the backup needs about {need >> 30} GB free on the drive of {root} (it has {free >> 30} GB). "
-                   "Free some space or move this folder to a bigger drive, then start again")
+    if free is not None and free < SMALLEST:
+        raise no_room(root, SMALLEST, free)
+
+
+def no_room(root, need, free):
+    return NoRoom(f"the backup needs about {-(-need >> 30)} GB free on the drive of {root} (it has {free >> 30} GB). "
+                  "Free some space or move this folder to a bigger drive, then start again")
+
+
+def room_for_backup(ui, s, disk: int, root: Path):
+    """Is there room for this tablet's backup? Measured on the tablet itself when the drive cannot hold it uncompressed."""
+    free = free_space(root)
+    if free is None or free >= disk + (1 << 30):
+        return
+    ui.info("checking how much space the backup needs ...")
+    size = takecapture.estimate(s, disk)
+    need = size * 115 // 100 + (1 << 30)
+    ui.log(f"backup estimated at {size / 1e9:.1f} GB, {free / 1e9:.1f} GB free")
+    if free < need:
+        raise no_room(root, need, free)
+    ui.ok(f"room for the backup (about {-(-size >> 30)} GB)")
 
 
 def free_space(path: Path):

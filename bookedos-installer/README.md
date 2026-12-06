@@ -22,7 +22,7 @@ The system is stored twice on the device (a spare copy), so a failed update can 
   mode by itself. An EDL cable (a USB-C cable with a small button or switch) is only needed when
   the device does not start or USB debugging cannot be turned on.
 - Free space on the computer:
-  - whole-tablet backup: about 7 GB to 40 GB (the empty parts of the storage compress away);
+  - whole-tablet backup: usually 5 to 10 GB, more on a full device (empty storage takes no space);
   - system-only backup: about 10 GB;
   - backup with your personal data: 10 GB plus what your data takes, compressed (the installer
     keeps an eye on the space as it goes and stops cleanly if it runs short);
@@ -65,7 +65,7 @@ shows the menu.
 1. **Back up the device.** Three kinds, none of which changes anything on the device:
    - **The whole tablet, byte for byte** (the safest): every byte of its storage, the system,
      the firmware, its factory calibration and your personal data. About an hour; it takes
-     from about 7 GB to 40 GB on the computer, depending on how much the device holds. A dropped
+     usually 5 to 10 GB on the computer, more on a full device. A dropped
      cable costs one part: run the same backup again and it carries on.
    - **The system and your personal data** (apps, settings, notes, books).
    - **The system only**: about 7 minutes.

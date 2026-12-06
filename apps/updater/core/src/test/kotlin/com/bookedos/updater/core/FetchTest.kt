@@ -85,6 +85,22 @@ class FetchTest {
     }
 
     @Test
+    fun aDroppedConnectionIsOpenedAgainWithoutATap() {
+        val bundle = ReleaseFixtureTest.bundle
+        val dst = File(work, "kept.zip")
+        val path = "$url/v2/go7/lineage/releases/2026112001/go7-bookedos-1.0.2-patch.zip"
+        cutAfter = 200
+        val waits = ArrayList<Long>()
+        Fetch.fileKeptGoing(path, dst, bundle.size.toLong(), Bytes.sha256Hex(bundle), pause = { waits.add(it) })
+        assertEquals("bytes=200-", ranges.last()); assertEquals(1, waits.size)
+        assertArrayEquals(bundle, dst.readBytes())
+        // a server that never sends anything new is given up on, with the same words as before
+        val none = File(work, "none.zip"); waits.clear()
+        val e = assertThrows(Fetch.Failed::class.java) { Fetch.fileKeptGoing(path, none, bundle.size + 5L, "0".repeat(64), tries = 3, pause = { waits.add(it) }) }
+        assertTrue(e.message!!.startsWith("The download stopped")); assertEquals(3, waits.size)
+    }
+
+    @Test
     fun refusesWhatDoesNotMatch() {
         val bundle = ReleaseFixtureTest.bundle
         val dst = File(work, "wrong.zip")

@@ -99,7 +99,7 @@ def device(shell) -> list:
     """The running device's own description, through adb. shell(text) returns what the command printed."""
     asked = "; ".join(f"echo {p}=$(getprop {p})" for p in PROPS)
     got = [l.strip() for l in shell(asked).splitlines() if "=" in l and l.split("=")[0] in PROPS]
-    battery = [l.strip() for l in shell("dumpsys battery").splitlines() if l.strip().split(":")[0] in ("level", "status", "USB powered", "AC powered")]
+    battery = [l.strip() for l in shell("dumpsys battery").splitlines() if l.strip().split(":")[0] in ("level", "status", "USB powered", "AC powered", "voltage", "temperature")]
     space = shell("df -h /data").splitlines()[-1:]
     return (["device: " + ", ".join(got)] if got else []) + (["battery: " + ", ".join(battery)] if battery else []) + \
         ([f"device storage: {' '.join(space[0].split())}"] if space and "/data" in space[0] else [])

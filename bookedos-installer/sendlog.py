@@ -92,11 +92,14 @@ def offer(ui, job: str, image: str, version: str, since: float, send=post):
         if said not in ("y", "yes"):
             ui.say("  Not sent.")
             return
-        contact = ui.ask("Your GitHub name, if you would like an answer (or press Enter)")
+        ui.say("  Thank you for testing BookedOS: every log sent helps fix the installer for the next person.")
+        ui.say("  With a GitHub or Reddit username, or an email address, you can be reached with a fix to try. It is used")
+        ui.say("  only to answer you about this report. Without one there is no way to get back to you.")
+        contact = ui.ask("GitHub or Reddit username (say which) or email address, or press Enter to send without one")
         ui.info("sending ...")
         report = send(body({"installer": version, "image": image, "job": job, "contact": contact, "problem": diag.scrub(problem),
                             "log": text}), version)
-        ui.ok(f"sent, thank you. Your report number is {report}: mention it if you write about this on GitHub.")
+        ui.ok(f"sent, thank you. Your report number is {report}: mention it if you write about this on GitHub or Reddit.")
     except KeyboardInterrupt:
         ui.say("\n  Not sent.")
     except Exception as e:  # noqa: BLE001 a log that cannot be sent never adds a problem of its own

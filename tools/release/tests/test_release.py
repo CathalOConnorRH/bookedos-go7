@@ -217,6 +217,38 @@ class BuildTest(Base):
         # a frame asking for 32 MiB is what the device refuses: the parser sees it
         self.assertEqual(32 << 20, br.zstd_window(b"\x28\xb5\x2f\xfd\x04" + bytes([(25 - 10) << 3])))
 
+    def test_the_field_decoder_reads_every_payload_before_it_is_recorded(self):
+        # 2026-12-05: the decoder devices carry cannot read a frame whose block header falls on the last three bytes
+        # of its full input buffer. Raw blocks of 29 bytes put one there; 30 does not.
+        def frame(k, blocks=400):
+            out = bytearray(b"\x28\xb5\x2f\xfd\x00\x50")
+            for i in range(blocks):
+                h = (k << 3) | (1 if i == blocks - 1 else 0)
+                out += h.to_bytes(3, "little") + bytes((i * 31 + j) & 0xff for j in range(k))
+            return bytes(out)
+        bad, good = os.path.join(self.dir, "bad.zst"), os.path.join(self.dir, "good.zst")
+        open(bad, "wb").write(frame(29)); open(good, "wb").write(frame(30))
+        with self.assertRaises(br.Refused) as e:
+            br.field_unpack(bad)
+        self.assertIn("cannot unpack", str(e.exception))
+        self.assertEqual(30 * 400, br.field_unpack(good)[0])
+        # compress_system moves to the next level when the field decoder refuses one
+        img = os.path.join(self.dir, "s.img")
+        open(img, "wb").write(os.urandom(4096) * 64)
+        real, seen = br.field_unpack, []
+        def picky(z):
+            seen.append(z)
+            if len(seen) == 1:
+                raise br.Refused("the decoder in the field cannot unpack this payload: test")
+            return real(z)
+        br.field_unpack = picky
+        try:
+            got = br.compress_system(img, os.path.join(self.dir, "s.img.zst"))
+        finally:
+            br.field_unpack = real
+        self.assertEqual(2, len(seen))
+        self.assertEqual((got[2], got[3]), real(os.path.join(self.dir, "s.img.zst")))
+
     def test_check_identity(self):
         self.assertEqual(IDENTITY, br.check_identity(dict(IDENTITY)))
         for k in ("device_id", "variant", "channel_family", "build", "base"):

@@ -190,8 +190,9 @@ public class ZstdIncrementalFrameDecompressor
                     blockHeader = UNSAFE.getByte(inputBase, input) & 0xFF |
                             (UNSAFE.getByte(inputBase, input + 1) & 0xFF) << 8 |
                             (UNSAFE.getByte(inputBase, input + 2) & 0xFF) << 16;
-                    int expected = UNSAFE.getInt(inputBase, input) & 0xFF_FFFF;
-                    verify(blockHeader == expected, input, "oops");
+                    // BookedOS: the original read these three bytes again here as an int, to compare. With exactly
+                    // three bytes left at the very end of the input array that reads one byte past it, and a system
+                    // whose block header fell there could not be unpacked (2026-12-05, the first 1.1.8).
                 }
                 input += SIZE_OF_BLOCK_HEADER;
                 state = State.READ_BLOCK;

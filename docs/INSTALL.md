@@ -10,7 +10,7 @@ The installer backs up the whole device first, so you can always go back.
   stops and changes nothing.
 - A USB-C cable. An EDL cable (a USB-C cable with a small button or switch) is only needed if the device does
   not start or USB debugging cannot be turned on.
-- A computer with macOS, Windows or Linux, plugged in, with about 60 GB free (backup plus working space). Keep the
+- A computer with macOS, Windows or Linux, plugged in, with room for the backup: usually 5 to 10 GB, more on a full device. Keep the
   installer folder on the computer's own drive, not on a USB stick (sticks formatted FAT cannot hold files over
   4 GB).
 - An internet connection the first time. The installer fetches two tools it may not ship itself, and asks first:
@@ -18,9 +18,9 @@ The installer backs up the whole device first, so you can always go back.
   used only if its checksum matches) and Google's adb tool.
 - The BookedOS installer, from the [releases page](https://github.com/bookedos/bookedos-go7/releases). Downloads on
   bookedos.dev are paused while testers confirm the newest fixes.
-  Each installer names the Boox firmware it installs over: BookedOS 1.1.7 (installer 3.9) is for Boox firmware
-  4.3.1, BookedOS 1.0.1 (installer 3.3) for 4.2. The 1.1.7 kit is `go7-bookedos-1.1.7-installer.zip`, 1,188,685,173
-  bytes, sha256 `ef83792afa3c85f86dc897ca06c5e4a639f93ea675bf280eb0f8badacb63726b`. The firmware version is on the device information page of Boox's own
+  Each installer names the Boox firmware it installs over: BookedOS 1.1.7 (installer 3.15) is for Boox firmware
+  4.3.1, BookedOS 1.0.1 (installer 3.3) for 4.2. The 1.1.7 kit is `go7-bookedos-1.1.7-installer.zip`, 1,188,712,783
+  bytes, sha256 `3d9589f48281d12ba2617284f217dd4888ef14ed3f9e40478f0db0e6b157cef4`. The firmware version is on the device information page of Boox's own
   Settings. An installer that does not know the device's firmware stops before it writes anything.
 
 ## 1. Start the installer
@@ -63,7 +63,7 @@ Use the EDL cable:
 
 Choose **Install BookedOS** and type `INSTALL`. That is the last question. It then, on its own:
 
-1. backs up the whole device to the computer, byte for byte, every part read twice (about an hour, 7 GB to 40 GB);
+1. backs up the whole device to the computer, byte for byte, every part read twice (about an hour; usually 5 to 10 GB);
 2. checks the backup again, then checks the BookedOS image, the unlocked bootloader and the device's firmware
    version;
 3. builds the install from your own device's backup and the BookedOS system, writes it, checks every write and

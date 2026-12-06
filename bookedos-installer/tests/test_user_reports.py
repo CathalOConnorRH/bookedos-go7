@@ -115,24 +115,52 @@ class Wipe(unittest.TestCase):
 
 
 class WipeCheck(unittest.TestCase):
-    def test_leftovers_at_the_start_the_end_and_in_a_sample_are_found(self):
+    def writer(self, dev, size):
+        w = install.Writer.__new__(install.Writer)
+        w.s, w.by, w.op = dev, {"userdata": {"offset": 0, "size": size}}, 0
+        w.log = types.SimpleNamespace(add=lambda **k: None)
+        return w
+
+    def test_leftovers_the_tablet_keeps_are_found_at_the_start_the_end_and_in_a_sample(self):
         size = 8 << 30
 
         class Big:
-            """8 GB of zeros with one byte set."""
-            def __init__(self, dirty): self.dirty = dirty
+            """8 GB of zeros with one byte no erase and no write will change."""
+            def __init__(self, dirty): self.dirty, self.zeroed = dirty, 0
             def erase(self, off, n, progress): pass
+            def program(self, off, data): self.zeroed += len(data)
             def read(self, off, n):
                 b = bytearray(n)
                 if off <= self.dirty < off + n:
                     b[self.dirty - off] = 7
                 return bytes(b)
-        for dirty in (5, (2 << 30) - 1, (5 << 30) + 1000, size - 1):
-            w = install.Writer.__new__(install.Writer)
-            w.s, w.by, w.op = Big(dirty), {"userdata": {"offset": 0, "size": size}}, 0
-            w.log = types.SimpleNamespace(add=lambda **k: None)
+        for dirty in (5, (2 << 30) - 1, (5 << 30) + 1000, size - 1):       # each where the check reads
+            dev = Big(dirty)
             with self.assertRaises(install.InstallError):
-                w.erase_verified("userdata")
+                self.writer(dev, size).erase_verified("userdata")
+            self.assertGreater(dev.zeroed, 0)              # zeros were tried before giving up
+
+    def test_an_erase_that_leaves_the_data_readable_is_finished_with_zeros(self):
+        """Some storage chips answer an erase and keep the old bytes readable: the install goes on by writing zeros."""
+        class Keeps:
+            def __init__(self): self.data = bytearray(b"somebody's books" * (1 << 16))
+            def erase(self, off, n, progress): pass
+            def program(self, off, data): self.data[off:off + len(data)] = data
+            def read(self, off, n): return bytes(self.data[off:off + n])
+        dev = Keeps()
+        self.writer(dev, len(dev.data)).erase_verified("userdata")
+        self.assertFalse(any(dev.data))
+
+    def test_ones_and_zeros_may_meet_inside_one_block(self):
+        """The loader erased the first part (it reads as ones) and refused the rest, which was written with zeros."""
+        class Mixed:
+            wrote = 0
+            def erase(self, off, n, progress): pass
+            def program(self, off, data): self.wrote += 1
+            def read(self, off, n): return (b"\xff" * (5 << 20) + bytes(n))[:n] if off == 0 else bytes(n)
+        dev = Mixed()
+        self.writer(dev, 64 << 20).erase_verified("userdata")
+        self.assertEqual(dev.wrote, 0)
 
 
 class WindowsFiles(unittest.TestCase):
@@ -227,16 +255,34 @@ class Capture(unittest.TestCase):
             self.assertTrue((dest / takecapture.MARKER).exists())
 
 
-class OverBookedOS(unittest.TestCase):
-    """A tablet that already runs BookedOS is known by everything BookedOS leaves as it was."""
-    def test_only_an_exact_firmware_is_known(self):
-        comp = {"retained": {"boot<s>": "b1", "abl<s>": "a1"}, "vendor": "v1", "odm": "o1", "keys": [""], "suffix": "_a",
-                "panel": "p", "payload": "x"}
-        digest = admit.devprofile.identity_digest(comp["retained"], "v1", "o1", ["k1", "k2"], "_a", "p", "x", "none")
-        prof = {"identities": [{"suffix": "_a", "identity": digest, "name": "n"}], "avb_keys": {"vbmeta": ["k1"], "vbmeta_system": ["k2"]}}
-        self.assertEqual(admit.under_bookedos(prof, comp)[2], ["k1", "k2"])
-        for other in ({"retained": {"boot<s>": "PATCHED", "abl<s>": "a1"}}, {"vendor": "v2"}, {"odm": "o2"}, {"suffix": "_b"}):
-            self.assertIsNone(admit.under_bookedos(prof, {**comp, **other}))
+class KnownFirmware(unittest.TestCase):
+    """A tablet's firmware is known by the images Boox's update ships, each over its own length (the whole installs
+    are in test_release_gate.py)."""
+    REL = {"name": "n", "tag": "t", "images": {"boot": [8, "b1"], "abl": [4, "a1"]}, "logical": {"vendor": [8, "v1"], "odm": [8, "o1"]}}
+
+    def test_every_pinned_image_must_be_there(self):
+        ota = {"boot": {"8": "b1"}, "abl": {"4": "a1"}, "vendor": {"8": "v1"}, "odm": {"8": "o1"}}
+        self.assertEqual(admit.match_release([self.REL], ota), ([self.REL], None))
+        for image, other in (("boot", {"8": "PATCHED"}), ("abl", {"4": "x"}), ("vendor", {"8": "v2"}), ("odm", {}),
+                             ("abl", {"8": "a1"})):                    # the right bytes over another length
+            self.assertEqual(admit.match_release([self.REL], {**ota, image: other}), ([], (self.REL, [image])))
+
+    def test_releases_that_share_their_bytes_are_all_returned(self):
+        ota = {"boot": {"8": "b1"}, "abl": {"4": "a1"}, "vendor": {"8": "v1"}, "odm": {"8": "o1"}}
+        later = {**self.REL, "name": "later", "tag": "t2"}
+        for order in ([self.REL, later], [later, self.REL]):
+            self.assertEqual(admit.match_release(order, ota), (order, None))
+
+    def test_a_read_that_ends_early_is_an_error_not_a_wait(self):
+        with self.assertRaises(ValueError):
+            admit.hashes_of(lambda off, n: b"" if off else b"x" * n, 100, (), chunk=10)
+
+    def test_one_pass_gives_the_whole_and_each_length(self):
+        import hashlib
+        data = bytes(range(256)) * 40
+        whole, first = admit.hashes_of(lambda off, n: data[off:off + n], len(data), (1, 4096, len(data), len(data) + 1), chunk=1000)
+        self.assertEqual(whole, hashlib.sha256(data).hexdigest())
+        self.assertEqual(first, {n: hashlib.sha256(data[:n]).hexdigest() for n in (1, 4096, len(data))})
 
 
 class LockState(unittest.TestCase):

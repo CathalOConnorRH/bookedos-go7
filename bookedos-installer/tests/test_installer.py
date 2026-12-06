@@ -794,6 +794,85 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(wholedisk.disk_sha(dev, m["disk_bytes"]), before, "every byte is back")
             self.assertIn("restore complete", ui.text)
 
+    def test_a_whole_backup_of_a_tablet_on_its_second_slot_comes_back_and_restarts(self):
+        # 2026-12-05: a stock backup that ran on slot B, with a restart note in misc, was written back in full and the
+        # tablet then left in flashing mode with "ask for help"
+        import wholedisk
+        with tempfile.TemporaryDirectory() as td:
+            ui = Quiet(["RESTORE"])
+            env, dev, edl = make(ui)
+            dev.slot = "b"
+            for n, e in dev.layout.items():
+                if n.endswith(("_a", "_b")):
+                    e["active"] = n.endswith("_b")
+            misc = bytearray(dev.content("misc"))
+            misc[:32] = b"bootonce-bootloader".ljust(32, b"\0")
+            dev.data["misc"] = bytes(misc)
+            root = Path(td)
+            folder = B.Backup(B.Env(ui, dry_run=True), ui, edl, root).run(B.WHOLE)
+            self.assertIsNotNone(folder, ui.text)
+            m = B.load_manifest(folder)
+            self.assertEqual(m["active_slot"], "b")
+            e = dev.layout["super"]
+            dev.put_span(e["offset"] + 4096, b"\xa5" * 8192)
+            resets = dev.reset_count
+            self.assertTrue(B.Restore(B.Env(ui, dry_run=True), ui, edl, root).run(folder), ui.text)
+            self.assertIn("restore complete", ui.text)
+            self.assertEqual(dev.reset_count, resets + 1)
+            self.assertEqual(dev.content("super"), wholedisk.extract(folder, m, "super"))
+            now = dev.content("misc")
+            self.assertFalse(any(now[:2048]), "the waiting command is cleared")
+            self.assertEqual(now[2048:], bytes(misc[2048:]), "the rest of misc is the backup's")
+
+    def test_a_whole_backup_already_on_the_device_asks_before_its_one_write(self):
+        # nothing differs, but the backup holds a waiting command: clearing it is a write, so it is asked for
+        with tempfile.TemporaryDirectory() as td:
+            ui = Quiet()
+            env, dev, edl = make(ui)
+            misc = bytearray(dev.content("misc"))
+            misc[:32] = b"bootonce-bootloader".ljust(32, b"\0")
+            dev.data["misc"] = bytes(misc)
+            root = Path(td)
+            folder = B.Backup(B.Env(ui, dry_run=True), ui, edl, root).run(B.WHOLE)
+            self.assertIsNotNone(folder, ui.text)
+            resets = dev.reset_count
+            dev.calls.clear()
+            no = Quiet([])                                   # Enter at the question
+            self.assertFalse(B.Restore(B.Env(no, dry_run=True), no, B.FakeEdl(B.Env(no, dry_run=True), no, dev), root).run(folder))
+            self.assertEqual([c for c in dev.calls if any(v in c for v in ("w", "ws", "e", "reset"))], [], no.text)
+            self.assertEqual(dev.content("misc")[:32], bytes(misc[:32]))
+            yes = Quiet(["RESTORE"])
+            self.assertTrue(B.Restore(B.Env(yes, dry_run=True), yes, B.FakeEdl(B.Env(yes, dry_run=True), yes, dev), root).run(folder), yes.text)
+            self.assertFalse(any(dev.content("misc")[:2048]))
+            self.assertEqual(dev.reset_count, resets + 1)
+
+    def test_a_restart_that_was_not_answered_is_never_called_confirmed(self):
+        # a tablet that restarts before answering, a cable pulled before the command arrived, and dump mode all leave
+        # no "Reset succeeded": none is reported as a confirmed restart
+        ui = Quiet()
+        env, dev, edl = make(ui)
+        for seen, left in (({"edl": False, "dump": False}, True), ({"edl": True}, False), ({"edl": False, "dump": True}, False)):
+            edl.runner = lambda argv, *a, **k: (1, "main - Mode detected: firehose\nDeviceClass - USBError(19, 'No such device')\n")
+            edl.present = lambda seen=seen: seen
+            real_sleep, B.time.sleep = B.time.sleep, lambda *_: None
+            try:
+                self.assertFalse(edl.reset())
+            finally:
+                B.time.sleep = real_sleep
+            self.assertEqual(edl.left_edl, left, seen)
+
+    def test_a_whole_restore_never_restarts_on_another_slot_than_the_backups(self):
+        with tempfile.TemporaryDirectory() as td:
+            ui = Quiet(["RESTORE"])
+            env, dev, edl = make(ui)
+            root = Path(td)
+            folder = B.Backup(B.Env(ui, dry_run=True), ui, edl, root).run(B.WHOLE)
+            m = json.loads((folder / "manifest.json").read_text())
+            scratch = root / "probe"
+            edl.gpt()
+            self.assertIsNone(edl.restart_blocker(scratch, m["active_slot"], clear_command=True))
+            self.assertIn("slot the backup ran on", edl.restart_blocker(scratch, "b", clear_command=True))
+
     def test_the_whole_device_module_proves_itself(self):
         import wholedisk
         ui = Quiet()
@@ -1181,6 +1260,20 @@ class Milestone0(SmallChunks):
         for n, e in dev.layout.items():
             if n.endswith(("_a", "_b")):
                 e["active"] = n.endswith("_b")
+        dev.calls.clear()
+        ok, ui = self.restore(dev, dest)
+        self.assertFalse(ok)
+        self.assertIn("second system slot", ui.text)
+        self.assertEqual(self.changes(dev), [])
+
+    def test_a_partition_backup_of_a_slot_b_system_is_refused_before_any_write(self):
+        # the device has since switched to slot A: this backup would put a slot B system under a slot A table
+        dev, dest = self.take(B.SYSTEM_ONLY)
+        mf = dest / "manifest.json"
+        m = json.loads(mf.read_text())
+        m["active_slot"] = "b"
+        mf.write_text(json.dumps(m))
+        dev.data["super"] = bytes(dev.layout["super"]["size"])
         dev.calls.clear()
         ok, ui = self.restore(dev, dest)
         self.assertFalse(ok)

@@ -4,10 +4,14 @@ installed (2026-12-03, a user's SCA64G: 122,126,336 sectors against the profile'
 same except userdata, 8 MiB shorter, ending the same 33 sectors before the disk's end), while any other difference
 still refuses. Backups accept btrfs and XFS, and the backup drive is checked before the tablet is asked for."""
 import base64
+import errno
 import inspect
+import io
 import json
+import os
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -15,7 +19,9 @@ from unittest import mock
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 import anyfw  # noqa: E402
+import bookedos  # noqa: E402
 import gptcheck  # noqa: E402
+import takecapture  # noqa: E402
 import txlog  # noqa: E402
 
 PROFILE = HERE / "payload" / "bookedos-image" / "go7-profile.json"
@@ -75,7 +81,7 @@ class BothSlots(unittest.TestCase):
     def test_the_profile_lists_431_on_both_slots(self):
         raw = json.loads(PROFILE.read_text())["profile"]
         prof = json.loads(raw) if raw.lstrip().startswith("{") else json.loads(base64.b64decode(raw))
-        slots = {i["suffix"] for i in prof["identities"] if i["name"].startswith("Onyx 4.3.1")}
+        slots = {x for r in prof["releases"] if r["name"].startswith("Onyx 4.3.1") for x in r["suffixes"]}
         self.assertEqual(slots, {"_a", "_b"})
 
 
@@ -93,7 +99,7 @@ class LockState(unittest.TestCase):
         job._open = lambda: session
         gpt = {"by_name": {"devinfo": {"offset": 0, "size": 4096}}}
         with mock.patch.object(anyfw, "payload", return_value={"payload_id": "p"}), \
-                mock.patch.object(anyfw, "storage_ready"), mock.patch.object(anyfw, "_profile", return_value={}), \
+                mock.patch.object(anyfw, "storage_ready"), mock.patch.object(anyfw, "_profile", return_value={"payload": "p"}), \
                 mock.patch.object(anyfw.gptcheck, "read_gpt", return_value=gpt), \
                 mock.patch.object(anyfw.admit, "run", side_effect=anyfw.Stop("passed the lock check")), \
                 self.assertRaises(anyfw.Stop) as c:
@@ -136,14 +142,40 @@ class Storage(unittest.TestCase):
 
     def test_too_little_room_stops_before_connecting(self):
         saved = (anyfw.free_space, txlog.volume_kind)
-        anyfw.free_space = lambda p: 30 << 30
+        anyfw.free_space = lambda p: 2 << 30
         txlog.volume_kind = lambda p: "btrfs"
         try:
             with tempfile.TemporaryDirectory() as td, self.assertRaises(anyfw.Stop) as c:
                 anyfw.storage_ready(Path(td) / "backups")
             self.assertIn("GB free", str(c.exception))
+            self.assertIsInstance(c.exception, anyfw.NoRoom)
+            anyfw.free_space = lambda p: 58 << 30            # 2026-12-04: a user was turned away with this much
+            with tempfile.TemporaryDirectory() as td:
+                anyfw.storage_ready(Path(td) / "backups")
         finally:
             anyfw.free_space, txlog.volume_kind = saved
+
+    def test_the_room_asked_for_is_what_this_tablet_needs(self):
+        size = 64 << 20
+        ui = types.SimpleNamespace(info=lambda s: None, log=lambda s: None, ok=lambda s: None)
+
+        def asked(used, free):
+            data = os.urandom(used) + bytes(size - used)
+            s = types.SimpleNamespace(read=lambda off, n: data[off:off + n])
+            got = takecapture.estimate(s, size)
+            self.assertAlmostEqual(got / size, used / size, delta=0.03)
+            with mock.patch.object(anyfw, "free_space", lambda p: free), mock.patch.object(takecapture, "estimate", lambda *_: got * 1000):
+                anyfw.room_for_backup(ui, s, size * 1000, Path("x"))
+        asked(size // 8, 58 << 30)                      # 8 GB of data
+        with self.assertRaises(anyfw.NoRoom):
+            asked(size * 15 // 16, 58 << 30)            # full to the brim: 59 GB of it
+
+    def test_a_full_drive_does_not_ask_for_the_log(self):
+        for e in (anyfw.NoRoom("the backup needs about 9 GB"), OSError(errno.ENOSPC, "No space left on device")):
+            ui = bookedos.Ui(stream=io.StringIO(), colour=False)
+            anyfw.explain(ui, e)
+            self.assertIn("[!!]", ui.out.getvalue())
+            self.assertEqual(ui.trouble, [])
 
     def test_a_fat_drive_stops_before_connecting(self):
         saved = (anyfw.free_space, txlog.volume_kind)

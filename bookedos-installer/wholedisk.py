@@ -375,7 +375,7 @@ def write_checked(edl, start, data, scratch):
     return False
 
 
-def restore(ui, edl, folder, m, scope="all", yes=False) -> bool:
+def restore(ui, edl, folder, m, scope="all", yes=False, report=None) -> bool:
     """Put the backup back onto the connected device (the very one it came from). Raises b.Abort."""
     folder = Path(folder).resolve()
     same = b.same_device(m["device_id"], dict(edl.identity))
@@ -399,13 +399,14 @@ def restore(ui, edl, folder, m, scope="all", yes=False) -> bool:
     todo = []
     probe = folder / ".compare.tmp"
     try:
-        for label, start, n in segs:
-            got = edl.read_sectors(start, n, probe)
-            if got is None:
-                # unreadable is never "different" (round 1 finding 7): nothing is written
-                raise b.Abort("%s at byte %d could not be read to compare it with the backup; nothing written" % (label, start))
-            if got != hashlib.sha256(arc.span(start, n)).hexdigest():
-                todo.append((label, start, n))
+        with b.KeepAwake():     # the comparison reads the whole device (half an hour and more): the computer stays awake
+            for label, start, n in segs:
+                got = edl.read_sectors(start, n, probe)
+                if got is None:
+                    # unreadable is never "different" (round 1 finding 7): nothing is written
+                    raise b.Abort("%s at byte %d could not be read to compare it with the backup; nothing written" % (label, start))
+                if got != hashlib.sha256(arc.span(start, n)).hexdigest():
+                    todo.append((label, start, n))
     finally:
         if probe.exists():
             probe.unlink()
@@ -419,6 +420,8 @@ def restore(ui, edl, folder, m, scope="all", yes=False) -> bool:
         ui.say("  The personal data now on the device is wiped and checked empty (about an hour).")
     if not yes and not ui.confirm_word("RESTORE", "write this backup onto the device"):
         ui.info("nothing was written"); return False
+    if report is not None:
+        report["confirmed"] = True
     scratch = folder / ".restore.tmp"
     try:
         with b.KeepAwake():
@@ -523,12 +526,18 @@ def main(argv=None) -> int:
     if rc == 0 and not a.no_reset:
         probe = b.LOGS / ".misc.tmp"
         try:
-            why = edl.restart_blocker(probe)
+            if a.cmd != "backup" and a.scope == "all":
+                # the partition table was put back: the backup's own slot starts (the menu's rule, bookedos Restore.restart)
+                slot = m.get("active_slot")
+                why = edl.restart_blocker(probe, slot if slot in ("a", "b") else None, clear_command=True)
+            else:
+                why = edl.restart_blocker(probe)
         finally:
             if probe.exists():
                 probe.unlink()
         if why:
             ui.bad("not restarted: %s" % why)
+            rc = 8
         else:
             ui.info("restart out of EDL: " + ("sent" if edl.reset() else "not confirmed (hold power about 20 s)"))
     return rc

@@ -8,6 +8,10 @@ immutable and cached for a year: a fixed installer for the same image goes up be
 
     python3 -I tools/release/upload_kit.py r2:<account id>/bookedos-ota downloads/gsi/release/go7-bookedos-1.0.1/go7-bookedos-1.0.1-installer.zip
 
+With --unlisted the kit goes one folder deeper, under 32 random characters: no page links there (the website hands the
+address to a person who presses its download button, bookedos-website functions/api/kit.ts), so programs that collect
+links do not find the file. The address is printed once here; it is the secret KIT_GO7 of the website.
+
 The access keys come from the macOS keychain (service bookedos-r2), as for `bookedos_release.py publish`. The zip must
 match the SHA-256 in the .sha256 file beside it. An object already there is never overwritten: it is only checked.
 The upload streams the file (one PUT, under R2's 5 GiB limit) and is read back by hash before it counts as done."""
@@ -43,9 +47,11 @@ def kit_version(zpath):
 
 
 def main():
-    if len(sys.argv) != 3:
+    unlisted = "--unlisted" in sys.argv
+    args = [a for a in sys.argv[1:] if a != "--unlisted"]
+    if len(args) != 2:
         sys.exit(__doc__)
-    store, zpath = R.make_store(sys.argv[1]), os.path.abspath(sys.argv[2])
+    store, zpath = R.make_store(args[0]), os.path.abspath(args[1])
     m = NAME.match(os.path.basename(zpath))
     if not m:
         sys.exit(f"not a kit name: {os.path.basename(zpath)}")
@@ -54,6 +60,8 @@ def main():
     if got != want:
         sys.exit(f"the zip is {got}, its .sha256 says {want}: refused")
     base = f"installer/{m['dev']}/{m['ver']}/{kit_version(zpath)}/"
+    if unlisted:
+        base += os.urandom(16).hex() + "/"
     key = base + os.path.basename(zpath)
     if store.head(key) is None:
         t = time.time()

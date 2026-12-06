@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Writing BookedOS (AGREED.md, Assembly and writing): one owned session, a write-ahead log, every write read back,
-the userdata erase read back whole, and a final verification through the device's own new map before any restart.
+the userdata erase checked (see erase_verified), and a final verification
+through the device's own new map before any restart.
 
 Operations, in order: the super payload extents, super's table area, vbmeta_<s> (verification off), metadata (fresh),
 the userdata erase, misc (the captured bytes with the virtual A/B message idle and a fresh install challenge).
@@ -119,21 +120,42 @@ class Writer:
             raise InstallError(f"{name}: image larger than the partition")
         self._write(name, e["offset"], data.ljust(e["size"], b"\0") if len(data) % 512 else data)
 
+    def _wipe_plan(self, size):
+        """The blocks read back after a wipe: the first 2 GB and the last, where the file system keeps its tables, in
+        full, and 64 MB of every GB between, so the check takes minutes rather than half an hour."""
+        return [pos for pos in range(0, size, STEP)
+                if not (2 << 30 <= pos < size - (1 << 30) and pos % (1 << 30) >= 64 << 20)]
+
     def erase_verified(self, name, progress=lambda *_: None):
+        """Wipe a partition and check the wipe. Erased storage reads as zeros or ones; both may meet inside one block,
+        where the loader erased up to a point and zeros were written from there on (until 3.10 a block had to be all one
+        value, so that correct wipe stopped the install with the tablet already written).
+
+        What the check is for: with the fresh metadata the old data's keys are gone, and Android must find no file system
+        where the old one began and ended. So after an erase the loader acknowledged piece by piece, the first 2 GB and
+        the last are read in full and the rest in samples. If any of that still shows data (a storage chip whose erase
+        leaves the old bytes readable), nothing about the erase is trusted: every block of the partition is written with
+        zeros and read back, block by block. Slower (about half an hour more), never a stop."""
         e = self.by[name]
         self.op += 1
         self.log.add(op=self.op, phase="intent", what=f"erase {name}", offset=e["offset"], length=e["size"])
         self.s.erase(e["offset"], e["size"], lambda done, total: progress(f"wiped: {done >> 30} of {total >> 30} GB"))
-        # erased storage reads as all zeros or all ones; a piece the loader would not erase was written with zeros
-        # the loader answered for every piece: the first 2 GB and the last, where the file system keeps its tables, are
-        # read in full and the rest in samples (64 MB of every GB), so this takes minutes rather than half an hour
-        for pos in range(0, e["size"], STEP):
-            if 2 << 30 <= pos < e["size"] - (1 << 30) and pos % (1 << 30) >= 64 << 20:
-                continue
+        held = True
+        for pos in self._wipe_plan(e["size"]):
             data = self.s.read(e["offset"] + pos, min(STEP, e["size"] - pos))
-            if data[0] not in (0x00, 0xFF) or data.count(data[0]) != len(data):
-                raise InstallError(f"{name} did not read back erased")
+            if data.count(0x00) + data.count(0xFF) != len(data):
+                held = False
+                break
             progress(f"wipe checked: {(pos + len(data)) >> 30} of {e['size'] >> 30} GB")
+        if not held:
+            self.log.add(op=self.op, phase="note", what=f"erase {name} left data readable; writing zeros")
+            zeros = bytes(STEP)
+            for pos in range(0, e["size"], STEP):
+                k = min(STEP, e["size"] - pos)
+                self.s.program(e["offset"] + pos, zeros[:k])
+                if self.s.read(e["offset"] + pos, k) != zeros[:k]:
+                    raise InstallError(f"{name} did not read back erased")
+                progress(f"wiped with zeros: {(pos + k) >> 30} of {e['size'] >> 30} GB")
         self.log.add(op=self.op, phase="verified")
 
     # ---- the final verification, through the device's own new map

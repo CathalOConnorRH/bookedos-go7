@@ -141,7 +141,7 @@ SPDX-FileCopyrightText = ["2022 The Android Open Source Project", "2026 BookedOS
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
-path = ["apps/updater/core/src/main/java/io/airlift/**", "apps/updater/third_party/**", "apps/updater/core/src/main/resources/META-INF/LICENSE-aircompressor.txt"]
+path = ["apps/updater/core/src/main/java/io/airlift/**", "tools/release/field-decoder/io/airlift/**", "apps/updater/third_party/**", "apps/updater/core/src/main/resources/META-INF/LICENSE-aircompressor.txt"]
 precedence = "override"
 SPDX-FileCopyrightText = "aircompressor authors (https://github.com/airlift/aircompressor)"
 SPDX-License-Identifier = "Apache-2.0"

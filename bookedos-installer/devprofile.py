@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Signed device profiles (AGREED.md): data only, no code. A profile lists the exact partition layout, the five
-install classes, the pinned AVB keys and the qualified identities (the firmware sets BookedOS has been proven on).
+install classes, the pinned AVB keys and the qualified Boox releases: for each, the length and SHA-256 of every image
+its update package ships and BookedOS keeps (schema 2, installer 3.11; schema 1 listed whole-partition hashes of one
+unit, which refused healthy tablets).
 
 Envelope (JSON): {"profile": "<the profile JSON as a string>", "key": "<sha256 of the signer's DER public key>",
                   "signature": "<base64 DER ECDSA P-256 / SHA-256 signature over the UTF-8 profile string>"}
@@ -19,7 +21,7 @@ _N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
 _G = (0x6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296,
       0x4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5)
 
-PROFILE_SCHEMA = 1
+PROFILE_SCHEMA = 2
 
 
 class ProfileError(Exception):
@@ -150,23 +152,50 @@ def load(envelope_bytes: bytes, public_keys: dict, maintainer_keys: dict = None,
     elif prof.get("bound_unit"):
         raise ProfileError("a unit-bound profile is signed with a public key")
     prof["_maintainer"] = maintainer
-    for need in ("device", "revision", "layout", "classes", "avb_keys", "identities"):
+    for need in ("device", "revision", "layout", "classes", "avb_keys", "releases", "payload"):
         if need not in prof:
             raise ProfileError(f"profile lacks {need}")
+    for r in prof["releases"]:
+        check_release(r)
     return prof
 
 
-def identity_digest(retained: dict, vendor_sha: str, odm_sha: str, key_shas: list, suffix: str, panel: str,
-                    payload: str, transform: str) -> str:
-    """The qualified identity (AGREED.md, Admission 7) as one SHA-256 over a canonical encoding."""
-    canon = json.dumps({"retained": dict(sorted(retained.items())), "vendor": vendor_sha, "odm": odm_sha,
-                        "keys": sorted(key_shas), "suffix": suffix, "panel": panel, "payload": payload,
-                        "transform": transform}, sort_keys=True, separators=(",", ":"))
+def _pin(x) -> bool:
+    return (isinstance(x, list) and len(x) == 2 and isinstance(x[0], int) and not isinstance(x[0], bool) and x[0] > 0
+            and isinstance(x[1], str) and len(x[1]) == 64 and all(c in "0123456789abcdef" for c in x[1]))
+
+
+def check_release(r):
+    """One qualified Boox release: a name, its signed release tag, the slots it was proven on, and [length, sha256]
+    for each image: "images" outside super (at least the kernel and the device tree), "logical" vendor and odm."""
+    if not isinstance(r, dict) or not all(isinstance(r.get(k), str) and r[k] for k in ("name", "tag")):
+        raise ProfileError("a release lacks its name or tag")
+    if not isinstance(r.get("suffixes"), list) or not r["suffixes"] or any(x not in ("_a", "_b") for x in r["suffixes"]):
+        raise ProfileError(f"release {r['name']}: bad slot list")
+    images, logical = r.get("images"), r.get("logical")
+    if not isinstance(images, dict) or not {"boot", "dtbo"} <= set(images) or not all(_pin(v) for v in images.values()):
+        raise ProfileError(f"release {r['name']}: bad image list")
+    if not isinstance(logical, dict) or set(logical) != {"vendor", "odm"} or not all(_pin(v) for v in logical.values()):
+        raise ProfileError(f"release {r['name']}: vendor and odm must be pinned")
+    if "vbmeta" in images or set(images) & set(logical):
+        raise ProfileError(f"release {r['name']}: an image BookedOS replaces is pinned")
+    t = r.get("transform", "none")
+    if t != "none":
+        ok = (isinstance(t, dict) and isinstance(t.get("blockpatch"), list) and t["blockpatch"]
+              and _pin([1, t.get("input_sha256")]) and _pin([1, t.get("output_sha256")])
+              and all(isinstance(b, dict) and isinstance(b.get("block"), int) and not isinstance(b["block"], bool)
+                      and b["block"] >= 0 and _pin([1, b.get("old_sha256")]) and isinstance(b.get("new"), str)
+                      for b in t["blockpatch"]))
+        if not ok:
+            raise ProfileError(f"release {r['name']}: malformed vendor transform")
+        if t["input_sha256"] != logical["vendor"][1]:
+            raise ProfileError(f"release {r['name']}: the vendor transform is for another vendor image")
+
+
+def release_digest(release: dict, suffix: str, payload: str) -> str:
+    """One SHA-256 naming what was matched (for the report and the install record): the release's pins, the slot, the
+    payload and the vendor transform, in a canonical encoding."""
+    canon = json.dumps({"tag": release["tag"], "images": release["images"], "logical": release["logical"],
+                        "suffix": suffix, "payload": payload, "transform": release.get("transform", "none")},
+                       sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canon.encode()).hexdigest()
-
-
-def find_identity(prof: dict, digest: str):
-    for ident in prof["identities"]:
-        if ident.get("identity") == digest:
-            return ident
-    return None

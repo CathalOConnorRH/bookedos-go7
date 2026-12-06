@@ -6,6 +6,7 @@ The result says either "admitted" with the qualified identity it matched, or why
 computed identity components so a refused unit can be reported and qualified.
 """
 import hashlib
+import json
 from dataclasses import dataclass, field
 
 import avbverify as avb
@@ -31,8 +32,12 @@ GO7_CLASSES = {
                     "storsec", "secdata", "catefv", "catecontentfv", "uefivarstore", "modemst1", "modemst2", "fsg",
                     "fsc", "onyxconfig"],
 }
-# class 3 stays in the identity until a genuine Onyx pair differing only there has been seen (AGREED.md R4-07)
-IDENTITY_CLASSES = ("retained_identity", "retained_unused")
+# What decides whether a tablet's firmware is known (installer 3.11): the bytes Boox's update package ships, and only
+# those. Until 3.10 it was the SHA-256 of every whole firmware partition on the maintainer's own unit, so a healthy
+# Go 7 was refused for a factory part no Boox update ever writes (2026-12-04, a user's aop_a) and would have been for
+# leftover bytes after the end of an image. The whole-partition hashes are still taken: they go into the report as
+# evidence, and they are how the install proves afterwards that it changed nothing it should not.
+EVIDENCE_CLASSES = ("retained_identity", "retained_unused")
 HASHED_LOGICAL = ("vendor", "odm")
 AVB_PARTS_HASH = ("boot", "dtbo", "recovery")
 AVB_PARTS_TREE = ("vendor", "odm", "system", "system_ext", "product")
@@ -127,14 +132,61 @@ def logical_reader(read, super_off, extents):
     return r
 
 
-def sha_of(reader, size, chunk=16 << 20):
-    h = hashlib.sha256()
-    pos = 0
+def hashes_of(reader, size, prefixes=(), chunk=16 << 20):
+    """(SHA-256 of all `size` bytes, {n: SHA-256 of the first n bytes}) in one pass. A length the partition cannot hold
+    gets no entry: a partition shorter than the image it should carry never matches."""
+    whole = hashlib.sha256()
+    part = {n: hashlib.sha256() for n in sorted(set(prefixes)) if 0 < n <= size}
+    done, pos = {}, 0
     while pos < size:
-        n = min(chunk, size - pos)
-        h.update(reader(pos, n))
-        pos += n
-    return h.hexdigest()
+        data = reader(pos, min(chunk, size - pos))
+        if not data:
+            raise ValueError("a read ended before the end of the partition")
+        whole.update(data)
+        for n in [n for n in part if n not in done]:
+            if n <= pos + len(data):
+                part[n].update(data[:n - pos])
+                done[n] = part[n].hexdigest()
+            else:
+                part[n].update(data)
+        pos += len(data)
+    return whole.hexdigest(), done
+
+
+def sha_of(reader, size, chunk=16 << 20):
+    return hashes_of(reader, size, (), chunk)[0]
+
+
+def release_parts(release: dict) -> dict:
+    """{image: [length, sha256]} for everything a release pins: the partitions outside super and vendor and odm inside."""
+    return {**release["images"], **release["logical"]}
+
+
+def match_release(releases: list, ota: dict):
+    """(every release whose every image is on the tablet byte for byte, None) or ([], (the nearest release, the images
+    that differ from it)). `ota` is {image: {str(length): sha256 of that many bytes at the start of the running slot's
+    partition}}."""
+    full, near = [], None
+    for r in releases:
+        miss = sorted(b for b, (n, sha) in release_parts(r).items() if ota.get(b, {}).get(str(n)) != sha)
+        if not miss:
+            full.append(r)
+        elif near is None or len(miss) < len(near[1]):
+            near = (r, miss)
+    return full, (None if full else near)
+
+
+def runs_bookedos(vb, lp_report, slot_no: int) -> bool:
+    """Is this BookedOS, as its installer leaves a tablet: verified boot switched off in a vbmeta that carries no
+    signature, and BookedOS's spare system copy (system_x) in the running slot's table. Anything else whose signatures
+    do not hold (a damaged Boox system, mixed releases, some other system) is not written over."""
+    if vb.flags & 2 == 0 or vb.public_key:
+        return False
+    try:
+        lpmeta.extents_of(lp_report, slot_no, "system_x")
+    except lpmeta.LpError:
+        return False
+    return True
 
 
 class _MetaFs:
@@ -143,21 +195,6 @@ class _MetaFs:
     def __init__(self, reader):
         self.fs = ext4ro.Ext4(reader)
         self.view = devstate.Ext4View(self.fs)
-
-
-def under_bookedos(profile: dict, comp: dict):
-    """(identity digest, identity, its signing keys) of the qualified firmware a BookedOS tablet runs on, or None.
-    BookedOS replaces system, product, system_ext and vbmeta and leaves the rest of Boox's firmware as it was: when all of
-    that (and Boox's vendor and odm) is, to the byte, a qualified firmware, only what is replaced again anyway differs."""
-    for ident in profile["identities"]:
-        if ident.get("suffix") != comp["suffix"] or ident.get("transform", "none") != "none":
-            continue
-        for pair in ([v, w] for v in profile["avb_keys"]["vbmeta"] for w in profile["avb_keys"]["vbmeta_system"]):
-            digest = devprofile.identity_digest(comp["retained"], comp["vendor"], comp["odm"], pair, comp["suffix"],
-                                                comp["panel"], comp["payload"], "none")
-            if digest == ident.get("identity"):
-                return digest, ident, sorted(pair)
-    return None
 
 
 def run(read, disk_bytes: int, profile: dict, payload_id: str, progress=lambda *_: None) -> Admission:
@@ -247,36 +284,70 @@ def run(read, disk_bytes: int, profile: dict, payload_id: str, progress=lambda *
     if not tags.agree:
         unsigned.append("the signed build fingerprints disagree (mixed releases)")
 
-    # 5. the identity (AGREED.md R2-01, R3-02): same on every unit of a build with the same history
+    # 5. which Boox release this is: every image the release's update package ships must be on the running slot byte for
+    # byte, over exactly the length the package gives it (profile "releases", made from the package itself and checked
+    # there against Boox's signatures). Parts no update writes, and bytes after an image's end, decide nothing.
     progress("computing the firmware identity")
-    retained = {}
-    for name, cls in classes.items():
-        if cls in IDENTITY_CLASSES:
-            retained[name.replace(s, "<s>")] = sha_of(pr[name], by[name]["size"])
+    releases = [r for r in profile.get("releases", []) if s in r.get("suffixes", [])]
+    lengths = {}
+    for r in releases:
+        for base, (n, _) in release_parts(r).items():
+            lengths.setdefault(base, set()).add(n)
+    retained, ota = {}, {}
     for name in by:
-        if name not in ("super", "userdata"):
-            a.hashes[name] = retained.get(name.replace(s, "<s>")) or sha_of(pr[name], by[name]["size"])
-    comp = {"retained": retained, "vendor": sha_of(logical["vendor"], logical["vendor"].size),
-            "odm": sha_of(logical["odm"], logical["odm"].size),
+        if name in ("super", "userdata"):
+            continue
+        base = name[:-len(s)] if name.endswith(s) else ""
+        pins = lengths.get(base, ()) if base and base not in HASHED_LOGICAL else ()
+        whole, first = hashes_of(pr[name], by[name]["size"], pins)
+        a.hashes[name] = whole
+        if classes.get(name) in EVIDENCE_CLASSES:
+            retained[name.replace(s, "<s>")] = whole
+        if pins:
+            ota[base] = {str(n): h for n, h in first.items()}
+    whole_logical = {}
+    for base in HASHED_LOGICAL:
+        whole_logical[base], first = hashes_of(logical[base], logical[base].size, lengths.get(base, ()))
+        ota[base] = {str(n): h for n, h in first.items()}
+    comp = {"ota": ota, "vendor": whole_logical["vendor"], "odm": whole_logical["odm"], "retained": retained,
             "keys": sorted([vb.public_key_sha256] + ([vbs.public_key_sha256] if vbs else [])),
             "suffix": s, "panel": profile.get("panel_class", ""), "payload": payload_id}
     a.components = comp
-    for ident in profile["identities"]:
-        if ident.get("suffix") != s:
-            continue
-        digest = devprofile.identity_digest(retained, comp["vendor"], comp["odm"], comp["keys"], s, comp["panel"],
-                                            payload_id, ident.get("transform", "none"))
-        if digest == ident.get("identity"):
-            a.identity, a.matched = digest, ident
-            break
-    if a.matched is None and unsigned:
-        got = under_bookedos(profile, comp)
-        if got:
-            a.identity, a.matched, comp["keys"] = got
+    full, near = match_release(releases, ota)
+    tag = a.facts["release_tag"]
+    rel = None
+    if full and not unsigned:
+        # genuine Boox: of the releases whose bytes these are, the one Boox's own signature names
+        rel = next((r for r in full if r["tag"] == tag), None)
+        if rel is None:
+            unsigned.append(f"the signed build is {tag}, though its files are those of {full[0]['name']}")
+    elif full and runs_bookedos(vb, rep, slot_no):
+        # BookedOS over a known release: all of Boox's firmware that BookedOS keeps is the release's, to the byte, and
+        # what differs is what the install replaces again. Releases that share those bytes must agree on the vendor
+        # transform, or there is no telling which one this tablet started from.
+        if len({json.dumps(r.get("transform", "none"), sort_keys=True) for r in full}) == 1:
+            rel = full[0]
             a.facts["over_bookedos"], unsigned = True, []
+        else:
+            unsigned.insert(0, "this tablet's firmware fits more than one Boox release; restore Boox's own system first")
+    if rel is not None:
+        a.matched = {"name": rel["name"], "tag": rel["tag"], "suffix": s, "transform": rel.get("transform", "none")}
+        a.identity = devprofile.release_digest(rel, s, payload_id)
+    elif near is not None and tag in (None, near[0]["tag"]):
+        # the reason a person can act on comes first: which of Boox's files is not the release's
+        r, miss = near
+        a.refuse(f"this tablet's {', '.join(m + s for m in miss)} "
+                 f"{'is' if len(miss) == 1 else 'are'} not the one{'' if len(miss) == 1 else 's'} {r['name']} ships; "
+                 "nothing was changed. The log lists what was found so it can be checked")
+    elif full and unsigned:
+        a.refuse("Boox's signatures do not hold on this tablet and it does not run BookedOS (a damaged or changed system): "
+                 "restore Boox's own system first; nothing was changed")
     for why in unsigned:
         a.refuse(why)
     if a.matched is None and not a.refusals:
-        a.refuse("this Boox firmware has not been qualified for BookedOS yet; nothing was changed. The log lists its "
-                 "identity so it can be checked")
+        known = ", ".join(sorted({r["name"] for r in profile.get("releases", [])})) or "no Boox firmware"
+        if not releases:
+            a.refuse(f"this installer has not been qualified for slot {s[1:].upper()} of this firmware; nothing was changed")
+        else:
+            a.refuse(f"this tablet runs Boox firmware {tag}; this installer is for {known}. Nothing was changed")
     return a

@@ -105,6 +105,28 @@ object Fetch {
         }
         if (!part.renameTo(dst)) throw Failed("The update could not be saved")
     }
+
+    private const val STOPPED = "The download stopped"
+
+    /**
+     * [file], kept going: a connection that drops part way (it happened at 82% of 940 MB on Wi-Fi, 2026-12-05) is
+     * opened again from the byte it reached, without a tap. Gives up after [tries] attempts in a row that brought
+     * nothing new; an attempt that brought bytes starts the count again. Every other failure is passed on at once.
+     */
+    fun fileKeptGoing(url: String, dst: File, size: Long, sha256: String, progress: (Long) -> Unit = {}, cancelled: () -> Boolean = { false },
+                      tries: Int = 6, pause: (Long) -> Unit = { Thread.sleep(it) }) {
+        val part = File(dst.path + ".part")
+        var left = tries
+        while (true) {
+            val before = if (part.isFile) part.length() else 0
+            try { file(url, dst, size, sha256, progress, cancelled); return } catch (e: Failed) {
+                if (e.message?.startsWith(STOPPED) != true) throw e
+                if ((if (part.isFile) part.length() else 0) > before) left = tries else left--
+                if (left <= 0 || cancelled()) throw e
+                pause(minOf(30_000L, 2_000L * (tries - left + 1)))
+            }
+        }
+    }
 }
 
 /**
