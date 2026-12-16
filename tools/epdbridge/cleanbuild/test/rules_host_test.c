@@ -105,14 +105,21 @@ int main(void) {
     CHECK("a finger resting on the glass: four a second", probe_interval(1, 1, 0, 7, 7, 7, 7, 7) == 0.25);
     CHECK("probe_slow=0: four a second whatever", probe_interval(0, 0, 0, 7, 7, 7, 7, 7) == 0.25);
 
-    /* the sleep timers (2026-10-04): off at t = 1000 s on the sleep clock */
-    CHECK("deep sleep 30 min, no turn-off: due 30 min after the display went off", sleep_deadline(1000, 30, 0, 1000, 0) == 1000 + 1800);
-    CHECK("deep sleep 30 min and turn-off 4 h: the deep sleep first", sleep_deadline(1000, 30, 0, 1000, 240) == 1000 + 1800);
-    CHECK("deep sleep begun: the turn-off is next", sleep_deadline(1000, 30, 1, 1000, 240) == 1000 + 14400);
-    CHECK("turn-off before deep sleep: the turn-off first", sleep_deadline(1000, 480, 0, 1000, 60) == 1000 + 3600);
+    /* the sleep timers (2026-10-04): off at t = 1000 s on the sleep clock.
+       UNITS, fixed 2026-12-06 (these four cases had been red since the file's first commit): arg 2 is
+       deep_wait in SECONDS, arg 5 is off_min in MINUTES. That asymmetry is the function's own
+       ("d = deep_since + deep_wait" against "o = off_since_at + off_min * 60.0", epdbridge.c:1757-1762)
+       and the only call site agrees -- it passes deep_wait_s(), which already multiplies
+       cfg_deep_sleep_min by 60 (epdbridge.c:720, :782). The cases were written as if arg 2 took
+       minutes, so they asserted a deadline 60x too early. The product code is self-consistent and was
+       left alone; if you are here because one of these fails again, check which side changed. */
+    CHECK("deep sleep 30 min, no turn-off: due 30 min after the display went off", sleep_deadline(1000, 1800, 0, 1000, 0) == 1000 + 1800);
+    CHECK("deep sleep 30 min and turn-off 4 h: the deep sleep first", sleep_deadline(1000, 1800, 0, 1000, 240) == 1000 + 1800);
+    CHECK("deep sleep begun: the turn-off is next", sleep_deadline(1000, 1800, 1, 1000, 240) == 1000 + 14400);
+    CHECK("turn-off before deep sleep: the turn-off first", sleep_deadline(1000, 480 * 60, 0, 1000, 60) == 1000 + 3600);
     CHECK("both off: nothing to wake for", sleep_deadline(1000, 0, 0, 1000, 0) == 0);
-    CHECK("display on (both 0): nothing to wake for", sleep_deadline(0, 30, 0, 0, 240) == 0);
-    CHECK("turn-off started (off_since 0): only deep sleep is left", sleep_deadline(1000, 30, 0, 0, 240) == 1000 + 1800);
+    CHECK("display on (both 0): nothing to wake for", sleep_deadline(0, 1800, 0, 0, 240) == 0);
+    CHECK("turn-off started (off_since 0): only deep sleep is left", sleep_deadline(1000, 1800, 0, 0, 240) == 1000 + 1800);
     CHECK("turn-off due exactly at its time", off_due(1000 + 14400, 1000, 240, 0));
     CHECK("not a second before", !off_due(1000 + 14399, 1000, 240, 0));
     CHECK("not when it is off (0 min)", !off_due(1e9, 1000, 0, 0));
@@ -326,6 +333,83 @@ int main(void) {
     CHECK("manual: a rotation's repaint is a partial", repaint_soft(1, 0, 0));
     CHECK("manual: a wake's, and one asked for or owed, is a full one", !repaint_soft(1, 1, 0) && !repaint_soft(1, 0, 1));
     CHECK("not manual: every whole-screen repaint is a full one, as before", !repaint_soft(0, 0, 0) && !repaint_soft(0, 1, 1));
+
+    /* wave_c7_offerable / wave_c7_resolve: the Go Color 7's honest refresh-mode list, read off the
+       waveform file that unit ships and the kernel descriptor row that file selects
+       (docs/GO-COLOR-7.md 20.2). Re-derive with tools/epdbridge/probe/modemap.py; these cases pin
+       the numbers the daemon now refuses, so changing the map without saying so fails here. */
+    CHECK("color7: the ten modes that have a waveform are offerable",
+          wave_c7_offerable(0) && wave_c7_offerable(1) && wave_c7_offerable(2) && wave_c7_offerable(4) && wave_c7_offerable(5)
+          && wave_c7_offerable(7) && wave_c7_offerable(11) && wave_c7_offerable(13) && wave_c7_offerable(15) && wave_c7_offerable(16));
+    CHECK("color7: 3 6 8 9 10 12 have no entry", !wave_c7_offerable(3) && !wave_c7_offerable(6) && !wave_c7_offerable(8)
+          && !wave_c7_offerable(9) && !wave_c7_offerable(10) && !wave_c7_offerable(12));
+    /* The trap a name-based rule falls into, and the reason the clamp is written against the map. */
+    CHECK("color7: the map is not the name -- WAVE_REGAL (5) offerable, WAVE_REAGL (6) not", wave_c7_offerable(5) && !wave_c7_offerable(6));
+    CHECK("color7: mode 14 is the sentinel the map bypasses, not a waveform", !wave_c7_offerable(14));
+    CHECK("color7: out of range is not offerable either", !wave_c7_offerable(-1) && !wave_c7_offerable(17) && !wave_c7_offerable(254) && !wave_c7_offerable(9999));
+    /* WAVE_DEEP_GC is cfg_wave_big's own default and has 25 references in the daemon, and this panel
+       has no entry for it: left alone it makes every full refresh a no-op the driver reports as
+       success. These next cases are the reason the change exists. */
+    CHECK("color7: WAVE_DEEP_GC (12), the default wave_big, becomes GC16", wave_c7_resolve(12) == 2);
+    CHECK("color7: the other four unofferable WAVE_* become GC16 too", wave_c7_resolve(3) == 2 && wave_c7_resolve(6) == 2
+          && wave_c7_resolve(8) == 2 && wave_c7_resolve(9) == 2);
+    CHECK("color7: 10, reachable with no WAVE_* constant of its own, becomes GC16", wave_c7_resolve(10) == 2);
+    CHECK("color7: an offerable request is sent exactly as asked, 13 15 16 included",
+          wave_c7_resolve(1) == 1 && wave_c7_resolve(4) == 4 && wave_c7_resolve(5) == 5 && wave_c7_resolve(7) == 7
+          && wave_c7_resolve(11) == 11 && wave_c7_resolve(13) == 13 && wave_c7_resolve(15) == 15 && wave_c7_resolve(16) == 16);
+    /* The daemon's own INIT (app_reset, 3071 in the daemon) sends 0 and is not a user setting. 0 maps
+       to slot 0 here, so refusing it would break a working path on the strength of a whitelist. */
+    CHECK("color7: 0 is the daemon's own INIT and stays 0", wave_c7_resolve(0) == 0);
+    CHECK("color7: AUTO (255) passes through -- the user's choice, not ours to rewrite", wave_c7_resolve(255) == 255);
+    /* wave_c7_config_ok: what wave_ok now refuses out of an epd.conf on a Color 7. AUTO is the
+       user's own setting and stays; the six numbers with no waveform go; and 13/15/16, which DO
+       have waveforms, are still turned away by wave_ok's 1..12 gate -- this function does not
+       widen it, and that asymmetry is deliberate (the comment at wave_ok says why). */
+    CHECK("color7 config: AUTO is accepted, it is a documented choice", wave_c7_config_ok(255));
+    CHECK("color7 config: 1 2 4 5 7 11 pass", wave_c7_config_ok(1) && wave_c7_config_ok(2) && wave_c7_config_ok(4)
+          && wave_c7_config_ok(5) && wave_c7_config_ok(7) && wave_c7_config_ok(11));
+    CHECK("color7 config: 3 6 8 9 10 12 are refused, so a stale epd.conf says so in the log",
+          !wave_c7_config_ok(3) && !wave_c7_config_ok(6) && !wave_c7_config_ok(8) && !wave_c7_config_ok(9)
+          && !wave_c7_config_ok(10) && !wave_c7_config_ok(12));
+    /* The two layers are different on purpose, and this case says which is which: config_ok is only
+       the panel's capability list, so 0 (the daemon's own INIT) and 13/15/16 all pass it. What
+       withholds them from a user is wave_ok's 1..12 range gate, which is not per-profile and is not
+       exercised here because it reads the daemon's dev global. Written wrong the first time, this
+       case asserted !wave_c7_config_ok(0) and failed: capability is not the same as offerability,
+       and neither layer may be tested by assuming the other one. */
+    CHECK("color7 config: capability only -- 0 13 15 16 pass it, and wave_ok's range gate withholds them",
+          wave_c7_config_ok(0) && wave_c7_config_ok(13) && wave_c7_config_ok(15) && wave_c7_config_ok(16));
+    CHECK("color7: whatever an update could carry, what resolve returns is offerable or AUTO",
+          wave_c7_offerable(wave_c7_resolve(3)) && wave_c7_offerable(wave_c7_resolve(12)) && wave_c7_offerable(wave_c7_resolve(14))
+          && wave_c7_offerable(wave_c7_resolve(-1)) && wave_c7_offerable(wave_c7_resolve(9999)) && wave_c7_resolve(255) == 255);
+    /* wave_ms_c7: what one Color 7 update is costed at (2026-12-04). These cases are about the
+       DIRECTION of the error, not the number. The panel has never been timed, so the rule is "never
+       below anything we have measured anywhere", because an under-estimate is the failure that locks
+       a controller (wave_gate's comment) while an over-estimate is a latency complaint one line of
+       epd.conf away. If someone later replaces the ceiling with real per-slot figures, the cases
+       that assert equality with PACE_C7_CEILING_MS will have to change -- and the last two must NOT:
+       they pin the property, not the value. */
+    CHECK("pace: an uncalibrated color7 costs every waveform the ceiling",
+          wave_ms_c7(1, 0) == PACE_C7_CEILING_MS && wave_ms_c7(2, 0) == PACE_C7_CEILING_MS
+          && wave_ms_c7(4, 0) == PACE_C7_CEILING_MS && wave_ms_c7(12, 0) == PACE_C7_CEILING_MS
+          && wave_ms_c7(255, 0) == PACE_C7_CEILING_MS && wave_ms_c7(-1, 0) == PACE_C7_CEILING_MS);
+    CHECK("pace: no waveform is cheaper than another until glass says so -- the argument is ignored on purpose",
+          wave_ms_c7(1, 0) == wave_ms_c7(12, 0) && wave_ms_c7(2, 0) == wave_ms_c7(255, 0));
+    CHECK("pace: the ceiling IS the slowest figure this tree holds, not a round number someone typed",
+          PACE_C7_CEILING_MS == PACE_SLOWEST_MS && PACE_C7_CEILING_MS == 533);
+    CHECK("pace: and above every borrowed go7 figure it could have been handed (REGAL 266, GC4 330, GC16 335, DU 184)",
+          PACE_C7_CEILING_MS > 184 && PACE_C7_CEILING_MS > 266 && PACE_C7_CEILING_MS > 330 && PACE_C7_CEILING_MS > 335);
+    CHECK("pace: wave_ms_c7=N replaces the ceiling once stress_wave has a figure",
+          wave_ms_c7(1, 120) == 120 && wave_ms_c7(12, 480) == 480);
+    CHECK("pace: 0 and negative mean uncalibrated, not free",
+          wave_ms_c7(2, 0) == PACE_C7_CEILING_MS && wave_ms_c7(2, -5) == PACE_C7_CEILING_MS);
+    /* The thing the clamp and the gate used to get wrong TOGETHER: wave_c7_resolve changes what the
+       panel RUNS, and the gate must not start waiting for the shorter of the two, or a remap
+       silently under-paces. cost(requested) >= cost(sent) is the property to keep on whatever table
+       replaces the ceiling, so it is asserted for a real configured figure too, not just the default. */
+    CHECK("pace: a clamp remap cannot create an under-pace -- cost(requested) >= cost(sent)",
+          wave_ms_c7(12, 0) >= wave_ms_c7(wave_c7_resolve(12), 0)
+          && wave_ms_c7(3, 700) >= wave_ms_c7(wave_c7_resolve(3), 700));
     printf("%d cases, %d failed\n", cases, fails);
     return fails ? 1 : 0;
 }

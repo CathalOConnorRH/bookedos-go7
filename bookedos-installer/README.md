@@ -4,6 +4,169 @@ One folder that backs up your whole Go 7, puts a backup back, heals the stock fi
 or installs BookedOS 1.0.1 (Android 17). It runs on macOS, Windows and Linux, from wherever this
 folder is.
 
+## Go Color 7 Gen 1 on Android 17
+
+The Color 7 upgrade defaults to the Android 17 build verified on hardware. It includes
+the composer restart and display bridge, Android brightness control, warmth in the
+**Front Light** app, and book-and-moon artwork on power-button sleep. The artwork
+stays on the panel with the frontlight off. Sleep artwork is available after the
+first unlock.
+
+From the source checkout, enter fresh EDL and run:
+
+```sh
+python3 bookedos-installer/bookedos.py --color7-upgrade \
+  downloads/goc7/stock-backup downloads/loader/sm6225.bin
+```
+
+The default package is `downloads/goc7/bringup/a17-armv8a-r9-display-sleep-no-fade-r2-slot-a`.
+For a package stored elsewhere, pass its directory between the backup and loader paths.
+The package includes the verified system image and is supplied separately from the
+installer. The upgrade requires the pinned diagnostic boot image and an admitted
+Android 17 test installation. It verifies the backup, live partition layout and
+existing image before writing only changed blocks of `system_a`. Confirm with
+`UPGRADE COLOR7`. Userdata is preserved.
+
+### Fresh install from BOOX stock
+
+Start with BOOX build 9661, an unlocked bootloader, and a successful slot A.
+Connect in fresh EDL with the qualified Color 7 loader. If you need a stock recovery
+backup, the installer can capture and verify two reads without writing the tablet.
+Allow about 9 GiB for the backup and use a new directory.
+
+```sh
+python3 bookedos-installer/bookedos.py --color7-backup \
+  downloads/goc7/stock-backup downloads/loader/sm6225.bin
+
+python3 bookedos-installer/bookedos.py --color7-install \
+  downloads/goc7/stock-backup downloads/loader/sm6225.bin \
+  bookedos-installer/installer-files/payload/bookedos-image
+```
+
+With a compatible existing stock backup, start at the install command. To supply
+a different package directory, insert it between the backup and loader paths.
+The Android 17 package must contain the pinned companion `boot_a.img`. The
+installer saves the live clean boot image to the backup before writing, verifies
+the installation, and restores the saved boot image if you later run
+`--color7-restore` with that backup.
+
+**Fresh install and stock restore erase all userdata.** Confirm a fresh install
+with `INSTALL COLOR7`. Keep the stock backup until you have verified first boot.
+The stock-first Android 17 path was verified end to end on a Go Color 7 Gen 1.
+The qualified loader can refuse its erase command. The installer then zero-writes
+the entire userdata partition and verifies the wipe. On the tested 64 GB unit,
+the zero-write alone took about 37 minutes.
+
+The stock display bridge and earlier test packages are described below.
+
+## Go Color 7 Gen 1 stock display bridge and earlier test packages
+
+From a source checkout on macOS or Linux, the installer can stage the display bridge as a
+Magisk module on a Go Color 7 Gen 1 running stock firmware. Enable USB debugging, authorize
+the computer and grant Magisk root to the ADB shell. Install `adb` and `shasum`, then build
+`tools/epdbridge/cleanbuild/epdbridge.new` using the recipe in [BUILD.md](../docs/BUILD.md).
+
+Run these commands from the repository root.
+
+```sh
+python3 bookedos-installer/bookedos.py --go-color-7
+python3 bookedos-installer/bookedos.py --go-color-7 start
+python3 bookedos-installer/bookedos.py --go-color-7 status
+```
+
+The first command stages the module for the next boot. `start` starts the bridge immediately.
+Use `stop` to stop it, `logs` to inspect its log, or `remove` to uninstall the module.
+Keep the Color 7 in Android with USB debugging enabled. The Go 7 EDL menu is for the monochrome
+model. A full BookedOS system install for the Color 7 still requires a qualified loader and image.
+
+For the full-system Color 7 test package, run the offline installer preflight from the checkout.
+It checks the two stock backup reads, GPT, snapshot state, Firehose loader, and slot-A image.
+
+```sh
+python3 bookedos-installer/bookedos.py --color7-preflight \
+  downloads/goc7/stock-backup \
+  downloads/goc7/bringup/a16-display-r5-slot-a \
+  downloads/loader/sm6225.bin
+```
+
+The result applies to the captured stock state. To install, start the Color 7 in a fresh
+EDL session and run the test installer with the same three paths and the BookedOS 1.1.7
+payload folder that contains `vbmeta.img.gz` and `metadata.img.gz`.
+
+```sh
+python3 bookedos-installer/bookedos.py --color7-install \
+  downloads/goc7/stock-backup \
+  downloads/goc7/bringup/a16-display-r5-slot-a \
+  downloads/loader/sm6225.bin \
+  bookedos-installer/installer-files/payload/bookedos-image
+```
+
+The test installer checks the live Color 7 and requires the unmodified BOOX build 9661
+`boot_a` image before prompting for `INSTALL COLOR7`. This replaces the shared
+`super` partition with the slot-A Android 16 display test
+and erases all user data. The stock backup excludes user data. Keep the backup through
+the first boot test.
+
+For the Android 17 Armv8-A boot test, use
+`downloads/goc7/bringup/a17-armv8a-boot-slot-a` as the package path in both commands.
+This candidate uses the stock-first install path and erases userdata.
+For the local MindTheGapps variant, use
+`downloads/goc7/bringup/a17-armv8a-gapps-boot-slot-a` instead.
+
+The Android 16 test uses the tested TrebleDroid vanilla image. The builder's
+`--android16 BASE WAVEFORM ADB_PUBLIC_KEY OUTPUT` mode preserves the stock waveform,
+adds authenticated ADB access for the supplied public key, and disables the TrebleDroid
+OTA and remote-control services. Add `--display-bridge downloads/goc7/bringup/epdbridge-a16-display-r5`
+to build the display test. This sets the Qualcomm composer property at boot and restarts
+the display composer once after boot to recover from the initial source-split errors.
+The Color 7 bridge starts after the composer returns. Android handles the power button
+and cover sensor on this test image, which lacks BookedOS's sleep and power-menu activities.
+The installer pins this local display test build. The device must be in the verified stock
+state before running the installer.
+
+To upgrade an existing Android 16 r4 test install to r5, enter fresh EDL and run:
+
+```sh
+python3 bookedos-installer/bookedos.py --color7-upgrade \
+  downloads/goc7/stock-backup \
+  downloads/goc7/bringup/a16-display-r5-slot-a \
+  downloads/loader/sm6225.bin
+```
+
+Confirm with `UPGRADE COLOR7`. The command verifies the live slot-A extent and source
+image, writes only changed blocks within `system_a`, and verifies the entire resulting
+image before rebooting. It preserves userdata. If a write is interrupted, keep the unit
+in EDL and inspect the `color7-write-incomplete` marker and upgrade log in the backup
+directory before attempting recovery.
+
+For the r5-to-r7 sleep artwork upgrade, use the same command with
+`downloads/goc7/bringup/a16-display-r7-slot-a` as the package. r7 bundles the
+[sleep activity](../tools/epdbridge/gocolor7/sleep-ui/) and displays the artwork
+before a short power-button press puts the tablet to sleep. The Android cover
+and idle-timeout paths use their usual sleep behavior.
+
+For the r7-to-r8 front-light upgrade, use
+`downloads/goc7/bringup/a16-display-r8-slot-a` as the package. r8 maps Android's
+brightness slider to the Color 7's cool front light. It turns both light channels
+off in doze and restores their requested levels on wake. The bridge reads warmth
+from the existing `/data/local/onyx/warm` configuration file (0–32).
+
+For the r8-to-r9 warmth slider upgrade, use
+`downloads/goc7/bringup/a16-display-r9-slot-a` as the package. Open **Front Light**
+from the app drawer and adjust **Warmth**. Android's **Settings → Display →
+Brightness level** controls the cool channel. The warmth setting is saved
+and restored after wake.
+
+To restore the stock system after an interrupted or failed test, start a fresh EDL
+session and use the same verified backup. Restore verifies and preserves the live
+`boot_a` when it matches the clean BOOX image or the pre-test capture. Restore also
+erases user data.
+
+```sh
+python3 bookedos-installer/bookedos.py --color7-restore \
+  downloads/goc7/stock-backup downloads/loader/sm6225.bin
+```
+
 ## What BookedOS 1.0.1 is
 
 Android 17 for the Go 7, built on LineageOS, with no Google apps or services in it, tuned for

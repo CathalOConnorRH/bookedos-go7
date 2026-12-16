@@ -1,0 +1,16 @@
+diff --git a/build/apex/Android.bp b/build/apex/Android.bp
+index f24eb80..6dbbc99 100644
+--- a/build/apex/Android.bp
++++ b/build/apex/Android.bp
+@@ -201,10 +201,7 @@ apex_defaults {
+         default: unset,
+     }),
+
+-    payload_fs_type: "erofs",
+-    erofs: {
+-        pcluster_size: 32768,
+-    },
++    payload_fs_type: "ext4",
+ }
+
+ apex_defaults {

@@ -1379,6 +1379,9 @@ class Edl:
         serial = ready[0]
         brand = self._adb("-s", serial, "shell", "getprop", "ro.product.brand").strip().lower()
         booked = self._adb("-s", serial, "shell", "getprop", "ro.booxos.build").strip()
+        model = self._adb("-s", serial, "shell", "getprop", "ro.product.model").strip()
+        if model.casefold().startswith("gocolor7") or booked.startswith("gocolor7-"):
+            return "color7"
         if brand != "onyx" and not booked:
             return "other"
         for line in diag.device(lambda text: self._adb("-s", serial, "shell", text)):
@@ -1401,6 +1404,9 @@ class Edl:
             seen = self.present()
             if not seen.get("edl") and not seen.get("dump") and seen.get("adb") and adb_state != "sent":
                 state = self.adb_to_edl()
+                if state == "color7":
+                    ui.bad("This is a Go Color 7. See the installer README for --color7-upgrade on Android 17 or --go-color-7 on rooted stock firmware.")
+                    return False
                 if state == "sent":
                     sent_at = time.time()
                 elif state != adb_state:
@@ -3409,6 +3415,95 @@ def fake_adb():
 
 
 # ----------------------------------------------------------------------------- menu
+def color7_job(backup, loader, package=None, support=None, *, write=False, restoring=False, upgrading=False, capturing=False):
+    import color7
+    import session
+
+    if capturing:
+        color7.verify_loader(loader)
+        if backup.exists():
+            raise ValueError("choose a new directory for the Color 7 stock backup")
+        manifest = None
+    else:
+        manifest = color7.backup_manifest(backup, loader)
+        stock_vendor = color7.verify_backup(backup, manifest)
+    android17 = False
+    if package is not None:
+        _, system_sha, _, previous_systems = color7.package_pin(package)
+        android17 = system_sha in color7.ANDROID17_SYSTEMS
+        if android17 and not upgrading and manifest["images"]["vbmeta_a.img"]["sha256"] != color7.STOCK_VBMETA_SHA:
+            raise ValueError("a fresh Android 17 install requires a BOOX build 9661 stock backup")
+        if upgrading and previous_systems is None:
+            raise ValueError("this Color 7 package requires a stock-first install")
+        color7.verify_package(package, stock_vendor)
+    boot = color7.read_android17_boot(package) if android17 and not upgrading else None
+    if not write and not capturing:
+        print("Color 7 offline preflight passed. The tablet was not accessed.")
+        return 0
+
+    images = {} if restoring or upgrading or capturing else color7.read_support(support)
+    if boot is not None:
+        images["boot_a"] = boot
+    lock = SingleInstance()
+    if not lock.acquire():
+        raise ValueError("another BookedOS installer is already running")
+    connection = None
+    try:
+        prepare_usb()
+        if USB_SETUP_ERROR:
+            raise ValueError(USB_SETUP_ERROR)
+        import usb.core
+        import usb.backend.libusb1
+
+        def count_devices():
+            return len(list(usb.core.find(find_all=True, idVendor=USB_VID, idProduct=PID_EDL,
+                                          backend=usb.backend.libusb1.get_backend())))
+
+        storage = manifest["storage"] if manifest is not None else None
+        unit = f"{storage['manufacturer']}:{storage['serial']}" if storage is not None else ""
+        connection = session.Session(SITE, loader, color7.LOADER_SHA, USB_VID, PID_EDL,
+                                     unit=unit, model_ok=color7.model_ok)
+        connection.open(count_devices)
+        if capturing:
+            color7.capture_stock(connection, backup, devinfo_unlocked, lambda message: print(message, flush=True))
+            print("Both stock backup reads verified. The tablet is still in EDL.")
+            return 0
+        print("Checking the live Color 7 against the stock backup", flush=True)
+        gpt, protected = color7.live_admission(connection, backup, manifest, restoring, devinfo_unlocked,
+                                               upgrading=upgrading, android17_upgrade=android17 and upgrading)
+        if upgrading:
+            action = "UPGRADE COLOR7"
+            print("This updates only the existing system_a partition and preserves userdata.")
+        else:
+            action = "RESTORE COLOR7" if restoring else "INSTALL COLOR7"
+            operation = "restore the stock system" if restoring else "install the slot-A test system"
+            print(f"This will {operation} and erase all user data. The stock backup excludes user data.")
+        try:
+            answer = input(f"Type {action} to proceed: ")
+        except EOFError:
+            answer = ""
+        if answer != action:
+            print("Cancelled before writing.")
+            if not (backup / "color7-write-incomplete").exists():
+                connection.reset()
+            return 1
+        def progress(message):
+            print(message, flush=True)
+
+        if upgrading:
+            color7.upgrade_system(connection, gpt, backup, package, progress)
+        else:
+            color7.write_trial(connection, gpt, backup, package, images, protected, restoring, progress)
+        print("Every write verified. Restarting the tablet.", flush=True)
+        if not connection.reset():
+            print("Restart was not confirmed. Check the tablet before retrying.")
+        return 0
+    finally:
+        if connection is not None:
+            connection.close()
+        lock.release()
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["--edl"]:
@@ -3416,10 +3511,80 @@ def main(argv=None) -> int:
     if argv[:1] == ["--usb"]:
         return run_usb_tool(argv[1:])
     import argparse
-    ap = argparse.ArgumentParser(description="BookedOS installer for the Boox Go 7")
+    ap = argparse.ArgumentParser(description="BookedOS installer for BOOX devices")
     ap.add_argument("--dry-run", action="store_true", help="every job against a pretend device; nothing real is touched")
+    ap.add_argument("--go-color-7", nargs="?", const="install",
+                    choices=("install", "status", "start", "stop", "logs", "remove"),
+                    help="manage the Go Color 7 Gen 1 display bridge on Magisk-rooted stock firmware (source checkout)")
+    flash_options = ap.add_mutually_exclusive_group()
+    flash_options.add_argument("--color7-backup", nargs=2, type=Path, metavar=("BACKUP", "LOADER"),
+                               help="capture and verify the Color 7 stock recovery backup over EDL")
+    flash_options.add_argument("--color7-preflight", nargs=3, type=Path, metavar=("BACKUP", "PACKAGE", "LOADER"),
+                               help="verify the Go Color 7 stock backup and slot-A test package offline")
+    flash_options.add_argument("--color7-install", nargs="+", type=Path, metavar="PATH",
+                               help="install Color 7 from stock EDL with BACKUP [PACKAGE] LOADER SUPPORT; erases userdata")
+    flash_options.add_argument("--color7-restore", nargs=2, type=Path, metavar=("BACKUP", "LOADER"),
+                               help="restore the Go Color 7 stock backup from fresh EDL; erases userdata")
+    flash_options.add_argument("--color7-upgrade", nargs="+", type=Path, metavar="PATH",
+                               help="upgrade Color 7 from fresh EDL with BACKUP [PACKAGE] LOADER; preserves userdata")
     ap.add_argument("--no-colour", action="store_true")
     args = ap.parse_args(argv)
+    if args.color7_backup or args.color7_preflight or args.color7_install or args.color7_restore or args.color7_upgrade:
+        if args.go_color_7 or args.dry_run:
+            ap.error("the Color 7 flash options run on their own")
+        import devstate
+        import ext4ro
+        import gptcheck
+        import install
+        import lpmeta
+        import session
+        import txlog
+        try:
+            if args.color7_backup:
+                return color7_job(*args.color7_backup, capturing=True)
+            if args.color7_restore:
+                return color7_job(*args.color7_restore, write=True, restoring=True)
+            paths = args.color7_upgrade or args.color7_install
+            if paths:
+                upgrading = bool(args.color7_upgrade)
+                count = 2 if upgrading else 3
+                if len(paths) not in (count, count + 1):
+                    syntax = "--color7-upgrade BACKUP [PACKAGE] LOADER" if upgrading else (
+                        "--color7-install BACKUP [PACKAGE] LOADER SUPPORT"
+                    )
+                    ap.error(f"expected {syntax}")
+                if len(paths) == count:
+                    import color7
+
+                    package = PAYLOAD / "color7-image"
+                    if not package.is_dir():
+                        package = ROOT.parent / "downloads" / "goc7" / "bringup" / color7.ANDROID17_PACKAGE
+                    if not package.is_dir():
+                        raise ValueError("the default Android 17 package is missing; supply its directory explicitly")
+                    paths = [paths[0], package, *paths[1:]]
+            backup, package, loader, *support = paths or args.color7_preflight
+            return color7_job(backup, loader, package, support[0] if support else None,
+                              write=bool(args.color7_install or args.color7_upgrade), upgrading=bool(args.color7_upgrade))
+        except (OSError, ValueError, TypeError, KeyError, gptcheck.GptError, devstate.StateError,
+                ext4ro.Ext4Error, lpmeta.LpError, install.InstallError, session.SessionError,
+                session.SessionLost, txlog.DurabilityError) as error:
+            ap.exit(1, f"Color 7 operation failed: {error}\n")
+        except KeyboardInterrupt:
+            ap.exit(130, "Color 7 operation interrupted. Check the backup folder for the write-incomplete marker.\n")
+    if args.go_color_7:
+        if args.dry_run:
+            ap.error("--go-color-7 cannot be combined with --dry-run")
+        script = ROOT.parent / "tools" / "epdbridge" / "gocolor7" / "install.sh"
+        shell = shutil.which("sh")
+        if not script.is_file() or not shell:
+            ap.error("--go-color-7 requires the source checkout and a POSIX shell")
+        command = [shell, str(script)]
+        if args.go_color_7 != "install":
+            command.append("--" + args.go_color_7)
+        try:
+            return subprocess.run(command).returncode
+        except KeyboardInterrupt:
+            return 130
     log_path = LOGS / f"session-{time.strftime('%Y%m%d-%H%M%S')}.log"
     ui = Ui(colour=False if args.no_colour else None, log_path=log_path)
     banner(ui)

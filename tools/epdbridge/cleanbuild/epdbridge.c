@@ -127,18 +127,28 @@ static int scr_w = 1264, scr_h = 1680;
 #define SCREEN_W scr_w
 #define SCREEN_H scr_h
 /* ===================== Device profile (Boox Palma port, 2026-11-20) =====================
-   One daemon for the Go 7 and the Boox Palma gen 1. The image names its device in /system/etc/epdbridge.device (one
-   word: go7 or palma1). No file means go7, so every Go 7 image built before this file existed behaves exactly as
+   One daemon for the Go 7, the Boox Palma gen 1 and the Go Color 7. The image names its device in
+   /system/etc/epdbridge.device, one word: go7, palma1 or gocolor7. No file means go7, so every Go 7
+   image built before this file existed behaves exactly as
    before. The choice is checked against the hardware before anything else runs (main's first call): the Palma has
    /sys/class/ebc and no /sys/class/sepdc; a mismatch on the Palma, or an unknown word, leaves the panel alone.
    On the Palma every panel request goes through ebc_send, which allows only what was seen working on its glass
    (boox-palma docs/research/CPU-BASELINE.md, 2026-11-20): waveforms 1 (DU), 2 (GC16) and 4 (A2), flags 0 (0x10000,
    the TCON's UI mode, paints it white; 0x200000 blanks it), update mode 0 or 1, the rectangle clipped to the panel;
-   anything else becomes GC16 with flags 0. The Go 7 path is untouched. */
-enum { DEV_GO7 = 0, DEV_PALMA1 = 1 };
+   anything else becomes GC16 with flags 0. The Go 7 path is untouched.
+   The Go Color 7 (2026-12-04) is the third profile: same daemon, same 1264 x 1680 glass, but a
+   Moxion MXO1300 controller whose kernel resolves the outgoing waveform number through a table its
+   own waveform file selects -- and five of the eleven waveforms this daemon asks for have no entry
+   in it. Its rules are wave-only, in wave_c7_resolve below; everything else still follows the Go 7
+   until this panel is measured on glass. */
+enum { DEV_GO7 = 0, DEV_PALMA1 = 1, DEV_GOCOLOR7 = 2 };
 static int dev = DEV_GO7;
 static const char *dev_name = "go7";
+static int color7_frontlight;
+static _Atomic int color7_brightness = -1;
+static int color7_warmth_slider;
 #define IS_PALMA (dev == DEV_PALMA1)
+#define IS_COLOR7 (dev == DEV_GOCOLOR7)
 #define DEVICE_FILE "/system/etc/epdbridge.device"
 static void device_profile_select(const char *forced) {   /* forced: --device NAME, for test runs from adb on an image without the file */
     char w[32] = {0};
@@ -147,6 +157,7 @@ static void device_profile_select(const char *forced) {   /* forced: --device NA
     else if (f) { if (fscanf(f, "%31s", w) != 1) w[0] = 0; fclose(f); }
     int has_sepdc = access("/sys/class/sepdc", F_OK) == 0, has_ebc_class = access("/sys/class/ebc/version", F_OK) == 0;
     if (!strcmp(w, "palma1")) { dev = DEV_PALMA1; dev_name = "palma1"; }
+    else if (!strcmp(w, "gocolor7")) { dev = DEV_GOCOLOR7; dev_name = "gocolor7"; }
     else if (w[0] && strcmp(w, "go7")) {
         fprintf(stderr, "epdbridge: unknown device '%s' in %s: the panel is left alone\n", w, DEVICE_FILE);
         for (;;) pause();
@@ -164,10 +175,76 @@ static void device_profile_select(const char *forced) {   /* forced: --device NA
     }
     if (!IS_PALMA && !has_sepdc) fprintf(stderr, "epdbridge: device go7 but no /sys/class/sepdc (continuing as before)\n");
     if (IS_PALMA) { scr_w = 1648; scr_h = 824; }
+    /* The Color 7 is 1264 x 1680 at dpi 300 like the Go 7 (GO-COLOR-7.md 17), so it needs no geometry of its own. */
+    /* The Color 7 reports BOTH classes on the live unit: /sys/class/ebc/version = mxo1300-0x1e81978
+       AND /sys/class/sepdc/debug (GO-COLOR-7.md 17), so neither check above can tell it from a Go 7
+       on hardware, and whether a Go 7 also exposes /sys/class/ebc/version is still unmeasured
+       (GO-COLOR-7.md 14). So the Color 7 is selected on the word its image names and the hardware is
+       only reported, never obeyed: the Palma checks above hang the daemon because Go 7 geometry on
+       Palma glass is unrecoverable, but here an unverified heuristic would be the thing that is
+       wrong, and a hung daemon is a dark panel with one line in the log. Turn this into a check when
+       a Go 7 unit has said whether it has the ebc class. */
+    if (IS_COLOR7) {
+        char ver[64] = {0};
+        FILE *vf = fopen("/sys/class/ebc/version", "r");
+        if (vf) { if (fscanf(vf, "%63s", ver) != 1) ver[0] = 0; fclose(vf); }
+        fprintf(stderr, "epdbridge: color7: waveform pacing is UNCALIBRATED on this panel -- every update is costed at the ceiling until epd.conf wave_ms_c7=N carries a stress_wave figure (docs/GO-COLOR-7.md 20.5)\n");
+        fprintf(stderr, "epdbridge: device gocolor7: ebc class %s version '%s', sepdc %d (%s)\n", has_ebc_class ? "present" : "ABSENT",
+                ver[0] ? ver : "-", has_sepdc, (has_ebc_class && has_sepdc) ? "as measured on the unit" : "not the pair 17 recorded, continuing anyway");
+    }
     fprintf(stderr, "epdbridge: device %s, panel %dx%d\n", dev_name, scr_w, scr_h);
 }
+/* The Go Color 7's honest refresh-mode list (docs/GO-COLOR-7.md 20.2). The kernel's
+   get_glr16_mode_index (0x551600) walks 19 statically-initialised descriptors and takes the row
+   whose mode_version equals byte 0x10 of eink_waveform.wbf -- 22 here, row 17:
+       fw mode  ->  waveform slot      fw mode  ->  waveform slot
+            0    ->  0                      11    ->  5
+            1    ->  1                      13    ->  4   (shared with 5)
+            2    ->  2                      15    ->  8
+            4    ->  6                      16    ->  7
+            5    ->  4                      7     ->  3
+   Not the identity, and the WAVE_* names do not predict it: WAVE_REGAL (5) has a waveform while
+   WAVE_REAGL (6) does not. What has none is 3, 6, 8, 9, 10 and 12; for those the lookup returns -1
+   and its caller substitutes 0xff (0x5514a0), which means "keep whatever waveform the panel already
+   had": an update that repaints nothing reports success. Mode 14 is a sentinel the map bypasses
+   (0x551530 returns 14 itself, out of range for this 9-slot file), so it is excluded as well.
+   Re-derive rather than edit: tools/epdbridge/probe/modemap.py, offline, from the shipped OTA. */
+/* HOSTTEST BEGIN wave_pure */
+static int wave_c7_offerable(int v) {
+    switch (v) {
+    case 0: case 1: case 2: case 4: case 5: case 7: case 11: case 13: case 15: case 16: return 1;
+    default: return 0;   /* 3 6 8 9 10 12 have no entry; 14 is a sentinel; the rest are out of range */
+    }
+}
+/* What an outgoing waveform number becomes on a Color 7. AUTO (255) passes through untouched: it
+   is the user's own "let the driver decide" and refusing it would take a documented setting away
+   for a reason the user cannot see. Everything without an entry becomes GC16 (2), the mode this
+   daemon already treats as the safe full-grey refresh -- the same choice the Palma rule makes.
+   All six are seeded to the same target on purpose. The map says which modes EXIST; nothing
+   readable offline says what slots 3..8 LOOK like (decision D3), so a per-mode mapping would be a
+   guess wearing a table. Retune here, in one place, when a session on glass says what a deep clean
+   is worth on this panel. */
+static int wave_c7_resolve(int v) {
+    if (v == 255) return v;   /* WAVE_AUTO, defined below with the rest */
+    if (wave_c7_offerable(v)) return v;
+    return 2;                 /* WAVE_GC16 */
+}
+/* HOSTTEST END wave_pure */
+/* The config side of the same rule, as a function of its input so test/run.sh can run it: a
+   requested user waveform is accepted on a Color 7 if it is AUTO (the user's own "driver decides")
+   or if the panel actually has a waveform for it. Whether the number is in the 1..12 range this
+   file will accept at all is wave_ok's business, not this function's. */
+/* HOSTTEST BEGIN wave_config_pure */
+static int wave_c7_config_ok(int v) { return v == 255 || wave_c7_offerable(v); }
+/* HOSTTEST END wave_config_pure */
 static unsigned long palma_fixed = 0;
+static unsigned long color7_fixed = 0;   /* the Color 7's version of the same capped counter */
+static double sleep_art_frozen_at;
 static int ebc_send(int fd, struct ebc_update *u) {   /* every 0x700c of the daemon; the Palma rules in the profile block */
+    if (sleep_art_frozen_at > 0) {
+        errno = EAGAIN;
+        return -1;
+    }
     if (IS_PALMA) {
         unsigned w0 = u->waveform_mode, f0 = u->flags;
         if (u->waveform_mode != 1 && u->waveform_mode != 2 && u->waveform_mode != 4) u->waveform_mode = 2;
@@ -178,6 +255,26 @@ static int ebc_send(int fd, struct ebc_update *u) {   /* every 0x700c of the dae
         if (u->top + u->height > (unsigned)SCREEN_H) u->height = SCREEN_H - u->top;
         if ((w0 != u->waveform_mode || f0) && palma_fixed++ < 20)
             fprintf(stderr, "epdbridge: palma: request wave %u flags 0x%x sent as wave %u flags 0\n", w0, f0, u->waveform_mode);
+    }
+    /* The Color 7's kernel indexes the number we send, and five of the eleven WAVE_* values this
+       daemon can ask for have no entry in its table. This is the choke point -- the only
+       ioctl(CMD_UPDATE) in the file, so it also catches the sites that write a literal straight into
+       the struct: waveform_mode = 8 appears three times that way and wave_ok never sees any of them.
+       Nothing but the wave number is touched: flags, dither and update_mode are Go 7 rules this
+       panel has never been measured against, and inventing restrictions is how a port quietly loses
+       features. The pacing gate no longer has to be thought about here: since 2026-12-04 a Color 7 costs
+       every update at wave_ms_c7, a ceiling above anything this file can ask for, so whatever this
+       clamp substitutes is paced from above and the substitution cannot itself create an under-pace.
+       It used to cost the REQUESTED mode, which was the safe direction only by luck -- DEEP_GC's
+       533 happens to exceed the GC16 it becomes, and WAVE_GC4 at 330 against 335 real was the one
+       exception (half a frame at the 11.25 ms scan). */
+    if (IS_COLOR7) {
+        unsigned w0 = u->waveform_mode;
+        int w1 = wave_c7_resolve((int)w0);
+        if ((unsigned)w1 != w0) {
+            u->waveform_mode = (unsigned)w1;
+            if (color7_fixed++ < 20) fprintf(stderr, "epdbridge: color7: wave %u has no entry in this panel's table, sent %u (%lu fixed)\n", w0, u->waveform_mode, color7_fixed);
+        }
     }
     int r = ioctl(fd, CMD_UPDATE, u);
     /* the Palma's driver answers 1 for an update it took; the Go 7's answers 0, and every caller reads anything but 0 as
@@ -231,11 +328,23 @@ static int ebc_scheme(int fd, int v) { if (IS_PALMA) return 0; return ioctl(fd, 
    been wedged three times in one day, refusing an unknown number costs nothing.
    Widened to 1..12 on 2026-09-17 after wave-probe.sh drove every one of them, 24 unpaced
    updates each, with zero driver errors and update_err still 0. Anything outside that
-   measured range is still refused. */
+   measured range is still refused.
+   That measurement was made on a GO 7, and since 2026-12-04 it is per-profile: a Color 7 refuses
+   the six numbers in that range that its own panel has no waveform for. Refusing rather than
+   quietly remapping is deliberate here -- the config file is the user's statement of intent, and
+   this function's log line is how they find out the panel cannot honour it, while ebc_send clamps
+   whatever still gets through. The Go 7's behaviour is unchanged. 13, 15 and 16 DO have waveforms
+   on a Color 7 but sit outside the 1..12 this file will accept on any panel, and widening that for
+   a panel nobody has looked at on glass is not this change's job. */
 static int wave_ok(int v, int fallback) {
     switch (v) {
     case 1: case 2: case 3: case 4: case 5: case 6:
-    case 7: case 8: case 9: case 10: case 11: case 12: case WAVE_AUTO: return v;
+    case 7: case 8: case 9: case 10: case 11: case 12: case WAVE_AUTO:
+        if (IS_COLOR7 && !wave_c7_config_ok(v)) {
+            fprintf(stderr, "epdbridge: color7: waveform %d has no entry in this panel's table (docs/GO-COLOR-7.md 20.2): refusing, keeping %d\n", v, fallback);
+            return fallback;
+        }
+        return v;
     default:
         fprintf(stderr, "epdbridge: refusing waveform %d, keeping %d\n", v, fallback);
         return fallback;
@@ -295,6 +404,8 @@ static int cfg_reading_location = 1, cfg_reading_saver = 1, cfg_reading_browsers
 static int cfg_wave_dither = 0;
 static int cfg_cold = -1;             /* config cold= (settings app brightness slider) */   /* config wave_live/wave_small override the mode table */          /* config live=0 disables in-motion updates (settle only) */
 static int rect_w = 1264, rect_h = 1680;   /* config rect_w/rect_h: test knobs for the update rectangle */
+/* SurfaceFlinger can leave screencap waiting on a fence. Bound pipe reads and reap the child. */
+#define SCREENCAP_COMMAND "/system/bin/timeout --foreground -s KILL 2 /system/bin/screencap"
 static int regions = 2;                             /* 1: screencap diff (200 ms), 2: composed framebuffer diff via DRM (~5 ms, default), 0: off */
 
 static int bands = 8;                               /* config bands=N: partial updates as N strips (18 stress rounds, 0 lockups with in-motion updates) */
@@ -926,6 +1037,7 @@ static unsigned char *sc_pix; static int sc_pix_ok; static double sc_pix_at;
 static int panel_final = 0;   /* power off: the powered-off frame is (being) put on the panel; nothing else may send an update */
 /* the panel driver's own log lines, read from /dev/kmsg by hall_kmsg_tick: kernel time (s) of the last update request and of
    the panel supply (fp9931) switching on and off */
+static uint32_t km_send_marker = 0;   /* the magic[N] the driver echoed for the last SET_EBC_SEND_UPDATE it took (GO COLOR 7: the only confirmation this kernel gives, docs/GO-COLOR-7.md 27) */
 static double km_send_ts = -1, km_pmic_on_ts = -1, km_pmic_off_ts = -1, km_lastimg_ts = -1, km_wfclean_ts = -1; static uint32_t km_layer_fb = 0;   /* the buffer the driver last took an update's picture from (put_last_image's ion fd, the same number as the DRM framebuffer id) */   /* wfclean: the driver released an update's waveform (waveform_clean_work_handler) */   /* lastimg: the driver took its source picture for an update */
 static void sc_on_send(unsigned marker, double ks); static void sc_on_off(double ks);   /* the supply cut guard (sc_*), defined after refresh_rect */
 /* who sent an update, for the send trace and the supply cut guard */
@@ -962,6 +1074,7 @@ static double full_wait_since = 0;   /* want_full == 2: waiting for a frame; giv
 static void begin_wake(double t, const char *why);   /* show-the-sleep-screen-then-sleep sequence */
 /* forward: the button block below uses these, defined further down */
 static int read_int(const char *path, int dflt); static void write_int(const char *path, int v); static int driver_busy(double t);
+static int lamp_mine(void);   /* does THIS device's front light belong to us? see the note at the definition */
 #define BL_COLD "/sys/class/backlight/onyx_bl_br/brightness"
 #define BL_WARM "/sys/class/backlight/onyx_bl_ct/brightness"
 static int last_android = -1, last_warm = -1, last_cold_written = -1, last_warm_written = -1;
@@ -1118,6 +1231,9 @@ static struct crect ui_rows(int a, int b) {   /* see type_paint: the user's rows
     return c;
 }
 static int hall_fd = -1;   /* the cover's own event node, handled apart from the power button */
+static int sleep_art_power_fd = -1;
+static double sleep_art_requested_at;
+#define SLEEP_ART_PACKAGE "com.bookedos.sleepscreen"
 static double hall_burst_last = 0; static int hall_burst_n = 0, hall_burst_has_wakeup = 0, hall_burst_has_press = 0, hall_burst_decided = 1; static char hall_burst_desc[96];
 /* the sensor service's allow-list while the rotation is locked (restricted mode admits packages CONTAINING the string):
    the Go 7 keeps the window manager (com.android.server), the Palma admits E-Ink Settings, whose cover sensing
@@ -1128,12 +1244,23 @@ static const char *sensor_allow(void) { return IS_PALMA ? "com.bookedos.epdsetti
 static const char *sensor_renew(void) { return IS_PALMA ? "; /system/bin/sleep 1; /system/bin/am broadcast -n com.bookedos.epdsettings/.CmdReceiver -a com.bookedos.epdsettings.CMD --es cmd cover_renew" : ""; }
 static void keys_open(void) {
     /* the power button (qpnp_pon) and the cover's hall sensor (onyx-hall) both report KEY_POWER */
+    int android_power = IS_COLOR7 && getenv("EPDBRIDGE_ANDROID_POWER") != NULL;
+    const char *sleep_art_apk = getenv("EPDBRIDGE_SLEEP_ART");
+    int sleep_art = android_power && sleep_art_apk && access(sleep_art_apk, R_OK) == 0;
+    if (android_power && sleep_art_apk && !sleep_art)
+        fprintf(stderr, "epdbridge: sleep activity unavailable; Android retains the power button\n");
     DIR *d = opendir("/dev/input"); if (!d) return; struct dirent *e;
     while ((e = readdir(d)) && (n_key_fds < 4 || pen_fd < 0 || touch_fd < 0)) {
         if (strncmp(e->d_name, "event", 5)) continue;
         char path[64]; snprintf(path, sizeof path, "/dev/input/%s", e->d_name);
         int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC); if (fd < 0) continue;
         char name[64] = {0}; ioctl(fd, EVIOCGNAME(sizeof name - 1), name);
+        /* TrebleDroid has no BookedOS sleep or power-menu activities. Leave those keys to Android. */
+        int art_power_key = sleep_art && !strcmp(name, "qpnp_pon");
+        if (android_power && !art_power_key && (!strcmp(name, "qpnp_pon") || !strcmp(name, "onyx-hall"))) {
+            close(fd);
+            continue;
+        }
         /* the Palma (2026-11-20): the power button (qpnp_pon, which also carries volume down) is ours as on the Go 7:
            Android 17 here ignores KEY_POWER while asleep (only KEYCODE_WAKEUP wakes it), so a press slept the Palma
            for good. The cover's hall sensor (onyx-hall) too, as on the Go 7 (2026-11-20, the owner: test sleep and wake by
@@ -1145,6 +1272,14 @@ static void keys_open(void) {
                the sleep screen first and then sleeps/wakes Android itself (Onyx's power manager
                did the same). If the bridge dies the grab ends and Android gets the key back. */
             int g = ioctl(fd, EVIOCGRAB, (void *)1);
+            if (art_power_key) {
+                if (g < 0) {
+                    fprintf(stderr, "epdbridge: power-key grab failed (%s); Android retains the power button\n", strerror(errno));
+                    close(fd);
+                    continue;
+                }
+                sleep_art_power_fd = fd;
+            }
             if (!strcmp(name, "onyx-hall")) hall_fd = fd;
             key_fds[n_key_fds++] = fd; fprintf(stderr, "epdbridge: watching %s (%s) grab=%d%s\n", path, name, g, fd == hall_fd ? " [cover]" : "");
         }
@@ -1228,7 +1363,41 @@ static double wave_gate(int wave);
    cut_normal is 0 now, so DU is quoted untrimmed. A2 is quoted TRIMMED because the pen window
    raises cut_frame_num to cut_stroke; A2 at cut=0 costs 405 ms, which is why that scoping matters. */
 static int deep_frames(void);
-static int wave_ms(int w) {
+/* HOSTTEST BEGIN pace_pure */
+/* The slowest single update this tree has ever measured on any Onyx panel: DEEP_GC on the Go 7's
+   own waveform file, 533 ms. It has a name because two rules price off it and they must not drift
+   apart -- wave_ms_go7's DEEP_GC row, and the Color 7's ceiling just below. */
+#define PACE_SLOWEST_MS 533
+#define PACE_C7_CEILING_MS PACE_SLOWEST_MS
+/* What a Color 7 costs one update. Nothing has measured this panel: the shipped .wbf says which
+   waveforms EXIST (wave_c7_offerable) and nothing in it says how long any of them takes, and the
+   measured table below was timed on a different vendor file (520_VSH080_HS0E01_ED070KC5C1,
+   11 modes) than the one this panel loads (570_VSK012_HV2E01_EC070KC1U3, 9 modes, 14 temperatures).
+   Slot indices are per-file, so there is no honest mapping from a Go 7 figure to a Color 7 slot.
+
+   Therefore a CEILING rather than an estimate: every waveform on this profile costs the slowest
+   figure we hold, until a session on glass replaces it. The asymmetry is why. Under-pacing is the
+   failure that costs hardware -- wave_gate's own comment is about a controller locked by updates
+   landing on a live drive, and this file's DEEP_GC row is what an assumed-too-low cost looks like
+   when it turns out wrong: 200 ms short on every repaint of a dark page. Over-pacing costs
+   latency, which is visible, reversible and one line of config away. On a panel nobody has looked
+   at, that is the only direction worth choosing.
+
+   cfg_ms is epd.conf `wave_ms_c7=N` (1..2000): the moment stress_wave=N stress_n=24 -- the probe
+   that produced the figures in wave_ms_go7 -- has been run on this glass, that number replaces the
+   ceiling without a rebuild (docs/GO-COLOR-7.md 20.5). Zero, negative or unset keeps the ceiling. The waveform argument is
+   ignored on purpose: it is here so the day a real per-slot table exists, no caller changes. */
+static int wave_ms_c7(int w, int cfg_ms) {
+    (void)w;
+    if (cfg_ms > 0) return cfg_ms;
+    return PACE_C7_CEILING_MS;
+}
+/* HOSTTEST END pace_pure */
+/* The pacing cost of one update on the Go 7, in milliseconds, MEASURED -- see the block above.
+   Renamed from wave_ms on 2026-12-04 when the figure became a per-profile question; nothing in the
+   table changed. The Color 7 gets its own rule below; a Palma still gets these numbers (see
+   wave_ms). */
+static int wave_ms_go7(int w) {
     switch (w) {
     case WAVE_A2_REAL: return 103;
     case WAVE_A2:      return 184;
@@ -1245,10 +1414,18 @@ static int wave_ms(int w) {
     case WAVE_REAGL_PLUS: return 349;
     case 10:              return 350;
     case WAVE_GCC16:      return 335;
-    case WAVE_DEEP_GC:    return 533 - (45 - deep_frames()) * 12;   /* deep_cut: 12 ms a frame */
+    case WAVE_DEEP_GC:    return PACE_SLOWEST_MS - (45 - deep_frames()) * 12;   /* deep_cut: 12 ms a frame; PACE_SLOWEST_MS is also the Color 7's ceiling, see pace_pure above */
     default:           return 335;   /* AUTO resolves to GC16 on this file */
     }
 }
+/* The per-profile answer. go7 and palma1 share one table: the Palma restricts itself to
+   {DU, GC16, A2} in ebc_send and that rule is about which waveforms EXIST, not how long they take,
+   so whether these durations hold on Palma glass is recorded nowhere in this tree -- that profile
+   is running on borrowed numbers too, and it is written down here rather than left implied. A
+   Color 7 is the profile where borrowing was never even available: different file, different
+   slots, so the honest figure is a ceiling, labelled as one in stats (pace_ms / pace_c7_cfg). */
+static int cfg_wave_ms_c7 = 0;   /* epd.conf wave_ms_c7: 0 = uncalibrated, keep the ceiling */
+static int wave_ms(int w) { return IS_COLOR7 ? wave_ms_c7(w, cfg_wave_ms_c7) : wave_ms_go7(w); }
 /* Two-tone waveforms drive every pixel to black or white and leave no grey levels behind, so the
    area they touch needs a quality repaint afterwards. Both DU and A2 are two-tone. This used to
    be spelled "wave == WAVE_A2" inline, which silently stopped tracking residue the moment the pen
@@ -2767,7 +2944,7 @@ static void *qcap_thread(void *arg) {
     secure_check_before_use();
     if (secure_guard_on()) { __atomic_store_n(&qcap_state, -1, __ATOMIC_RELEASE); return NULL; }   /* a black picture over a secure window */
     __atomic_fetch_add(&screencaps, 1, __ATOMIC_RELAXED);
-    FILE *f = popen("/system/bin/screencap", "r");
+    FILE *f = popen(SCREENCAP_COMMAND, "r");
     if (f) {
         unsigned int hdr[4];
         if (fread(hdr, 4, 4, f) == 4) {
@@ -4448,6 +4625,7 @@ static void parse_conf(const char *path) {
         else if (!strcmp(k, "hover_warm")) cfg_hover_warm = atoi(v);
         else if (!strcmp(k, "ink_min_ms")) { cfg_ink_min_ms = atoi(v); if (cfg_ink_min_ms < 0) cfg_ink_min_ms = 0; if (cfg_ink_min_ms > 100) cfg_ink_min_ms = 100; }
         else if (!strcmp(k, "ink_flight_ms")) { cfg_flight_ms = atoi(v); if (cfg_flight_ms > 400) cfg_flight_ms = 400; }
+        else if (!strcmp(k, "wave_ms_c7")) { cfg_wave_ms_c7 = atoi(v); if (cfg_wave_ms_c7 < 0) cfg_wave_ms_c7 = 0; if (cfg_wave_ms_c7 > 2000) cfg_wave_ms_c7 = 2000; }   /* 0 = uncalibrated: keep the ceiling. Read docs/GO-COLOR-7.md 20.5 before setting it: this is a colour panel nobody has timed */
         else if (!strcmp(k, "settle_pen_ms")) { cfg_settle_pen_ms = atoi(v); if (cfg_settle_pen_ms < 0) cfg_settle_pen_ms = 0; if (cfg_settle_pen_ms > 2000) cfg_settle_pen_ms = 2000; }
         else if (!strcmp(k, "pen_pause_full")) cfg_pen_pause_full = atoi(v) != 0;
         else if (!strcmp(k, "pen_pause_s")) { cfg_pen_pause_s = atof(v); if (cfg_pen_pause_s < 0) cfg_pen_pause_s = 0; if (cfg_pen_pause_s > 5) cfg_pen_pause_s = 5; }
@@ -4922,6 +5100,7 @@ static void handle_event(const char *line) {
             else if (!cv && cover_sleep_due > 0) { snprintf(hall_burst_desc, sizeof hall_burst_desc, "light sensor"); cover_decide(t, 1); }
         }
     } else if (!strncmp(ev, "SCREEN_ON", 9)) {
+        if (screen_off || sleeping) sleep_art_frozen_at = 0;
         tp_wake("display on");
         if (kgv == 1) skip_swipe_heal();   /* the keyguard came up although skip_swipe is on */
         scr_event_at = now(); state_request("display on");   /* the display-off guess (in_keyguard) checked against the real lock screen */
@@ -5251,7 +5430,7 @@ static void icon_refresh_retry(void) {
 }
 static void begin_wake(double t, const char *why) {
     if (strcmp(why, "cover")) lc_armed = 0;   /* light_cover: only the cover's own opening keeps it */
-    { int c, w; light_want(&c, &w); c = c >= 0 ? (c > 32 ? 32 : c) : 8; if (w > 32) w = 32; write_int(BL_COLD, c); write_int(BL_WARM, w); last_cold_written = c; last_warm_written = w; }   /* light back at the saved level */
+    if (lamp_mine()) { int c, w; light_want(&c, &w); c = c >= 0 ? (c > 32 ? 32 : c) : 8; if (w > 32) w = 32; write_int(BL_COLD, c); write_int(BL_WARM, w); last_cold_written = c; last_warm_written = w; }   /* light back at the saved level */
     /* wake Android and put our own lock screen over the keyguard; the panel stays frozen on
        the sleep image until that lock screen reports itself (LOCK_SHOWN), then one clean redraw */
     sleep_shown = 0; sleeping = 1; wake_at = t; sleep_stage = 0; wake_tries = 0;
@@ -5317,7 +5496,7 @@ static void km_parse(const char *b) {
     unsigned long long us = 0; const char *msg = strchr(b, ';');
     if (!msg || sscanf(b, "%*d,%*u,%llu", &us) != 1) return;
     double ks = us / 1e6;
-    if (strstr(msg, "SET_EBC_SEND_UPDATE")) { km_send_ts = ks; const char *m = strstr(msg, "magic["); if (m) sc_on_send((unsigned)strtoul(m + 6, NULL, 10), ks); }   /* magic = our update_marker */
+    if (strstr(msg, "SET_EBC_SEND_UPDATE")) { km_send_ts = ks; const char *m = strstr(msg, "magic["); if (m) { km_send_marker = (unsigned)strtoul(m + 6, NULL, 10); sc_on_send(km_send_marker, ks); } }   /* magic = our update_marker */
     else if (strstr(msg, "fp9931_display_enable")) km_pmic_on_ts = ks;
     else if (strstr(msg, "fp9931_display_disable")) { km_pmic_off_ts = ks; sc_on_off(ks); }
     else if (strstr(msg, "onyx_epdc_put_last_image")) { km_lastimg_ts = ks; const char *f = strstr(msg, "ion fd["); if (f) km_layer_fb = (uint32_t)strtoul(f + 7, NULL, 10); }
@@ -5364,7 +5543,7 @@ static void cover_tick(double t) {
 static void begin_sleep_for(double t, int purpose) {
     /* the front light goes out the moment a sleep is asked for (cover close, power press, Sleep tile), not when
        Android gets round to it (2026-09-16); wake_release() brings it back */
-    write_int(BL_COLD, 0); write_int(BL_WARM, 0); last_cold_written = 0; last_warm_written = 0;
+    if (lamp_mine()) { write_int(BL_COLD, 0); write_int(BL_WARM, 0); last_cold_written = 0; last_warm_written = 0; }
     /* show the sleep screen; the main loop sleeps / restarts / powers off once that frame is on the panel */
     if (sleep_stage) return;
     if (sleeping && purpose == 1) return;
@@ -5821,13 +6000,44 @@ static void buttons_tick(double t) {
 }
 /* ===================== end buttons ====================== */
 
+static int sleep_art_display_awake(void) {
+    FILE *f = popen("/system/bin/timeout --foreground -s KILL 1 /system/bin/dumpsys power"
+                    " | /system/bin/grep -m1 mWakefulness=", "r");
+    if (!f) return !screen_off;
+    char state[80];
+    int have_state = fgets(state, sizeof state, f) != NULL;
+    pclose(f);
+    return have_state ? strstr(state, "mWakefulness=Awake") != NULL : !screen_off;
+}
+
 static void keys_tick(double t) {
+    if (sleep_art_frozen_at > 0 && !screen_off && !sleeping && t - sleep_art_frozen_at > 5.0) {
+        sleep_art_frozen_at = 0;
+        want_full = 1;
+    }
+    if (sleep_art_requested_at > 0) {
+        double elapsed = t - sleep_art_requested_at;
+        int painted = !strcmp(fg_pkg, SLEEP_ART_PACKAGE) && last_sent >= sleep_art_requested_at;
+        if ((painted && elapsed >= 1.2 && t >= busy_until) || elapsed >= 4.5) {
+            sleep_art_requested_at = 0;
+            // Keep the artwork on the glass while Android draws its power-off animation.
+            if (painted) sleep_art_frozen_at = t;
+            fprintf(stderr, "epdbridge: sleep artwork %s; sleeping Android\n", painted ? "submitted" : "timed out");
+            system("/system/bin/input keyevent KEYCODE_SLEEP >/dev/null 2>&1 &");
+        }
+    }
     /* the power menu opens after two seconds of holding, while the button is still down (2026-09-17:
        it used to wait for the release) */
     if (power_down_at > 0 && !power_menu_fired && t - power_down_at >= 2.0) {
         power_menu_fired = 1;
-        if (screen_off || sleeping) begin_wake(t, "power");
-        system("/system/bin/am start -n com.bookedos.epdsettings/.PowerMenuActivity >/dev/null 2>&1 &"); fprintf(stderr, "epdbridge: held 2 s -> power menu\n");
+        if (sleep_art_power_fd >= 0) {
+            sleep_art_requested_at = 0;
+            system("/system/bin/input keyevent --longpress KEYCODE_POWER >/dev/null 2>&1 &");
+        } else {
+            if (screen_off || sleeping) begin_wake(t, "power");
+            system("/system/bin/am start -n com.bookedos.epdsettings/.PowerMenuActivity >/dev/null 2>&1 &");
+        }
+        fprintf(stderr, "epdbridge: held 2 s -> power menu\n");
     }
     struct input_event ev;
     for (int i = 0; i < n_key_fds; i++) {
@@ -5853,6 +6063,17 @@ static void keys_tick(double t) {
                 else if (ev.value == 0 && power_down_at > 0) {
                     power_down_at = 0;
                     if (power_menu_fired) power_menu_fired = 0;   /* the menu came up while the button was still held (2 s, below); the release does nothing more */
+                    else if (key_fds[i] == sleep_art_power_fd) {
+                        if (!sleep_art_display_awake()) {
+                            sleep_art_requested_at = 0;
+                            system("/system/bin/input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 &");
+                            __atomic_store_n(&poll_scr_want, 1, __ATOMIC_RELEASE);
+                        } else if (sleep_art_requested_at == 0) {
+                            sleep_art_requested_at = now();
+                            system("/system/bin/am start -n " SLEEP_ART_PACKAGE
+                                   "/.SleepScreenActivity >/dev/null 2>&1 &");
+                        }
+                    }
                     /* What the press MEANT is decided by the state when it started, not when it ended. A real
                        power press wakes the panel on the key down, so by the release the screen is already on
                        and "screen_off || sleeping" is false: the wake press was being read as a sleep press and
@@ -6053,6 +6274,24 @@ static void *state_poller(void *a) {
     while (poll_run) {
         java_renderers_tick();
         sleep_timers_tick();
+        if (color7_frontlight) {
+            /* cmd passes its stderr FD to the settings service, which cannot use /dev/kmsg. */
+            FILE *light = popen("/system/bin/timeout --foreground -s KILL 1"
+                                " /system/bin/cmd settings get system screen_brightness 2>/dev/null", "r");
+            if (light) {
+                int level;
+                int valid = fscanf(light, "%d", &level) == 1;
+                int status = pclose(light);
+                static int warned;
+                if (status == 0 && valid && level >= 0 && level <= 255) {
+                    __atomic_store_n(&color7_brightness, level, __ATOMIC_RELAXED);
+                    warned = 0;
+                } else if (!warned) {
+                    warned = 1;
+                    fprintf(stderr, "epdbridge: Color 7 brightness setting unavailable (status %d)\n", status);
+                }
+            }
+        }
         double tp = now();
         int feed = events_seen > 0;
         /* 2026-09-17: "silent for 3 s" is the normal state of an idle reader, the lock screen and the
@@ -6166,6 +6405,7 @@ static void screen_state_tick(void) { SECT("screen_state_tick");
         return;
     }
     if (off != screen_off) {
+        if (!off) sleep_art_frozen_at = 0;
         screen_off = off; fprintf(stderr, "epdbridge: display %s\n", off ? "off, panel frozen" : "on");
         /* Android locks when the screen goes off: the wake redraw is the keyguard, treat it
            as such before the once-a-second focus poll catches up */
@@ -7123,6 +7363,10 @@ static void pen_stats_tick(double t) { SECT("pen_stats_tick");
     PS_L("seg_nofb", plot_seg_nofb); PS_L("seg_nomask", plot_seg_nomask);
     PS_D("fb_writable", fb_writable); PS_D("fb_id", (int)fb_mapped_id);
     PS_D("flight_ms", cfg_flight_ms >= 0 ? cfg_flight_ms : wave_ms(pen_wave()) + 10);
+    /* What a waveform is costed at right now, and whether that is a measurement or a ceiling: on a
+       Color 7 pace_c7_cfg=0 means pace_ms is PACE_C7_CEILING_MS, i.e. uncalibrated, and a session
+       that has run stress_wave should be reporting the figure through wave_ms_c7. */
+    PS_D("pace_ms", wave_ms(pen_wave())); PS_D("pace_c7_cfg", cfg_wave_ms_c7); PS_D("pace_c7_ceiling", PACE_C7_CEILING_MS);
     PS_F("loop_p50", lo50); PS_F("loop_p90", lo90); PS_F("loop_max", lomx);
     PS_D("lat_n", lat_n);
     PS_F("age_p50", la50); PS_F("age_p90", la90); PS_F("age_max", lamx);
@@ -7190,6 +7434,16 @@ static void stress_waveform(int wave, int n) {
     int skipped = 0, errs = 0; double sum = 0, worst = 0;
     int cut_before = read_int("/sys/class/sepdc/debug/cut_frame_num", -1); if (cfg_stress_cut >= 0) cut_set(cfg_stress_cut);
     fprintf(stderr, "epdbridge: stress: %d updates of waveform %d, no pacing (full=%d temp=%d cut=%d flags=0x%x)\n", n, wave, cfg_stress_full, cfg_stress_temp, cfg_stress_cut, cfg_stress_flags);
+    /* This probe drives through eng_ioctl_update(), which is through ebc_send(), which is where the
+       profile clamps live -- so on a Color 7 asking for slot 12 does NOT measure slot 12: the clamp
+       rewrites it to GC16 first, and the run would report GC16's cost under the label "waveform 12".
+       Say so before the run rather than after, because the number that comes out of this loop is the
+       one someone will type into wave_ms_c7 or a table in GO-COLOR-7.md, and a mislabelled duration
+       is worse than a missing one. The offerable slots are exactly the ones production can send, so
+       measuring only those is not a loss -- but it must not be mistaken for the other six. */
+    if (IS_COLOR7 && wave_c7_resolve(wave) != wave)
+        fprintf(stderr, "epdbridge: stress: NOTE waveform %d has no entry on this panel; the clamp will send %d, so this run measures %d and NOT %d\n", wave, wave_c7_resolve(wave), wave_c7_resolve(wave), wave);
+    int rewrote = 0, sent_wave = -1;   /* counted on the single-thread path, where the struct is readable after the ioctl */
     for (int i = 0; i < n; i++) {
         unsigned w = cfg_stress_px ? (unsigned)cfg_stress_px : 200, h = w;
         unsigned l = 60 + (unsigned)(i % 5) * 220, tp = 300 + (unsigned)((i / 5) % 4) * 220;
@@ -7223,6 +7477,7 @@ static void stress_waveform(int wave, int n) {
             pool_submit(l, tp, w, h, wave);
         } else {
             int r = eng_ioctl_update(&u); status_forget();
+            if ((int)u.waveform_mode != wave) { rewrote++; sent_wave = (int)u.waveform_mode; }   /* ebc_send rewrites in place */
             double ms = (now() - t0) * 1000;
             if (r < 0) errs++;
             else if (ms < 20) skipped++;
@@ -7258,6 +7513,7 @@ static void stress_waveform(int wave, int n) {
     if (fd >= 0) { ssize_t rd = read(fd, ue, sizeof ue - 1); if (rd > 0) ue[rd] = 0; close(fd); }
     for (char *c = st; *c; c++) if (*c == '\n') *c = 0;
     for (char *c = ue; *c; c++) if (*c == '\n') *c = 0;
+    if (rewrote) fprintf(stderr, "epdbridge: stress: NOTE the panel never saw waveform %d -- %d of %d updates went out as %d, so the figures above are %d's\n", wave, rewrote, n, sent_wave, sent_wave);
     fprintf(stderr, "epdbridge: stress: panel after: %s\n", st);
     fprintf(stderr, "epdbridge: stress: update_err after: %s\n", ue);
     want_full = 1; dirty = 1; last_frame = now();
@@ -7407,7 +7663,45 @@ static void charger_tick(double t) { SECT("charger_tick");
         fprintf(stderr, "epdbridge: charger change settled: status bar strip painted (rc %d)\n", r);
     }
 }
+/* The front light belongs to us only on a device whose lamp we have measured. GO COLOR 7, measured 2026-12-05 on
+   the unit: onyx_bl_br and onyx_bl_ct (max 32 each) ARE the lamp, and a root write to either lands and shows --
+   but the VENDOR drives them from its own UI, `settings put system screen_brightness` moves them not at all
+   (walked 255, 200, 128, 64, 16, 1: br and ct never budged from 4 and 23), and the node frontlight_tick mirrors,
+   panel0-backlight, is a live node the vendor framework owns: the setting 102 lands there as 13, cold_of_android(13)
+   is 4, and so the bridge sat the lamp at 4 of 32 and pulsed it 4 <-> 17 every few seconds -- the owner saw it as
+   "the light seems to dim quickly". The Go 7 premise (epdbridge.c:6493: panel0-backlight is
+   0..255 "what Android's slider drives (a dead DSI backlight)", so mirroring it into the lamp and
+   writing the setting back is consistent there) simply does not hold here. Until this device's own level
+   source is found, nothing automatic touches the lamp. The brightness and warmth KEYS keep working at 5704 and
+   5712: those read the node and write the node back, and that path was measured good. */
+static int lamp_mine(void) { return !IS_COLOR7; }
 static void frontlight_tick(void) { SECT("frontlight_tick");
+    if (color7_frontlight) {
+        int level = __atomic_load_n(&color7_brightness, __ATOMIC_RELAXED);
+        if (level < 0 && !screen_off && !sleeping) return;
+        int cold = screen_off || sleeping ? 0 : cold_of_android(level);
+        int warm = 0;
+        if (cold) {
+            if (color7_warmth_slider)
+                warm = read_int("/data/user_de/0/com.bookedos.sleepscreen/files/warmth", -1);
+            else
+                warm = -1;
+            if (warm < 0) warm = read_int(WARM_FILE, 0);
+        }
+        if (warm < 0) warm = 0;
+        if (warm > 32) warm = 32;
+        if (cold != last_cold_written) {
+            write_int(BL_COLD, cold);
+            last_cold_written = cold;
+            if (verbose) fprintf(stderr, "epdbridge: Color 7 brightness setting %d -> panel light %d\n", level, cold);
+        }
+        if (warm != last_warm_written) {
+            write_int(BL_WARM, warm);
+            last_warm_written = warm;
+        }
+        return;
+    }
+    if (!lamp_mine()) { static int said; if (!said) { said = 1; fprintf(stderr, "epdbridge: front light left to the device: this model's level source is not measured (the brightness and warmth keys still move it)\n"); } return; }
     int a = read_int(BL_ANDROID, -1);           /* Android brightness, 0..255 */
     bl_pump();
     if (!booted) {                              /* Android drives its backlight to a boot default first; keep the saved level */
@@ -7447,7 +7741,7 @@ static _Atomic unsigned marker = 5000;   /* atomic: the worker and the main loop
 static volatile int stop = 0;
 /* How long to hold off the next update after one is sent. A2 in web mode uses the measured
    gate; everything else keeps the conservative values that never locked the controller. */
-static double wave_gate(int wave) {
+static double wave_gate_go7(int wave) {
     /* While writing, the pen's own waveform is paced by pen_gate_ms, WHATEVER that waveform is.
        This used to test only WAVE_A2, so selecting any other pen waveform fell through to the
        0.75 s catch-all below and made writing four times slower instead of faster: the exact
@@ -7468,6 +7762,21 @@ static double wave_gate(int wave) {
        controller has been wedged by updates landing on a live drive, and 145 ms of margin is worth
        more than 90 ms of latency. Tighten it only with a stall count to back it up. */
     return wave == WAVE_GC16 ? 0.48 : 0.75;
+}
+/* Per profile, like wave_ms. Every figure above is a margin over a measurement taken on the Go 7's
+   own waveform file: 0.24 over a DU of 184 ms, 0.34 over a REGAL of 266 ms, 0.48 over a GC16 of
+   335 ms, 0.75 for everything else. On a Color 7 none of those is supported by anything, and four
+   of them are below the cost this profile reports -- which is the exact shape of the failure the
+   block above describes (a controller locked by an update landing on a live drive). So on that
+   profile the gate is never below the cost the profile reports, plus the 70 ms margin the REGAL row
+   uses. Raising only: a Go 7 keeps every figure above, unchanged. */
+static double wave_gate(int wave) {
+    double g = wave_gate_go7(wave);
+    if (IS_COLOR7) {
+        double c = wave_ms(wave) / 1000.0 + 0.07;
+        if (g < c) g = c;
+    }
+    return g;
 }
 
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
@@ -7898,7 +8207,7 @@ static int screencap_grid2(unsigned char *out, int keep) { SECT("screencap_grid2
     secure_check_before_use();
     if (secure_guard_on()) return 0;   /* secure_guard: over a screenshot-forbidding window the picture is black, so there is none */
     __atomic_fetch_add(&screencaps, 1, __ATOMIC_RELAXED);
-    FILE *f = popen("/system/bin/screencap", "r"); if (!f) return 0;
+    FILE *f = popen(SCREENCAP_COMMAND, "r"); if (!f) return 0;
     unsigned int hdr[4]; if (fread(hdr, 4, 4, f) != 4) { pclose(f); return 0; }
     unsigned w = hdr[0], h = hdr[1]; int land = (w == SCREEN_H && h == SCREEN_W), rot = PANEL_ROT;
     if (!(w == SCREEN_W && h == SCREEN_H) && !land) { pclose(f); return 0; }
@@ -8030,7 +8339,7 @@ static int detect_region(void) { SECT("detect_region");
     if (secure_guard_on() && !own_ui) return detect_region_fb();   /* secure_guard: the screencap would call the app's black box a change */
     double t0 = now();
     __atomic_fetch_add(&screencaps, 1, __ATOMIC_RELAXED);
-    FILE *f = popen("/system/bin/screencap", "r"); if (!f) return 1;
+    FILE *f = popen(SCREENCAP_COMMAND, "r"); if (!f) return 1;
     unsigned int hdr[4]; if (fread(hdr, 4, 4, f) != 4) { pclose(f); return 1; }
     /* screencap returns the picture as the user sees it: 1680x1264 in landscape, upside down at 180. The block grid
        is kept in PANEL blocks (the framebuffer detector shares prev_blk), so each logical block is stored where it
@@ -9974,6 +10283,7 @@ static void sc_tick(double t) {
    field's edge, the battery and the sleep screen blink. The status line's ghost came largely from its 80 % alpha and double
    shadow, both gone (tools/patch-systemui-indication.py, overlays/booxos-systemui-cp4a). */
 static int refresh_rect(int wave, int full, unsigned left, unsigned top, unsigned width, unsigned height) {
+    if (sleep_art_frozen_at > 0) return -3;
     if (cfg_kg_clean && in_keyguard && !kg_cleaning && !full && wave_two_tone(wave) && !night_theme_now() && width && height) {
         if (!kg_clean_at) { kg_l = left; kg_t = top; kg_r = left + width; kg_b = top + height; }
         else { if (left < kg_l) kg_l = left; if (top < kg_t) kg_t = top; if (left + width > kg_r) kg_r = left + width; if (top + height > kg_b) kg_b = top + height; }
@@ -10328,6 +10638,25 @@ static int open_all(void) {
    atomic commit), then the FULL GC16 update, checked against the panel supply in the kernel log and resent if cut.
    FRAME_PROBE=1: stop before taking the CRTC (a dry run for a running Android, where SurfaceFlinger holds it). */
 static int km_fd = -1;
+/* How many other bridge processes are up. Matched on /proc/<pid>/comm, not on the command line: the
+   `su -c` one-liner that runs --frame over adb mentions "epdbridge --frame" in its argv, so a command-line
+   search counts itself (docs/GO-COLOR-7.md 27.4, the same trap as pgrep -f epdbridge.c7 killing its own
+   shell). The newline comm keeps is stripped, which is what made that earlier count read zero. */
+static int other_bridges(void) {
+    DIR *d = opendir("/proc"); if (!d) return 0;
+    struct dirent *e; int n = 0;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] < '0' || e->d_name[0] > '9') continue;
+        if ((pid_t)strtol(e->d_name, NULL, 10) == getpid()) continue;
+        char path[320], c[64] = {0}; snprintf(path, sizeof path, "/proc/%s/comm", e->d_name);   /* 320, not 64: d_name is NAME_MAX long and gcc says so, and the warning baseline this repo carries is 95 */
+        int f = open(path, O_RDONLY | O_CLOEXEC); if (f < 0) continue;
+        int r = read(f, c, sizeof c - 1); close(f); if (r <= 0) continue;
+        c[r] = 0; while (r > 0 && (c[r - 1] == '\n' || c[r - 1] == '\r')) c[--r] = 0;
+        if (!strcmp(c, "epdbridge") || !strcmp(c, "epdbridge.c7") || !strcmp(c, "epdbridge.new")) n++;
+    }
+    closedir(d);
+    return n;
+}
 static void km_drain(void) {
     if (km_fd < 0) { km_fd = open("/dev/kmsg", O_RDONLY | O_NONBLOCK | O_CLOEXEC); if (km_fd < 0) return; lseek(km_fd, 0, SEEK_END); }
     char b[1024]; int n, guard = 0;
@@ -10654,7 +10983,7 @@ static int off_theme_light_file(double wait) {
     return !strncmp(w, "light", 5);
 }
 static int frame_main(const char *path, int wait_epdc) {
-    if (IS_PALMA) return 1;   /* Go 7 hardware only (device profile) */
+    if (IS_PALMA) return 1;   /* Palma1 is a different machine (1648x824) and this path has never been run on one; the Go 7 and the Color 7 share it, each with its own confirmation (see the ok==1 rules below) */
     frame_path = path;
     int probe = getenv("FRAME_PROBE") != NULL; fb_debug = getenv("FB_DEBUG") != NULL;
     for (int i = 0; i < 100 && open_all() < 0; i++) { if (ebc >= 0) close(ebc); if (drm >= 0) close(drm); ebc = drm = -1; usleep(100000); }
@@ -10689,27 +11018,62 @@ static int frame_main(const char *path, int wait_epdc) {
     { double w0 = now(); km_drain(); while (km_pmic_on_ts > km_pmic_off_ts && now() - w0 < 3.0) { usleep(100000); km_drain(); } }
     uint32_t pl[4]; int npl = src == 2 ? own_planes(pl, 4) : 0;
     int attempts = src == 2 ? npl + 1 : 3, ok = 0; uint32_t last_plane = 0;
+    /* Measured once, at the point where an echo could still be somebody else's: a daemon that starts
+       halfway through is not going to make an already-accepted marker any less ours. */
+    int others = IS_COLOR7 ? other_bridges() : 0, ambiguous = 0;
+    if (others) fprintf(stderr, "epdbridge: --frame: %d other epdbridge process(es) running: every bridge numbers its\n"
+                                "  updates from 5000, so a driver echo of our number may not be our update. This run will\n"
+                                "  not claim a confirmation; stop the daemon (pkill -x epdbridge.c7) for a readable answer.\n", others);
     long f0 = ebc_frames();
-    for (int a = 0; a < attempts && ok != 1; a++) {
+    for (int a = 0; a < attempts && ok != 1 && !ambiguous; a++) {   /* ambiguous stays: resending cannot make an echo any more ours */
         km_drain(); double on0 = km_pmic_on_ts; long fa = ebc_frames(); int r; const char *how;
+        unsigned sent_marker = 0, echo_before = km_send_marker;   /* what the driver has to echo back for this attempt to be believed (Color 7), and what it had echoed already */
         if (src == 2 && a < npl) { r = own_commit(pl[a], last_plane && last_plane != pl[a] ? last_plane : 0); if (r == 0) last_plane = pl[a]; how = "commit"; }
-        else { r = final_update(ebc); how = "ioctl"; fprintf(stderr, "epdbridge: --frame: ioctl update sent (rc %d%s)\n", r, r < 0 ? strerror(errno) : ""); }
+        else { r = final_update(ebc); sent_marker = marker; how = "ioctl"; fprintf(stderr, "epdbridge: --frame: ioctl update sent (rc %d%s)\n", r, r < 0 ? strerror(errno) : ""); }
         if (r < 0) continue;
         double sent = now(); ok = 2;
         while (now() - sent < 2.5) {
             usleep(50000); km_drain();
+            /* GO COLOR 7, measured 2026-12-05 (docs/GO-COLOR-7.md 27): the supply edge below cannot exist on this
+               board. The driver it runs logs fp9931_display_enable/disable and fp9931 is not this panel's PMIC
+               (this one is a MAX17135), so those two lines never appear here and the gate below could never be
+               satisfied however well the glass were driven -- every real write was reported "sent, not confirmed".
+               What this kernel does log, and logs for nobody else (12 s idle and 20 s of swiping through ko Reader
+               logged none, our three sends logged three), is our own marker coming back: epdc_ioctl stamps the
+               request's update_marker as magic[N]. So on this device the honest rung is "the panel driver took our
+               update"; nothing here claims the glass finished, because no per-update completion edge is readable
+               (27.3: all_frames_completed stuck 0, update_snapshot write-only, submit_upd_work denied, and
+               waveform_clean_work_handler also fires in idle, so it cannot be paired to a send). */
+            if (IS_COLOR7) {
+                /* A fresh echo AND our number: `marker` starts at 5000 in every process, so a daemon running
+                   beside this one could be answering its own 5001 while we wait for ours. Requiring that the
+                   echo moved removes an answer that was already on the ring before we sent, which is the bulk of
+                   that window; it does not remove it entirely, so --frame on this device is meant to be run with
+                   the daemon stopped (as the boot and charger paths do), and a --frame run by hand over adb
+                   should stop it first. */
+                if (sent_marker && km_send_marker == sent_marker && km_send_marker != echo_before) {
+                    if (others) { ambiguous = 1; break; }   /* the echo is real, whose it is is not knowable */
+                    ok = 1; fprintf(stderr, "epdbridge: --frame: %s %d: the driver took our update (magic[%u], %ld panel frames)\n", how, a + 1, km_send_marker, ebc_frames() - fa); break;
+                }
+                continue;
+            }
             if (km_pmic_on_ts > on0 && km_pmic_off_ts > km_pmic_on_ts) {
                 double held = km_pmic_off_ts - km_pmic_on_ts;
                 fprintf(stderr, "epdbridge: --frame: %s %d: panel supply on for %.3f s, %ld panel frames%s\n", how, a + 1, held, ebc_frames() - fa, held < 0.45 ? " (cut)" : "");
                 ok = held < 0.45 ? 0 : 1; break;
             }
         }
-        if (ok == 2) fprintf(stderr, "epdbridge: --frame: %s %d: supply %s, %ld panel frames\n", how, a + 1, km_pmic_on_ts > on0 ? "on and still on" : "never switched on", ebc_frames() - fa);
+        if (ok == 2 && !ambiguous) fprintf(stderr, "epdbridge: --frame: %s %d: %s, %ld panel frames\n", how, a + 1,
+            IS_COLOR7 ? "no echo of our marker from the driver" : km_pmic_on_ts > on0 ? "supply on and still on" : "supply never switched on", ebc_frames() - fa);
         if (ok == 2 && km_pmic_on_ts > on0 && ebc_frames() - fa >= 20) ok = 1;   /* on, not yet off, and driving */
         if (ok != 1) { double w0 = now(); while (km_pmic_on_ts > km_pmic_off_ts && now() - w0 < 3.0) { usleep(100000); km_drain(); } }   /* let it go off before the next try */
     }
     long f1 = ebc_frames();
-    fprintf(stderr, "epdbridge: --frame %s: %s (panel frames %ld -> %ld)\n", path, ok == 1 ? "on the panel" : ok == 2 ? "sent, not confirmed" : "FAILED", f0, f1);
+    /* "on the panel" is only said where the drive itself was observed. On the Color 7 the most that was
+       observed is that the kernel accepted the update, so that is what is said. */
+    fprintf(stderr, "epdbridge: --frame %s: %s (panel frames %ld -> %ld)\n", path,
+        ok == 1 ? (IS_COLOR7 ? "taken by the panel driver (the drive itself is not measurable on this board)" : "on the panel")
+                : ok == 2 ? "sent, not confirmed" : "FAILED", f0, f1);
     if (frame_charging && ok != 0) {   /* the line's child keeps the display open; the parent returns the frame's result */
         frame_src = src; frame_plane = last_plane;
         fflush(stderr);
@@ -11000,6 +11364,8 @@ static int abox_send_glow(void) {
 int main(int argc, char **argv) {
     { const char *forced = NULL; for (int i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], "--device")) forced = argv[i + 1];
       device_profile_select(forced); }   /* before anything touches hardware, the helpers included */
+    color7_frontlight = IS_COLOR7 && getenv("EPDBRIDGE_COLOR7_FRONTLIGHT") != NULL;
+    color7_warmth_slider = color7_frontlight && getenv("EPDBRIDGE_COLOR7_WARMTH_SLIDER") != NULL;
     rect_w = rw = SCREEN_W; rect_h = rh = SCREEN_H; lf_w = SCREEN_W; lf_h = SCREEN_H;
     if (IS_PALMA) rot_off = 3;
     if (argc >= 2 && !strcmp(argv[1], "--drm-props")) return drm_props_main();

@@ -47,9 +47,24 @@ PURE = {   # package: (path in site-packages, version, licence file in its dist-
     "docopt": (["docopt.py"], "0.6.2", "docopt-0.6.2.dist-info/licenses"),
     "colorama": (["colorama"], "0.4.6", "colorama-0.4.6.dist-info/licenses"),
 }
-LIBUSB = [Path("/opt/homebrew/Cellar/libusb/1.0.30/lib/libusb-1.0.0.dylib"),     # arm64
-          Path("/usr/local/Cellar/libusb/1.0.30/lib/libusb-1.0.0.dylib")]        # x86_64
-LIBUSB_COPYING = Path("/opt/homebrew/Cellar/libusb/1.0.30/COPYING")
+# The two Homebrew prefixes a machine has when it stages the kit for both kinds of Mac. Either path may
+# be pointed elsewhere with BOOKEDOS_LIBUSB_ARM64 / BOOKEDOS_LIBUSB_X86_64 (and the licence file with
+# BOOKEDOS_LIBUSB_COPYING), which is how an Apple-silicon-only box stages the pair: /usr/local does not
+# exist there and cannot be created without sudo. **This moves a location, not a guarantee** -- the file
+# found at whatever path is still put through every check that was there before: `lipo -archs` over both
+# must come back exactly [arm64, x86_64], the install name rewritten, the fat output re-signed, and any
+# dependency outside /usr/lib, /System/Library and @rpath rejects the stage. On 2026-12-05 the x86_64
+# side came from Homebrew's own bottle for libusb 1.0.30 (tag `sonoma`, the last x86_64 macOS build of
+# it), downloaded from ghcr.io and verified against the sha256 that formulae.brew.sh publishes for that
+# file -- the same artefact an Intel Homebrew would have installed, just not installed into /usr/local.
+def _libusb_path(which, fallback):
+    return Path(os.environ.get(f"BOOKEDOS_LIBUSB_{which}", fallback))
+
+
+LIBUSB = [_libusb_path("ARM64", "/opt/homebrew/Cellar/libusb/1.0.30/lib/libusb-1.0.0.dylib"),   # arm64
+          _libusb_path("X86_64", "/usr/local/Cellar/libusb/1.0.30/lib/libusb-1.0.0.dylib")]    # x86_64
+LIBUSB_COPYING = Path(os.environ.get("BOOKEDOS_LIBUSB_COPYING",
+                                     "/opt/homebrew/Cellar/libusb/1.0.30/COPYING"))
 PYTHONS = {"macos-arm64": Path.home() / ".local/share/uv/python/cpython-3.12.13-macos-aarch64-none",
            "macos-x86_64": Path.home() / ".local/share/uv/python/cpython-3.12.13-macos-x86_64-none"}
 # Windows: python.org's embeddable CPython (no install, no PATH change) and Zadig (libwdi, GPL-3.0) for the one-time

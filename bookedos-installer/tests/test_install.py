@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """install.Writer on a pretend device: write order, read-back, logged intents, erase verification, misc
 composition, and the final verification catching a changed protected partition (fast, shipped)."""
+import hashlib
+import io
+import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 import devstate as D  # noqa: E402
+import color7 as C  # noqa: E402
 import gptcheck as G  # noqa: E402
 import install as I  # noqa: E402
 import txlog as T  # noqa: E402
@@ -48,6 +53,106 @@ class FakePlan:
         return bytes([7]) * n if name == "x" else bytes([9]) * n
 
 
+class Color7Boot(unittest.TestCase):
+    def test_android17_upgrade_requires_the_diagnostic_boot(self):
+        diagnostic = b"d" * 512
+        diagnostic_sha = hashlib.sha256(diagnostic).hexdigest()
+        partition = {"offset": 512, "size": 512}
+        with patch.object(C, "ANDROID17_BOOT_SHA", diagnostic_sha):
+            self.assertEqual(
+                C.check_live_boot(Dev(bytearray(512) + diagnostic), partition, "", False,
+                                  android17_upgrade=True),
+                diagnostic_sha,
+            )
+            with self.assertRaisesRegex(ValueError, "requires the verified Color 7 diagnostic boot_a"):
+                C.check_live_boot(Dev(bytearray(1024)), partition, "", False, android17_upgrade=True)
+
+    def test_trial_requires_clean_boot_and_restore_preserves_either_known_image(self):
+        clean, captured = b"a" * 512, b"b" * 512
+        clean_sha = hashlib.sha256(clean).hexdigest()
+        captured_sha = hashlib.sha256(captured).hexdigest()
+        partition = {"offset": 512, "size": 512}
+        clean_device = Dev(bytearray(512) + clean)
+        captured_device = Dev(bytearray(512) + captured)
+        unknown_device = Dev(bytearray(1024))
+        with patch.object(C, "STOCK_BOOT_SHA", clean_sha):
+            self.assertEqual(C.check_live_boot(clean_device, partition, captured_sha, False), clean_sha)
+            self.assertEqual(C.check_live_boot(clean_device, partition, captured_sha, True), clean_sha)
+            self.assertEqual(C.check_live_boot(captured_device, partition, captured_sha, True), captured_sha)
+            with self.assertRaisesRegex(ValueError, "requires the unmodified BOOX"):
+                C.check_live_boot(captured_device, partition, captured_sha, False)
+            for restoring in (False, True):
+                with self.assertRaises(ValueError):
+                    C.check_live_boot(unknown_device, partition, captured_sha, restoring)
+
+
+class Color7FreshInstall(unittest.TestCase):
+    def test_android17_install_saves_stock_boot_and_restore_replaces_diagnostic_boot(self):
+        clean = b"c" * 512
+        diagnostic = b"d" * 512
+        stock_super = b"s" * 512
+        android_super = b"a" * 512
+        vbmeta = b"v" * 512
+        metadata = b"m" * 512
+        misc = b"q" * 512
+        digest = lambda data: hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as work:
+            backup = Path(work) / "backup"
+            stock = backup / "first"
+            package = Path(work) / "package"
+            stock.mkdir(parents=True)
+            package.mkdir()
+            (package / "super.img").write_bytes(android_super)
+            originals = {"super": stock_super, "vbmeta_a": vbmeta, "metadata": metadata, "misc": misc}
+            for name, data in originals.items():
+                (stock / f"{name}.img").write_bytes(data)
+            (backup / "verified-manifest.json").write_text(json.dumps({
+                "images": {f"{name}.img": {"sha256": digest(data)} for name, data in originals.items()},
+            }))
+            gpt = {"by_name": {name: {"size": 512, "offset": 512}
+                               for name in (*originals, "boot_a", "userdata")}}
+            support = {"vbmeta": vbmeta, "metadata": metadata, "boot_a": diagnostic}
+            connection = Dev(bytearray(512) + clean)
+            writer = MagicMock()
+            with patch.multiple(C, SUPER_SIZE=512, HEAD_SIZE=512, BOOT_SIZE=512, STOCK_BOOT_SHA=digest(clean),
+                                ANDROID17_BOOT_SHA=digest(diagnostic),
+                                SUPPORT={"vbmeta": (512, digest(vbmeta)), "metadata": (512, digest(metadata))}), \
+                    patch.object(C, "package_pin", return_value=(None, C.ANDROID17_SYSTEM_SHA, digest(android_super), None)), \
+                    patch.object(C.install, "Writer", return_value=writer):
+                C.write_trial(connection, gpt, backup, package, support, {"boot_a": digest(clean)},
+                              False, lambda _: None)
+                self.assertEqual((backup / C.STOCK_BOOT_RECOVERY_FILE).read_bytes(), clean)
+                writer.write_partition.assert_any_call("boot_a", diagnostic)
+                writer.verify_protected.assert_called_once_with({
+                    "boot_a": digest(diagnostic), "super": digest(android_super),
+                    "vbmeta_a": digest(vbmeta), "metadata": digest(metadata),
+                })
+                self.assertFalse((backup / "color7-write-incomplete").exists())
+
+                writer.reset_mock()
+                def interrupt_boot(name, _data):
+                    if name == "boot_a":
+                        raise OSError("interrupted boot write")
+
+                writer.write_partition.side_effect = interrupt_boot
+                with self.assertRaisesRegex(OSError, "interrupted"):
+                    C.write_trial(connection, gpt, backup, package, support, {},
+                                  False, lambda _: None)
+                self.assertEqual((backup / "color7-write-incomplete").read_bytes(), b"install-android17\n")
+                with self.assertRaises(ValueError):
+                    C.check_live_boot(Dev(bytearray(1024)), gpt["by_name"]["boot_a"], "", True,
+                                      android17_recovery=True)
+                C.check_live_boot(Dev(bytearray(1024)), gpt["by_name"]["boot_a"], "", True,
+                                  android17_recovery=True, interrupted_boot_write=True)
+
+                writer.reset_mock(side_effect=True)
+                C.write_trial(connection, gpt, backup, None, {}, {"boot_a": digest(diagnostic)},
+                              True, lambda _: None)
+                writer.write_partition.assert_any_call("boot_a", clean)
+                self.assertEqual(writer.verify_protected.call_args.args[0]["boot_a"], digest(clean))
+                self.assertFalse((backup / "color7-write-incomplete").exists())
+
+
 class Writer(unittest.TestCase):
     def setUp(self):
         self.disk = make_disk(PARTS)
@@ -63,6 +168,21 @@ class Writer(unittest.TestCase):
         recs = T.Log.load(self.log.path)
         self.assertEqual([r["what"] for r in recs if r["phase"] == "intent"], ["x@0", "lp-head@0"])
         self.assertEqual(set(T.Log.state(recs).values()), {"verified"})
+
+    def test_full_partition_file_publishes_super_header_last(self):
+        w = I.Writer(Dev(self.disk), self.gpt, None, self.log, "_a")
+        entry = self.gpt["by_name"]["super"]
+        data = b"\x01" * 512 + b"\x02" * (entry["size"] - 512)
+        w.write_partition_file("super", io.BytesIO(data), header_bytes=512)
+        self.assertEqual(self.disk[entry["offset"]:entry["offset"] + entry["size"]], data)
+        records = T.Log.load(self.log.path)
+        self.assertEqual([r["what"] for r in records if r["phase"] == "intent"], ["super@512", "super@0"])
+
+    def test_full_partition_file_rejects_wrong_size_without_writing(self):
+        w = I.Writer(Dev(self.disk), self.gpt, None, self.log, "_a")
+        with self.assertRaises(I.InstallError):
+            w.write_partition_file("super", io.BytesIO(b"\x01" * 512), header_bytes=512)
+        self.assertEqual(T.Log.load(self.log.path), [])
 
     def test_bad_readback_stops_with_intent_only(self):
         base = self.gpt["by_name"]["super"]["offset"]

@@ -1,0 +1,27 @@
+# Android 17 bring-up uses a dedicated SELinux domain for the display bridge.
+service gocolor7-epdbridge /system/bin/epdbridge --device gocolor7
+    class late_start
+    user root
+    group root graphics
+    setenv EPDBRIDGE_ANDROID_POWER 1
+    seclabel u:r:gocolor7_epdbridge:s0
+    stdio_to_kmsg
+    disabled
+
+on early-init
+    setprop sys.gocolor7.composer_restart pending
+
+on property:sys.boot_completed=1 && property:sys.gocolor7.composer_restart=pending
+    # The first composer session rejects source-split commits on this stock vendor.
+    # SurfaceFlinger's restart can cause another boot-complete event in this boot.
+    setprop sys.gocolor7.composer_restart requested
+    restart --only-if-running vendor.qti.hardware.display.composer
+
+on property:init.svc.vendor.qti.hardware.display.composer=restarting && property:sys.gocolor7.composer_restart=requested
+    setprop sys.gocolor7.composer_restart restarting
+
+on property:init.svc.vendor.qti.hardware.display.composer=running && property:sys.gocolor7.composer_restart=restarting
+    setprop sys.gocolor7.composer_restart done
+
+on property:sys.boot_completed=1 && property:sys.gocolor7.composer_restart=done
+    start gocolor7-epdbridge
