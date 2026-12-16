@@ -39,7 +39,21 @@ if ! command -v adb >/dev/null 2>&1; then
     done
 fi
 command -v adb >/dev/null 2>&1 || { echo "!! adb not on PATH"; exit 1; }
-adb get-state >/dev/null 2>&1 || { echo "!! no device on the bus (adb devices)"; exit 1; }
+SERIAL=$(adb get-serialno) || exit 1
+[ -n "$SERIAL" ] && [ "$SERIAL" != unknown ] || { echo "!! connect one device with USB debugging"; exit 1; }
+adb() { command adb -s "$SERIAL" "$@"; }
+adb get-state >/dev/null 2>&1 || { echo "!! authorize USB debugging on the device"; exit 1; }
+MODEL=$(adb shell getprop ro.product.model | tr -d '\r')
+DEVICE=$(adb shell getprop ro.product.device | tr -d '\r')
+if [ "$MODEL" != GoColor7 ] || [ "$DEVICE" != GoColor7 ]; then
+    echo "!! expected a BOOX Go Color 7 Gen 1, detected model '$MODEL' and device '$DEVICE'"
+    exit 1
+fi
+ROOT_ID=$(adb shell "su -c 'id -u && id -Z'" | tr -d '\r')
+[ "$ROOT_ID" = "$(printf '0\nu:r:magisk:s0')" ] || {
+    echo "!! grant Magisk root to the ADB shell on the device"
+    exit 1
+}
 S() { adb shell "su -c \"$*\"" 2>&1 | tr -d '\r'; }
 # Starting the bridge is followed on this unit by a transport hiccup - the poll shows exactly one
 # "no devices/emulators found" second about three seconds after a launch, then recovery. Anything that
@@ -147,18 +161,19 @@ case "${1:-}" in
     # already up (and, above, for one running the replaced inode).
     WAS=$(running_bin)
     case "$WAS" in
-    none) echo "!! nothing running - the launch did not take" ;;
+    none) echo "!! nothing running - the launch did not take"; exit 1 ;;
     installed:*) echo "running: $(S2 "ps -o pid,etime,args -p ${WAS#installed:} | tail -1")  [$DEV_BIN]" ;;
-    *) echo "!! running: $WAS - not the binary this repo built" ;;
+    *) echo "!! running: $WAS - not the binary this repo built"; exit 1 ;;
     esac
     echo "context: $(S2 "cat /proc/\$(pgrep -x epdbridge.c7 | head -1)/attr/current")"
     W=$(S2 "cat $PIDF 2>/dev/null")
     if ! adb get-state >/dev/null 2>&1; then
         echo "!! the device dropped off adb during --start: nothing here is known to be running"
+        exit 1
     else
         A=$(alive)
         case "$A" in
-        ''|0) echo "!! supervisor: NOT running after 3 tries (pid ${W:-none}) - the daemon will not be restarted if it dies" ;;
+        ''|0) echo "!! supervisor: NOT running after 3 tries (pid ${W:-none}) - the daemon will not be restarted if it dies"; exit 1 ;;
         *) echo "supervisor: pid $W running" ;;
         esac
     fi
@@ -177,24 +192,43 @@ case "${1:-}" in
 esac
 
 [ -f "$BIN_SRC" ] || { echo "!! $BIN_SRC missing - build it first (docs/BUILD.md, podman recipe)"; exit 1; }
+for f in service.sh supervise.sh; do sh -n "$D/$f" || exit 1; done
 SRC_SHA=$(sha "$BIN_SRC")
+[ "${#SRC_SHA}" -eq 64 ] || { echo "!! could not hash the bridge binary"; exit 1; }
 echo "== staging  binary $(wc -c <"$BIN_SRC" | tr -d ' ') bytes  sha ${SRC_SHA%% *}"
 
-adb push "$BIN_SRC" /data/local/tmp/epdbridge.c7.new >/dev/null
-S "mkdir -p $DEV_DIR"
-adb push "$D/module.prop" "$D/service.sh" "$D/supervise.sh" /data/local/tmp/ >/dev/null
-S "mkdir -p $DEV_DIR; mv -f /data/local/tmp/epdbridge.c7.new $DEV_BIN; chmod 755 $DEV_BIN"
-S "mkdir -p $MOD; mv -f /data/local/tmp/module.prop /data/local/tmp/service.sh /data/local/tmp/supervise.sh $MOD/"
-# root-owned: adb push lands the files as shell, and a boot script that shell can rewrite is a
-# local root path we would be handing to any adb session.
-S "chown -R 0:0 $MOD $DEV_DIR; chmod 755 $MOD/service.sh $MOD/supervise.sh; chmod 644 $MOD/module.prop; chmod 755 $DEV_BIN"
+STAGE=$(adb shell 'mktemp -d /data/local/tmp/gocolor7.XXXXXXXX' | tr -d '\r')
+case "$STAGE" in
+    /data/local/tmp/gocolor7.[a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9]) ;;
+    *) echo "!! could not create a staging directory on the device"; exit 1 ;;
+esac
+trap 'adb shell "rm -rf $STAGE" >/dev/null 2>&1 || :' EXIT
+adb push "$BIN_SRC" "$D/module.prop" "$D/service.sh" "$D/supervise.sh" "$STAGE/" >/dev/null
+# Copy into a root-only directory, validate there, then publish the service script last.
+adb shell "su -c '
+    set -e
+    umask 077
+    mkdir -p $DEV_DIR $MOD
+    tmp=\$(mktemp -d $DEV_DIR/stage.XXXXXXXX)
+    trap \"rm -rf \$tmp\" EXIT
+    cp $STAGE/epdbridge.new $STAGE/module.prop $STAGE/service.sh $STAGE/supervise.sh \$tmp/
+    [ \"\$(sha256sum \$tmp/epdbridge.new | cut -d \" \" -f1)\" = $SRC_SHA ]
+    sh -n \$tmp/service.sh
+    sh -n \$tmp/supervise.sh
+    chmod 755 \$tmp/epdbridge.new \$tmp/service.sh \$tmp/supervise.sh
+    chmod 644 \$tmp/module.prop
+    mv -f \$tmp/epdbridge.new $DEV_BIN
+    mv -f \$tmp/module.prop \$tmp/supervise.sh $MOD/
+    mv -f \$tmp/service.sh $MOD/service.sh
+'" || { echo "!! could not stage the display bridge"; exit 1; }
 
 DEV_SHA=$(S "sha256sum $DEV_BIN" | cut -c1-64)
 [ "$DEV_SHA" = "$SRC_SHA" ] || { echo "!! the binary on the device ($DEV_SHA) is not the one this repo built ($SRC_SHA)"; exit 1; }
 echo "== verified on device: sha matches, 755, at $DEV_BIN"
-for f in service.sh supervise.sh; do sh -n "$D/$f" || { echo "!! $f does not parse"; exit 1; }; done
 echo "== both boot scripts parse on the host; module: $(S "cat $MOD/module.prop" | head -2 | tr '\n' ' ')"
-S "sh -n $MOD/service.sh && sh -n $MOD/supervise.sh" && echo "== and they parse under the device's own toybox sh"
+PARSED=$(S "sh -n $MOD/service.sh && sh -n $MOD/supervise.sh && echo parsed")
+[ "$PARSED" = parsed ] || { echo "!! device script check failed: $PARSED"; exit 1; }
+echo "== both boot scripts parse on the device"
 # NOTE: this reads the *output*, not the exit status - S() pipes through tr, so $? there is tr's
 # and would report a marker that does not exist.
 MARK=$(S "ls $MOD/disable $MOD/remove 2>/dev/null")

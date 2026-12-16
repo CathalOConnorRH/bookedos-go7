@@ -10,11 +10,12 @@
   <a href="https://github.com/sponsors/bookedos">Sponsor</a>
 </p>
 
-BookedOS is a free, open source Android 17 system for e-ink devices, built on LineageOS. **This repository is
-BookedOS for the Boox Go 7** (7-inch, monochrome). Each supported device has its own repository under
-[github.com/bookedos](https://github.com/bookedos); the Boox Palma follows. It replaces the device's stock software with a display engine that owns every screen refresh, its own Notes,
-Reader and Keyboard, and everyday apps drawn for a black and white page. It needs no Google account and updates
-itself with signed releases.
+BookedOS is a free, open source Android 17 system for e-ink devices, built on LineageOS.
+**The main release targets the monochrome Boox Go 7.** This fork also contains an
+[Android 17 test build for the Go Color 7 Gen 1](docs/GO-COLOR-7-ANDROID17-HANDOFF.md).
+The monochrome release replaces the device's stock software with a display engine that owns
+every screen refresh, its own Notes, Reader and Keyboard, and everyday apps drawn for
+a black and white page. It needs no Google account and updates itself with signed releases.
 
 ## What is inside
 
@@ -75,8 +76,15 @@ Calculator, Clock and Blocker are the apps' own screen renders at the Go 7's siz
 | Device | Status |
 |---|---|
 | Boox Go 7 (7-inch, second generation) | Supported |
+| BOOX Go Color 7 Gen 1 (64 GB) | Android 17 with Google apps, verified on BOOX build 9661 |
 
 ## Install
+
+For **Go Color 7 Gen 1**, use the separate [Color 7 installer instructions](bookedos-installer/README.md#go-color-7-gen-1-on-android-17).
+The [Android 17 handoff](docs/GO-COLOR-7-ANDROID17-HANDOFF.md) records what passed on hardware,
+how to find the share bundle, and what remains to test.
+
+### Monochrome Go 7
 
 Read [docs/INSTALL.md](docs/INSTALL.md) all the way through first. In short: download the newest Go 7 installer from
 the [releases page](https://github.com/bookedos/bookedos-go7/releases) and choose Install BookedOS. It backs up the whole device first, then erases it.

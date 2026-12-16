@@ -120,6 +120,22 @@ class Writer:
             raise InstallError(f"{name}: image larger than the partition")
         self._write(name, e["offset"], data.ljust(e["size"], b"\0") if len(data) % 512 else data)
 
+    def write_partition_file(self, name, stream, header_bytes=0, progress=lambda *_: None):
+        """Write and read back a full-sized partition image, publishing its header last."""
+        entry = self.by[name]
+        size = entry["size"]
+        if stream.seek(0, os.SEEK_END) != size or header_bytes % 512 or not 0 <= header_bytes <= size:
+            raise InstallError(f"{name}: image size or header range differs from the partition")
+        for start, end in ((header_bytes, size), (0, header_bytes)):
+            for pos in range(start, end, STEP):
+                length = min(STEP, end - pos)
+                stream.seek(pos)
+                data = stream.read(length)
+                if len(data) != length:
+                    raise InstallError(f"{name}: source image ended during write")
+                self._write(f"{name}@{pos}", entry["offset"] + pos, data)
+                progress(length)
+
     def _wipe_plan(self, size):
         """The blocks read back after a wipe: the first 2 GB and the last, where the file system keeps its tables, in
         full, and 64 MB of every GB between, so the check takes minutes rather than half an hour."""

@@ -16,6 +16,7 @@ case $D in
   booxos-launcher) APK=BooxOsLauncherOverlay.apk; EXTRA="";;   # never -I the launcher: an overlaid layout naming its ids crashed it (2026-10-12)
   booxos-settings) APK=BooxOsSettingsOverlay.apk; EXTRA="";;
   booxos-rotation) APK=BooxOsRotationOverlay.apk; EXTRA="";;
+  gocolor7-sleep) APK=BookedColor7SleepOverlay.apk; EXTRA=""; BASE=${COLOR7_FRAMEWORK_RES:?Set COLOR7_FRAMEWORK_RES to the Color 7 Android 17 framework-res.apk};;
   # CP4A (QPR2, Pixel UI) only: linked against CP4A's own framework-res for the same reason as booxos-framework
   booxos-pixel) APK=BooxOsPixelOverlay.apk; EXTRA=""; BASE=reports/framework-res-cp4a.apk;;
   booxos-nexuslauncher) APK=BooxOsNexusLauncherOverlay.apk; EXTRA=""; RES=overlays/booxos-launcher/res;;

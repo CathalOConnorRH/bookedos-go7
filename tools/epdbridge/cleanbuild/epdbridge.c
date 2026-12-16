@@ -144,6 +144,10 @@ static int scr_w = 1264, scr_h = 1680;
 enum { DEV_GO7 = 0, DEV_PALMA1 = 1, DEV_GOCOLOR7 = 2 };
 static int dev = DEV_GO7;
 static const char *dev_name = "go7";
+static int color7_frontlight;
+static int color7_native_ui;
+static _Atomic int color7_brightness = -1;
+static int color7_warmth_slider;
 #define IS_PALMA (dev == DEV_PALMA1)
 #define IS_COLOR7 (dev == DEV_GOCOLOR7)
 #define DEVICE_FILE "/system/etc/epdbridge.device"
@@ -236,7 +240,12 @@ static int wave_c7_config_ok(int v) { return v == 255 || wave_c7_offerable(v); }
 /* HOSTTEST END wave_config_pure */
 static unsigned long palma_fixed = 0;
 static unsigned long color7_fixed = 0;   /* the Color 7's version of the same capped counter */
+static double sleep_art_frozen_at;
 static int ebc_send(int fd, struct ebc_update *u) {   /* every 0x700c of the daemon; the Palma rules in the profile block */
+    if (sleep_art_frozen_at > 0) {
+        errno = EAGAIN;
+        return -1;
+    }
     if (IS_PALMA) {
         unsigned w0 = u->waveform_mode, f0 = u->flags;
         if (u->waveform_mode != 1 && u->waveform_mode != 2 && u->waveform_mode != 4) u->waveform_mode = 2;
@@ -396,6 +405,8 @@ static int cfg_reading_location = 1, cfg_reading_saver = 1, cfg_reading_browsers
 static int cfg_wave_dither = 0;
 static int cfg_cold = -1;             /* config cold= (settings app brightness slider) */   /* config wave_live/wave_small override the mode table */          /* config live=0 disables in-motion updates (settle only) */
 static int rect_w = 1264, rect_h = 1680;   /* config rect_w/rect_h: test knobs for the update rectangle */
+/* SurfaceFlinger can leave screencap waiting on a fence. Bound pipe reads and reap the child. */
+#define SCREENCAP_COMMAND "/system/bin/timeout --foreground -s KILL 2 /system/bin/screencap"
 static int regions = 2;                             /* 1: screencap diff (200 ms), 2: composed framebuffer diff via DRM (~5 ms, default), 0: off */
 
 static int bands = 8;                               /* config bands=N: partial updates as N strips (18 stress rounds, 0 lockups with in-motion updates) */
@@ -1221,6 +1232,10 @@ static struct crect ui_rows(int a, int b) {   /* see type_paint: the user's rows
     return c;
 }
 static int hall_fd = -1;   /* the cover's own event node, handled apart from the power button */
+static int sleep_art_power_fd = -1;
+static double sleep_art_requested_at;
+static long long sleep_art_idle_deadline_ms;
+#define SLEEP_ART_PACKAGE "com.bookedos.sleepscreen"
 static double hall_burst_last = 0; static int hall_burst_n = 0, hall_burst_has_wakeup = 0, hall_burst_has_press = 0, hall_burst_decided = 1; static char hall_burst_desc[96];
 /* the sensor service's allow-list while the rotation is locked (restricted mode admits packages CONTAINING the string):
    the Go 7 keeps the window manager (com.android.server), the Palma admits E-Ink Settings, whose cover sensing
@@ -1231,12 +1246,23 @@ static const char *sensor_allow(void) { return IS_PALMA ? "com.bookedos.epdsetti
 static const char *sensor_renew(void) { return IS_PALMA ? "; /system/bin/sleep 1; /system/bin/am broadcast -n com.bookedos.epdsettings/.CmdReceiver -a com.bookedos.epdsettings.CMD --es cmd cover_renew" : ""; }
 static void keys_open(void) {
     /* the power button (qpnp_pon) and the cover's hall sensor (onyx-hall) both report KEY_POWER */
+    int android_power = IS_COLOR7 && getenv("EPDBRIDGE_ANDROID_POWER") != NULL;
+    const char *sleep_art_apk = getenv("EPDBRIDGE_SLEEP_ART");
+    int sleep_art = android_power && sleep_art_apk && access(sleep_art_apk, R_OK) == 0;
+    if (android_power && sleep_art_apk && !sleep_art)
+        fprintf(stderr, "epdbridge: sleep activity unavailable; Android retains the power button\n");
     DIR *d = opendir("/dev/input"); if (!d) return; struct dirent *e;
     while ((e = readdir(d)) && (n_key_fds < 4 || pen_fd < 0 || touch_fd < 0)) {
         if (strncmp(e->d_name, "event", 5)) continue;
         char path[64]; snprintf(path, sizeof path, "/dev/input/%s", e->d_name);
         int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC); if (fd < 0) continue;
         char name[64] = {0}; ioctl(fd, EVIOCGNAME(sizeof name - 1), name);
+        /* TrebleDroid has no BookedOS sleep or power-menu activities. Leave those keys to Android. */
+        int art_power_key = sleep_art && !strcmp(name, "qpnp_pon");
+        if (android_power && !art_power_key && (!strcmp(name, "qpnp_pon") || !strcmp(name, "onyx-hall"))) {
+            close(fd);
+            continue;
+        }
         /* the Palma (2026-11-20): the power button (qpnp_pon, which also carries volume down) is ours as on the Go 7:
            Android 17 here ignores KEY_POWER while asleep (only KEYCODE_WAKEUP wakes it), so a press slept the Palma
            for good. The cover's hall sensor (onyx-hall) too, as on the Go 7 (2026-11-20, the owner: test sleep and wake by
@@ -1248,6 +1274,14 @@ static void keys_open(void) {
                the sleep screen first and then sleeps/wakes Android itself (Onyx's power manager
                did the same). If the bridge dies the grab ends and Android gets the key back. */
             int g = ioctl(fd, EVIOCGRAB, (void *)1);
+            if (art_power_key) {
+                if (g < 0) {
+                    fprintf(stderr, "epdbridge: power-key grab failed (%s); Android retains the power button\n", strerror(errno));
+                    close(fd);
+                    continue;
+                }
+                sleep_art_power_fd = fd;
+            }
             if (!strcmp(name, "onyx-hall")) hall_fd = fd;
             key_fds[n_key_fds++] = fd; fprintf(stderr, "epdbridge: watching %s (%s) grab=%d%s\n", path, name, g, fd == hall_fd ? " [cover]" : "");
         }
@@ -2912,7 +2946,7 @@ static void *qcap_thread(void *arg) {
     secure_check_before_use();
     if (secure_guard_on()) { __atomic_store_n(&qcap_state, -1, __ATOMIC_RELEASE); return NULL; }   /* a black picture over a secure window */
     __atomic_fetch_add(&screencaps, 1, __ATOMIC_RELAXED);
-    FILE *f = popen("/system/bin/screencap", "r");
+    FILE *f = popen(SCREENCAP_COMMAND, "r");
     if (f) {
         unsigned int hdr[4];
         if (fread(hdr, 4, 4, f) == 4) {
@@ -3514,7 +3548,7 @@ static void touch_end(double t) {
     if (t_down && !t_moved && !pen_down && tap_ref_ok && tapcheck_pkg(fg_pkg)) { tapcheck_due[0] = t + 0.6; tapcheck_due[1] = t + 1.5; tapcheck_n = 2; tap_at = t; }
     if (t_down && !t_moved) light_tap_at = t;   /* light_all */
     if (t_down && !t_moved && !live_mode && (dark_early_ok() || light_early_ok())) dark_early_until = t + 0.9;   /* not on the live finder: a tap there focuses, it opens no screen */   /* dark_early / light_early: the screen the tap opens */
-    if (cfg_home_shade_fix && t_down && t_moved && t_vert && !launcher_drag && !shade_open && !in_keyguard && !pen_down && strstr(fg_pkg, "launcher")) {
+    if (!color7_native_ui && cfg_home_shade_fix && t_down && t_moved && t_vert && !launcher_drag && !shade_open && !in_keyguard && !pen_down && strstr(fg_pkg, "launcher")) {
         int r = PANEL_ROT, down = r == 0 ? t_ly - t_sy : r == 2 ? t_sy - t_ly : r == 1 ? t_sx - t_lx : t_lx - t_sx;   /* the user's downward, in panel axes */
         if (down > 40) shade_fix_at = t + 0.5;
         if (cfg_send_trace) fprintf(stderr, "epdbridge: home_shade_fix: a drag on the launcher ended, %d px down (vert %d, rot %d, %d,%d -> %d,%d): %s\n", down, t_vert, cur_rotation & 3, t_sx, t_sy, t_lx, t_ly, down > 40 ? "the collapse follows in 0.5 s" : "not a pull-down");
@@ -5068,6 +5102,7 @@ static void handle_event(const char *line) {
             else if (!cv && cover_sleep_due > 0) { snprintf(hall_burst_desc, sizeof hall_burst_desc, "light sensor"); cover_decide(t, 1); }
         }
     } else if (!strncmp(ev, "SCREEN_ON", 9)) {
+        if (screen_off || sleeping) sleep_art_frozen_at = 0;
         tp_wake("display on");
         if (kgv == 1) skip_swipe_heal();   /* the keyguard came up although skip_swipe is on */
         scr_event_at = now(); state_request("display on");   /* the display-off guess (in_keyguard) checked against the real lock screen */
@@ -5967,13 +6002,56 @@ static void buttons_tick(double t) {
 }
 /* ===================== end buttons ====================== */
 
+static int sleep_art_display_awake(void) {
+    FILE *f = popen("/system/bin/timeout --foreground -s KILL 1 /system/bin/dumpsys power"
+                    " | /system/bin/grep -m1 mWakefulness=", "r");
+    if (!f) return !screen_off;
+    char state[80];
+    int have_state = fgets(state, sizeof state, f) != NULL;
+    pclose(f);
+    return have_state ? strstr(state, "mWakefulness=Awake") != NULL : !screen_off;
+}
+
+static void request_sleep_art(double t) {
+    sleep_art_requested_at = t;
+    system("/system/bin/am start -n " SLEEP_ART_PACKAGE
+           "/.SleepScreenActivity >/dev/null 2>&1 &");
+}
+
 static void keys_tick(double t) {
+    long long deadline = __atomic_exchange_n(&sleep_art_idle_deadline_ms, 0, __ATOMIC_RELAXED);
+    if (deadline > t * 1000 && !screen_off && !sleeping && !power_down_at &&
+        !sleep_art_requested_at && !sleep_art_frozen_at && strcmp(fg_pkg, SLEEP_ART_PACKAGE)) {
+        fprintf(stderr, "epdbridge: preparing sleep artwork for Android inactivity timeout\n");
+        request_sleep_art(t);
+    }
+    if (sleep_art_frozen_at > 0 && !screen_off && !sleeping && t - sleep_art_frozen_at > 5.0) {
+        sleep_art_frozen_at = 0;
+        want_full = 1;
+    }
+    if (sleep_art_requested_at > 0) {
+        double elapsed = t - sleep_art_requested_at;
+        int painted = !strcmp(fg_pkg, SLEEP_ART_PACKAGE) && last_sent >= sleep_art_requested_at;
+        if ((painted && elapsed >= 1.2 && t >= busy_until) || elapsed >= 4.5) {
+            sleep_art_requested_at = 0;
+            // Keep the artwork on the glass while Android draws its power-off animation.
+            if (painted) sleep_art_frozen_at = t;
+            fprintf(stderr, "epdbridge: sleep artwork %s; sleeping Android\n", painted ? "submitted" : "timed out");
+            system("/system/bin/input keyevent KEYCODE_SLEEP >/dev/null 2>&1 &");
+        }
+    }
     /* the power menu opens after two seconds of holding, while the button is still down (2026-09-17:
        it used to wait for the release) */
     if (power_down_at > 0 && !power_menu_fired && t - power_down_at >= 2.0) {
         power_menu_fired = 1;
-        if (screen_off || sleeping) begin_wake(t, "power");
-        system("/system/bin/am start -n com.bookedos.epdsettings/.PowerMenuActivity >/dev/null 2>&1 &"); fprintf(stderr, "epdbridge: held 2 s -> power menu\n");
+        if (sleep_art_power_fd >= 0) {
+            sleep_art_requested_at = 0;
+            system("/system/bin/input keyevent --longpress KEYCODE_POWER >/dev/null 2>&1 &");
+        } else {
+            if (screen_off || sleeping) begin_wake(t, "power");
+            system("/system/bin/am start -n com.bookedos.epdsettings/.PowerMenuActivity >/dev/null 2>&1 &");
+        }
+        fprintf(stderr, "epdbridge: held 2 s -> power menu\n");
     }
     struct input_event ev;
     for (int i = 0; i < n_key_fds; i++) {
@@ -5999,6 +6077,15 @@ static void keys_tick(double t) {
                 else if (ev.value == 0 && power_down_at > 0) {
                     power_down_at = 0;
                     if (power_menu_fired) power_menu_fired = 0;   /* the menu came up while the button was still held (2 s, below); the release does nothing more */
+                    else if (key_fds[i] == sleep_art_power_fd) {
+                        if (!sleep_art_display_awake()) {
+                            sleep_art_requested_at = 0;
+                            system("/system/bin/input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 &");
+                            __atomic_store_n(&poll_scr_want, 1, __ATOMIC_RELEASE);
+                        } else if (sleep_art_requested_at == 0) {
+                            request_sleep_art(now());
+                        }
+                    }
                     /* What the press MEANT is decided by the state when it started, not when it ended. A real
                        power press wakes the panel on the key down, so by the release the screen is already on
                        and "screen_off || sleeping" is false: the wake press was being read as a sleep press and
@@ -6194,11 +6281,67 @@ static void java_renderers_tick(void) {
         if (stat(f, &st) == 0) jr_note(i, &st);   /* our own rewrite is not a change */
     }
 }
+/* Prepare the panel while Android is dimmed and can still render the artwork. */
+static void poll_sleep_art_timeout(void) {
+    static double next_poll;
+    double t = now();
+    if (sleep_art_power_fd < 0 || screen_off || sleeping || t < next_poll) return;
+    next_poll = t + 1.5;
+    FILE *f = popen("/system/bin/timeout --foreground -s KILL 1 /system/bin/dumpsys power 2>/dev/null", "r");
+    if (!f) return;
+    char line[256];
+    int eligible = 0, group = -1;
+    unsigned summary = 0, wake_locks = 0;
+    long long timeout = -1, activity = -1, activity_no_lights = -1, override = -1;
+    while (fgets(line, sizeof line, f)) {
+        if (strstr(line, "mWakefulness=Awake")) eligible |= 1;
+        if (strstr(line, "mStayOn=false")) eligible |= 2;
+        if (strstr(line, "mProximityPositive=false")) eligible |= 4;
+        if (sscanf(line, " Screen off timeout: %lld ms", &timeout) == 1) continue;
+        if (sscanf(line, "groupId: %d", &group) == 1) continue;
+        if (group != 0) continue;
+        if (sscanf(line, "userActivitySummary=0x%x", &summary) == 1) continue;
+        if (sscanf(line, "mWakeLockSummary=0x%x", &wake_locks) == 1) continue;
+        if (sscanf(line, "lastUserActivityTime=%lld", &activity) == 1) continue;
+        if (sscanf(line, "lastUserActivityTimeNoChangeLights=%lld", &activity_no_lights) == 1) continue;
+        if (sscanf(line, "mScreenOffTimeout=%lld", &override) == 1) break;
+    }
+    pclose(f);
+    // USER_ACTIVITY_SCREEN_DIM = 0x2 and WAKE_LOCK_STAY_AWAKE = 0x20.
+    if (eligible != 7 || (wake_locks & 0x20) || timeout <= 0 || override >= 0 || activity < 0)
+        return;
+    long long deadline = (activity > activity_no_lights ? activity : activity_no_lights) + timeout;
+    double remaining = deadline - now() * 1000;
+    if (remaining > 4500)
+        next_poll = t + fmin(10.0, remaining / 1000 - 3.0);
+    if (summary == 2 && remaining > 0 && remaining <= 3000)
+        __atomic_store_n(&sleep_art_idle_deadline_ms, deadline, __ATOMIC_RELAXED);
+}
+
 static void *state_poller(void *a) {
     (void)a; int cyc = 0;
     while (poll_run) {
         java_renderers_tick();
         sleep_timers_tick();
+        poll_sleep_art_timeout();
+        if (color7_frontlight) {
+            /* cmd passes its stderr FD to the settings service, which cannot use /dev/kmsg. */
+            FILE *light = popen("/system/bin/timeout --foreground -s KILL 1"
+                                " /system/bin/cmd settings get system screen_brightness 2>/dev/null", "r");
+            if (light) {
+                int level;
+                int valid = fscanf(light, "%d", &level) == 1;
+                int status = pclose(light);
+                static int warned;
+                if (status == 0 && valid && level >= 0 && level <= 255) {
+                    atomic_store_explicit(&color7_brightness, level, memory_order_relaxed);
+                    warned = 0;
+                } else if (!warned) {
+                    warned = 1;
+                    fprintf(stderr, "epdbridge: Color 7 brightness setting unavailable (status %d)\n", status);
+                }
+            }
+        }
         double tp = now();
         int feed = events_seen > 0;
         /* 2026-09-17: "silent for 3 s" is the normal state of an idle reader, the lock screen and the
@@ -6312,6 +6455,7 @@ static void screen_state_tick(void) { SECT("screen_state_tick");
         return;
     }
     if (off != screen_off) {
+        if (!off) sleep_art_frozen_at = 0;
         screen_off = off; fprintf(stderr, "epdbridge: display %s\n", off ? "off, panel frozen" : "on");
         /* Android locks when the screen goes off: the wake redraw is the keyguard, treat it
            as such before the once-a-second focus poll catches up */
@@ -6428,6 +6572,8 @@ static void theme_pass_ended(int st) {
             theme_marked ? "marked done for this boot" : "not marked, a bridge restart this boot runs it again");
 }
 static void theme_tick(double t) {
+    /* The Color 7 bring-up image uses Android's own shade and has no BookedOS theme script. */
+    if (color7_native_ui) return;
     /* Self-healing palette. The theme engine rebuilds its own overlays around the first unlock, and its
        colors then land on top of ours. The script that puts ours back used to start at three points during
        the boot (bridge start, display on, unlock): each pass re-fabricated or re-ordered all sixty overlays,
@@ -7582,6 +7728,31 @@ static void charger_tick(double t) { SECT("charger_tick");
    5712: those read the node and write the node back, and that path was measured good. */
 static int lamp_mine(void) { return !IS_COLOR7; }
 static void frontlight_tick(void) { SECT("frontlight_tick");
+    if (color7_frontlight) {
+        int level = atomic_load_explicit(&color7_brightness, memory_order_relaxed);
+        if (level < 0 && !screen_off && !sleeping) return;
+        int cold = screen_off || sleeping ? 0 : cold_of_android(level);
+        int warm = 0;
+        if (cold) {
+            if (color7_warmth_slider)
+                warm = read_int("/data/user_de/0/com.bookedos.sleepscreen/files/warmth", -1);
+            else
+                warm = -1;
+            if (warm < 0) warm = read_int(WARM_FILE, 0);
+        }
+        if (warm < 0) warm = 0;
+        if (warm > 32) warm = 32;
+        if (cold != last_cold_written) {
+            write_int(BL_COLD, cold);
+            last_cold_written = cold;
+            if (verbose) fprintf(stderr, "epdbridge: Color 7 brightness setting %d -> panel light %d\n", level, cold);
+        }
+        if (warm != last_warm_written) {
+            write_int(BL_WARM, warm);
+            last_warm_written = warm;
+        }
+        return;
+    }
     if (!lamp_mine()) { static int said; if (!said) { said = 1; fprintf(stderr, "epdbridge: front light left to the device: this model's level source is not measured (the brightness and warmth keys still move it)\n"); } return; }
     int a = read_int(BL_ANDROID, -1);           /* Android brightness, 0..255 */
     bl_pump();
@@ -8088,7 +8259,7 @@ static int screencap_grid2(unsigned char *out, int keep) { SECT("screencap_grid2
     secure_check_before_use();
     if (secure_guard_on()) return 0;   /* secure_guard: over a screenshot-forbidding window the picture is black, so there is none */
     __atomic_fetch_add(&screencaps, 1, __ATOMIC_RELAXED);
-    FILE *f = popen("/system/bin/screencap", "r"); if (!f) return 0;
+    FILE *f = popen(SCREENCAP_COMMAND, "r"); if (!f) return 0;
     unsigned int hdr[4]; if (fread(hdr, 4, 4, f) != 4) { pclose(f); return 0; }
     unsigned w = hdr[0], h = hdr[1]; int land = (w == SCREEN_H && h == SCREEN_W), rot = PANEL_ROT;
     if (!(w == SCREEN_W && h == SCREEN_H) && !land) { pclose(f); return 0; }
@@ -8220,7 +8391,7 @@ static int detect_region(void) { SECT("detect_region");
     if (secure_guard_on() && !own_ui) return detect_region_fb();   /* secure_guard: the screencap would call the app's black box a change */
     double t0 = now();
     __atomic_fetch_add(&screencaps, 1, __ATOMIC_RELAXED);
-    FILE *f = popen("/system/bin/screencap", "r"); if (!f) return 1;
+    FILE *f = popen(SCREENCAP_COMMAND, "r"); if (!f) return 1;
     unsigned int hdr[4]; if (fread(hdr, 4, 4, f) != 4) { pclose(f); return 1; }
     /* screencap returns the picture as the user sees it: 1680x1264 in landscape, upside down at 180. The block grid
        is kept in PANEL blocks (the framebuffer detector shares prev_blk), so each logical block is stored where it
@@ -10164,6 +10335,7 @@ static void sc_tick(double t) {
    field's edge, the battery and the sleep screen blink. The status line's ghost came largely from its 80 % alpha and double
    shadow, both gone (tools/patch-systemui-indication.py, overlays/booxos-systemui-cp4a). */
 static int refresh_rect(int wave, int full, unsigned left, unsigned top, unsigned width, unsigned height) {
+    if (sleep_art_frozen_at > 0) return -3;
     if (cfg_kg_clean && in_keyguard && !kg_cleaning && !full && wave_two_tone(wave) && !night_theme_now() && width && height) {
         if (!kg_clean_at) { kg_l = left; kg_t = top; kg_r = left + width; kg_b = top + height; }
         else { if (left < kg_l) kg_l = left; if (top < kg_t) kg_t = top; if (left + width > kg_r) kg_r = left + width; if (top + height > kg_b) kg_b = top + height; }
@@ -11244,6 +11416,9 @@ static int abox_send_glow(void) {
 int main(int argc, char **argv) {
     { const char *forced = NULL; for (int i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], "--device")) forced = argv[i + 1];
       device_profile_select(forced); }   /* before anything touches hardware, the helpers included */
+    color7_native_ui = IS_COLOR7 && access("/system/bin/booxtheme.sh", R_OK) != 0;
+    color7_frontlight = IS_COLOR7 && getenv("EPDBRIDGE_COLOR7_FRONTLIGHT") != NULL;
+    color7_warmth_slider = color7_frontlight && getenv("EPDBRIDGE_COLOR7_WARMTH_SLIDER") != NULL;
     rect_w = rw = SCREEN_W; rect_h = rh = SCREEN_H; lf_w = SCREEN_W; lf_h = SCREEN_H;
     if (IS_PALMA) rot_off = 3;
     if (argc >= 2 && !strcmp(argv[1], "--drm-props")) return drm_props_main();

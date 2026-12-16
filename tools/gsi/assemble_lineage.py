@@ -1,54 +1,33 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Assemble one GSI-style system image from LineageOS 24's Pixel Tablet partitions (milestone 3 of
-docs/LINEAGE-BASE-PROGRESS.md; decisions in reports/lineage-base/ALLOWLIST.md, every file by tools/gsi/lineage_allowlist.py).
-Same method as tools/gsi/assemble_cp4a.py (the Google build), with three differences: the keep list is per file; the
-product and system_ext SELinux policy stay LineageOS's own (its services need them; tools/gsi/gate_cp4a.py compiles it
-with the Onyx vendor policy); no Play services is lifted (there is none).
+"""Assemble a GSI-style system image from LineageOS 24 Pixel Tablet partitions.
 
-The original notes of the CP4A tool follow, for the shared method.
-
-The CP4A system image keeps /system/product and /system/system_ext as links to separate partitions. A GSI carries
-them as real directories inside system, and that is how this device's Onyx first-stage init and our recipe expect
-it (skip_mount.cfg tells init not to mount product/system_ext). This tool:
-
-  1. copies the CP4A system image and grows it to the size the recipe works in;
-  2. replaces the two links with real directories (metadata as in today's June GSI);
-  3. copies every KEEP item of the allowlists from the Pixel product and system_ext images: package directories
-     whole, config files one by one, the font and sound directories; each file, directory and link with its own
-     mode, owner and SELinux label as the source image stores them;
-  4. puts the REPLACE items from today's June GSI (the empty product/system_ext SELinux files) and its
-     skip_mount.cfg; the product and system_ext build.prop are written neutral, as the GSI's, but with CP4A's own
-     build values (neutral_buildprop below), so the props loaded last do not claim the June build;
-  5. lifts Play services (PrebuiltGmsCoreVic.apk) out of the gmssystem APEX, whose EROFS payload kernel 4.19
-     cannot mount, as a plain priv-app.
-
-Everything is read inside the images by exact path (debugfs), never through a Mac folder: the Mac's disk is
-case-insensitive and merges files such as Arcturus.ogg and arcturus.ogg. Temporary copies get numbered names.
-Nothing in the source images changes.
-
-  python3 -I tools/gsi/assemble_cp4a.py <out.img>
+Keep hardware-independent files from product and system_ext using the generated
+allowlist, preserve SELinux metadata, and use the reference GSI's mount layout.
 """
+import argparse
 import csv
-import hashlib
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
-import zipfile
 
 BASE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-E2 = '/usr/local/opt/e2fsprogs/sbin'
-DEBUGFS = f'{E2}/debugfs'
-SRC = f'{BASE}/downloads/gsi/lineage-24-tangorpro-20261111/source'
+def e2tool(name):
+    for directory in ("/opt/homebrew/opt/e2fsprogs/sbin", "/usr/local/opt/e2fsprogs/sbin"):
+        full = os.path.join(directory, name)
+        if os.path.isfile(full):
+            return full
+    return shutil.which(name) or name
+
+
+DEBUGFS = e2tool("debugfs")
+SRC = f'{BASE}/downloads/gsi/lineage-24-tangorpro-20261209/source'
 JUNE = f'{BASE}/downloads/gsi/a17/system.img'
 ALLOW = f'{BASE}/reports/lineage-base/allowlist.tsv'
 SIZE = '4400M'   # the recipe's working size; the M3 slot image is built separately (milestone 6)
-GMS_APEX = '/apex/com.google.android.gmssystem.prodvic.apex'   # inside the product image
-GMS_DEST = '/system/product/priv-app/PrebuiltGmsCore/PrebuiltGmsCoreVic.apk'
-EXTRA_DIRS = []
 
 
 # Product props the kept apps want, carried from CP4A's product build.prop (ALLOWLIST.md section 3); the sound
@@ -153,23 +132,23 @@ def meta(img, paths):
     return res
 
 
-def load_allowlist():
+def load_allowlist(allowlist):
     """KEEP files one by one; REPLACE: the two build.prop files, written neutral from June's (identity) with LineageOS's
     build values. The SELinux files stay LineageOS's own."""
     keep = []
-    for r in csv.DictReader(open(ALLOW), delimiter='\t'):
+    for r in csv.DictReader(open(allowlist), delimiter='\t'):
         if r['decision'] == 'KEEP' and r['path'] != 'etc/build.prop':
             keep.append((r['partition'], r['path'], False))
     replace = [('product', 'etc/build.prop'), ('system_ext', 'etc/build.prop')]
     return keep, replace
 
 
-def main(out):
-    keep, replace = load_allowlist()
+def assemble(out, source, reference, allowlist, size):
+    keep, replace = load_allowlist(allowlist)
     print('allowlist: %d KEEP items, %d REPLACE files' % (len(keep), len(replace)))
-    shutil.copyfile(f'{SRC}/system.img', out)
-    subprocess.run([f'{E2}/e2fsck', '-f', '-y', out], capture_output=True)
-    r = subprocess.run([f'{E2}/resize2fs', out, SIZE], capture_output=True, text=True)
+    shutil.copyfile(f'{source}/system.img', out)
+    subprocess.run([e2tool("e2fsck"), '-f', '-y', out], capture_output=True)
+    r = subprocess.run([e2tool("resize2fs"), out, size], capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit('resize2fs: ' + (r.stderr or r.stdout))
     cmds = []
@@ -184,8 +163,8 @@ def main(out):
         made.add(dest)
 
     # 2. the two links become directories, with the metadata today's June GSI gives them
-    jm = meta(JUNE, ['/system/product', '/system/system_ext'])
-    jw = walk(JUNE, '/system')
+    jm = meta(reference, ['/system/product', '/system/system_ext'])
+    jw = walk(reference, '/system')
     for d in ('/system/product', '/system/system_ext'):
         k, mode, uid, gid = jw[d]
         cmds.append('rm "%s"' % d)
@@ -210,7 +189,7 @@ def main(out):
     pending_dumps = []
     copied = {}
     for part in ('product', 'system_ext'):
-        img = f'{SRC}/{part}.img'
+        img = f'{source}/{part}.img'
         tree = walk(img, '/')
         items = [(rel, whole) for p, rel, whole in keep if p == part]
         wanted = set()
@@ -241,8 +220,8 @@ def main(out):
     # skip_mount.cfg: in the June GSI /system/etc/init/config is a link to /system/system_ext/etc/init/config, which
     # holds the file; CP4A system has neither
     rep_paths = ['/system/%s/%s' % (p, rel) for p, rel in replace] + ['/system/system_ext/etc/init/config/skip_mount.cfg']
-    jall = walk(JUNE, '/system/etc/init') ; jall.update(walk(JUNE, '/system/product/etc')); jall.update(walk(JUNE, '/system/system_ext/etc'))
-    jmeta = meta(JUNE, [p for p in rep_paths if p in jall])
+    jall = walk(reference, '/system/etc/init') ; jall.update(walk(reference, '/system/product/etc')); jall.update(walk(reference, '/system/system_ext/etc'))
+    jmeta = meta(reference, [p for p in rep_paths if p in jall])
     missing = [p for p in rep_paths if p not in jall]
     for p in rep_paths:
         if p not in jall:
@@ -255,20 +234,20 @@ def main(out):
         for d in reversed(chain):
             if d in jall:
                 dk, dm, du, dg = jall[d]
-                mkdir(d, dm, du, dg, meta(JUNE, [d])[d][0])
+                mkdir(d, dm, du, dg, meta(reference, [d])[d][0])
         cmds.append('rm "%s"' % p)
         if p.endswith('/etc/build.prop'):
             part = p.split('/')[2]
             local = os.path.join(work, 'buildprop-%s' % part)
             cat = lambda img, path: '\n'.join(l for l in run_debugfs(img, ['cat "%s"' % path]).splitlines()
                                                if not l.startswith('debugfs'))
-            open(local, 'w').write(neutral_buildprop(cat(JUNE, p), cat(f'{SRC}/{part}.img', '/etc/build.prop'), part))
+            open(local, 'w').write(neutral_buildprop(cat(reference, p), cat(f'{source}/{part}.img', '/etc/build.prop'), part))
             cmds.extend(['write "%s" "%s"' % (local, p), 'set_inode_field "%s" mode 0%s' % (p, mode),
                          'set_inode_field "%s" uid %s' % (p, uid), 'set_inode_field "%s" gid %s' % (p, gid),
                          'ea_set "%s" security.selinux %s' % (p, jmeta[p][0])])
             continue
-        copy_from(JUNE, p, p, kind, mode, uid, gid, jmeta[p][0], jmeta[p][1])
-    lk = meta(JUNE, ['/system/etc/init/config'])['/system/etc/init/config']
+        copy_from(reference, p, p, kind, mode, uid, gid, jmeta[p][0], jmeta[p][1])
+    lk = meta(reference, ['/system/etc/init/config'])['/system/etc/init/config']
     cmds.extend(['symlink "/system/etc/init/config" "%s"' % lk[1], 'ea_set "/system/etc/init/config" security.selinux %s' % lk[0]])
     print('replaced from the June GSI: %d files; not present there (left out): %s; link /system/etc/init/config -> %s'
           % (len(rep_paths) - len(missing), missing, lk[1]))
@@ -288,7 +267,7 @@ def main(out):
     bad = [l for l in log.splitlines() if re.search(r'rror|No such|ailed|not found|exists', l)
            and 'rm: File not found' not in l]
     shutil.rmtree(work, ignore_errors=True)
-    r = subprocess.run([f'{E2}/e2fsck', '-f', '-n', out], capture_output=True, text=True)
+    r = subprocess.run([e2tool("e2fsck"), '-f', '-n', out], capture_output=True, text=True)
     print('copied files: product %d, system_ext %d; debugfs complaints: %d; e2fsck: %s' % (
         copied['product'], copied['system_ext'], len(bad), 'clean' if r.returncode == 0 else 'ERRORS'))
     for l in bad[:20]:
@@ -297,4 +276,17 @@ def main(out):
 
 
 if __name__ == '__main__':
-    sys.exit(main(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output")
+    parser.add_argument("--source", default=SRC)
+    parser.add_argument("--reference", default=JUNE, help="existing GSI with working product/system_ext mount layout")
+    parser.add_argument("--allowlist", default=ALLOW)
+    parser.add_argument("--size", default=SIZE, help="output ext4 size passed to resize2fs")
+    args = parser.parse_args()
+    for entry in [args.reference, args.allowlist, *(os.path.join(args.source, name + ".img")
+                   for name in ("system", "product", "system_ext"))]:
+        if not os.path.isfile(entry):
+            parser.error(f"missing build input: {entry}")
+    if os.path.exists(args.output):
+        parser.error(f"output already exists: {args.output}")
+    sys.exit(assemble(args.output, args.source, args.reference, args.allowlist, args.size))

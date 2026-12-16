@@ -11,6 +11,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
@@ -31,6 +32,61 @@ class Quiet(B.Ui):
     @property
     def text(self):
         return self.out.getvalue()
+
+
+class Color7Routing(unittest.TestCase):
+    def test_upgrade_uses_default_android17_package_or_explicit_package(self):
+        import color7
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            default = root / "downloads" / "goc7" / "bringup" / color7.ANDROID17_PACKAGE
+            default.mkdir(parents=True)
+            with patch.object(B, "ROOT", root / "bookedos-installer"), patch.object(B, "color7_job", return_value=0) as job:
+                self.assertEqual(B.main(["--color7-upgrade", "backup", "loader"]), 0)
+                job.assert_called_once_with(Path("backup"), Path("loader"), default, None, write=True, upgrading=True)
+                job.reset_mock()
+                self.assertEqual(B.main(["--color7-upgrade", "backup", "package", "loader"]), 0)
+                job.assert_called_once_with(Path("backup"), Path("loader"), Path("package"), None, write=True, upgrading=True)
+                job.reset_mock()
+                self.assertEqual(B.main(["--color7-install", "backup", "loader", "support"]), 0)
+                job.assert_called_once_with(Path("backup"), Path("loader"), default, Path("support"),
+                                            write=True, upgrading=False)
+                job.reset_mock()
+                self.assertEqual(B.main(["--color7-backup", "backup", "loader"]), 0)
+                job.assert_called_once_with(Path("backup"), Path("loader"), capturing=True)
+
+    def test_preflight_rejects_an_unqualified_loader_before_reading_backup(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            loader = path / "loader.bin"
+            loader.write_bytes(b"other loader")
+            result = subprocess.run(
+                [sys.executable, str(HERE / "bookedos.py"), "--color7-preflight",
+                 str(path / "missing-backup"), str(path / "missing-package"), str(loader)],
+                capture_output=True, text=True,
+            )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("loader does not match the qualified Go Color 7 programmer", result.stderr)
+
+    def test_go_color_7_stops_before_reboot_or_cable_fallback(self):
+        ui = Quiet()
+        calls = []
+
+        def adb(args):
+            calls.append(args)
+            return {
+                "devices": "List of devices attached\nABC123\tdevice\n",
+                "ro.product.brand": "onyx\n",
+                "ro.product.model": "GoColor7\n",
+            }.get(args[-1], "")
+
+        edl = B.Edl(B.Env(ui, dry_run=True), ui, adb_runner=adb)
+        edl.present = lambda: {"adb": ["18d1:4ee2"]}
+        self.assertFalse(edl.wait(timeout=30, cable_after=0))
+        self.assertFalse(any(args[-2:] == ["reboot", "edl"] for args in calls))
+        self.assertIn("--go-color-7", ui.text)
+        self.assertNotIn("Press and HOLD the cable", ui.text)
 
 
 class Swap:

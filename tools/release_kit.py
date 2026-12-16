@@ -28,7 +28,7 @@ SRC = BASE / "bookedos-installer"
 # goes in installer-files, so the folder says plainly what to open
 TOP = ["Start on Mac.command", "Start on Windows.bat", "start-on-linux.sh", "README.md"]
 # kit 3.4: the any-firmware modules (the any-firmware design) beside the installer
-MODULES = ["anyfw.py", "admit.py", "assemble.py", "avbverify.py", "capture.py", "devprofile.py", "devstate.py",
+MODULES = ["anyfw.py", "admit.py", "assemble.py", "avbverify.py", "capture.py", "color7.py", "devprofile.py", "devstate.py",
            "diag.py", "ext4ro.py", "gptcheck.py", "install.py", "lpmeta.py", "qualify.py", "sendlog.py", "session.py", "takecapture.py", "txlog.py"]
 FILES = ["bookedos.py", "wholedisk.py"] + MODULES + ["payload", "tests"]
 SHIP = TOP + FILES
